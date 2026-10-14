@@ -1732,13 +1732,10 @@ Bfc_st BFC[] = { // standard chains
                                                             "sTGC Raw hit maker",                   kFALSE},
   {"FttHitCalib","","fttChain","StEvent,MuDST","StFttHitCalibMaker","StFttHitCalibMaker,StFttRawHitMaker,StEvent",
                                                             "sTGC hit calib maker",                 kFALSE},
+  {"FttSimHit","","fttChain","StEvent,fttDb","StFttSimHitMaker","StFttSimHitMaker,StEvent,StFttDbMaker",
+                                                            "sTGC sim hit maker",                   kFALSE},
   {"FttClu","","fttChain","StEvent,fttDb","StFttClusterMaker","StFttClusterMaker,StEvent,StFttDbMaker", 
                                                                            "sTGC Cluster maker",    kFALSE},
-  // FTT simulation at raw-hit level: inverts StFttDb::getGloablOffset_ClusterPoint()
-  // on g2t_stg_hit so MC runs the real FttClu/FttPoint path instead of reading GEANT
-  // truth in global coordinates. Replaces FttDat+FttHitCalib; use WITH FttClu.
-  {"FttSimHit","","","StEvent,fttDb","StFttSimHitMaker","StFttSimHitMaker,StEvent,StFttDbMaker",
-                                                 "FTT sim hit maker (real geometry)",          kFALSE},
   {"FttPoint","","fttChain","StEvent,fttDb","StFttPointMaker","StFttPointMaker,StEvent,StFttDbMaker", 
                                                                              "sTGC Point maker",    kFALSE},
   {"FttQA","","fttChain","","StFttQAMaker","StFttQAMaker", "sTGC Raw hit QA maker",                 kFALSE},
