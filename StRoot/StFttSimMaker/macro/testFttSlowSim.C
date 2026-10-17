@@ -84,21 +84,27 @@ void testFttSlowSim( const char* inFile = "ele.pt1.5.vz0.run1.fzd", int nevents 
             hPk->Fill( pk );
         }
 
-        const int kM = 4000; int ktr[kM], kvol[kM]; int nk = 0;
+        // Truth position is the dE-weighted centroid of the crossing's GEANT
+        // steps, the same quantity the maker injects at -- the charge-weighted
+        // centre is what the strips see. Collapse the step list first.
+        const int kM = 4000; int ktr[kM], kvol[kM]; double kde[kM], kx[kM], ky[kM]; int nk = 0;
         for ( int ig = 0; ig < t->GetNRows(); ig++ ) {
             g2t_fts_hit_st* g = (g2t_fts_hit_st*)t->At( ig ); if ( !g ) continue;
-            int dup = 0;
-            for ( int kq = 0; kq < nk; kq++ ) if ( ktr[kq]==g->track_p && kvol[kq]==g->volume_id ) { dup = 1; break; }
-            if ( dup ) continue;
-            if ( nk < kM ) { ktr[nk]=g->track_p; kvol[nk]=g->volume_id; nk++; }
-
-            int st = (g->volume_id - 1) / 100, aq = (g->volume_id / 10) % 10;
+            int f = -1;
+            for ( int kq = 0; kq < nk; kq++ ) if ( ktr[kq]==g->track_p && kvol[kq]==g->volume_id ) { f = kq; break; }
+            if ( f < 0 && nk < kM ) { f = nk++; ktr[f]=g->track_p; kvol[f]=g->volume_id; kde[f]=0; kx[f]=0; ky[f]=0; }
+            if ( f >= 0 ) { kde[f] += g->de; kx[f] += g->de*g->x[0]; ky[f] += g->de*g->x[1]; }
+        }
+        for ( int ic2 = 0; ic2 < nk; ic2++ ) {
+            if ( kde[ic2] <= 0 ) continue;
+            double tx = kx[ic2]/kde[ic2], ty = ky[ic2]/kde[ic2];
+            int st = (kvol[ic2] - 1) / 100, aq = (kvol[ic2] / 10) % 10;
             if ( st < 0 || st > 3 || aq < 0 || aq > 3 ) continue;
             int dq = kAgmlToDbQuadrant[aq];
-            int orient = ( g->volume_id % 2 == 0 ) ? 1 /*kFttVertical*/ : 0 /*kFttHorizontal*/;
+            int orient = ( kvol[ic2] % 2 == 0 ) ? 1 /*kFttVertical*/ : 0 /*kFttHorizontal*/;
             float dx, sx, dy, sy, dz, sz;
             db->getGloablOffset_ClusterPoint( (UChar_t)st, (UChar_t)dq, dx, sx, dy, sy, dz, sz );
-            double lx = (g->x[0]*10.0 - dx)*sx, ly = (g->x[1]*10.0 - dy)*sy;
+            double lx = (tx*10.0 - dx)*sx, ly = (ty*10.0 - dy)*sy;
             if ( lx < 0 || ly < 0 ) continue;             // no strips under it, nothing to match
             double meas = ( orient == 1 ) ? lx : ly;      // V measures local x, H measures local y
             nTruth++;

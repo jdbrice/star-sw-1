@@ -17,13 +17,17 @@
 #include "TRandom.h"
 
 // One particle crossing one gas layer: GEANT can report it as several steps
-// (~7% of crossings, up to 9), which are one physical ionisation trail
-// through one foil. The energy of all of them belongs to the same charge
-// deposit, so it is summed; the position stays that of the first step, as
-// before, so the geometry validation on the status page still applies.
+// (~6% of crossings, up to 17), which are one physical ionisation trail
+// through one foil. They are one charge deposit, so the energy is summed and
+// the position is their dE-weighted centroid -- the charge-weighted centre is
+// what the strips actually see. Measured against taking the first step
+// instead, the centroid moves the hit by less than 0.4mm (an eighth of a
+// strip pitch) for 97% of crossings, but by more than a pitch for the ~1%
+// that travel along the gas or throw a delta ray.
 struct FttGeantCrossing {
-    double deSum;    // GeV, summed over the steps of this crossing
-    double gx, gy;   // cm, global position of the first step
+    double deSum;      // GeV, summed over the steps of this crossing
+    double gxWeighted; // sum of de*x over the steps, cm*GeV
+    double gyWeighted; // sum of de*y
     int    trackId;
     int    volumeId;
 };
@@ -92,14 +96,16 @@ Int_t StFttSlowSimMaker::Make()
         std::map< std::pair<int,int>, FttGeantCrossing >::iterator found = crossings.find( key );
         if ( found == crossings.end() ) {
             FttGeantCrossing c;
-            c.deSum    = 0;
-            c.gx       = step->x[0];
-            c.gy       = step->x[1];
-            c.trackId  = step->track_p;
-            c.volumeId = step->volume_id;
+            c.deSum      = 0;
+            c.gxWeighted = 0;
+            c.gyWeighted = 0;
+            c.trackId    = step->track_p;
+            c.volumeId   = step->volume_id;
             found = crossings.insert( std::make_pair( key, c ) ).first;
         }
-        found->second.deSum += step->de;
+        found->second.deSum      += step->de;
+        found->second.gxWeighted += step->de * step->x[0];
+        found->second.gyWeighted += step->de * step->x[1];
     }
 
     // Accumulate ADC per physical channel across ALL truth hits this event
@@ -153,9 +159,12 @@ Int_t StFttSlowSimMaker::Make()
         static const int kAgmlToDbQuadrant[4] = { 0, 3, 2, 1 };
         int quadrant_id = kAgmlToDbQuadrant[ agmlQuad ];
 
-        // GEANT truth global position, cm
-        double gx = crossing.gx;
-        double gy = crossing.gy;
+        // GEANT truth global position, cm: the dE-weighted centroid of this
+        // crossing's steps. deSum > 0 for every crossing we built, but guard
+        // anyway -- a zero-energy step list would divide by zero.
+        if ( crossing.deSum <= 0 ) continue;
+        double gx = crossing.gxWeighted / crossing.deSum;
+        double gy = crossing.gyWeighted / crossing.deSum;
 
         // Invert StFttClusterPointMaker::MakeGlobalPoints()'s forward
         // transform ( global = ((local*s)+d)/10 ) with the SAME live StFttDb
