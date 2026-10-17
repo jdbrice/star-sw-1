@@ -1,5 +1,5 @@
 /***************************************************************************
- * StFttSimHitMaker.h
+ * StFttSlowSimMaker.h
  ***************************************************************************
  *
  * Description: GEANT-truth -> StFttRawHit injector for testing the REAL
@@ -17,8 +17,8 @@
  * See proposal_ftt_sim_maker.txt (section 6) and status_ftt_sim_maker.txt
  * for the full design/derivation and current status.
  ***************************************************************************/
-#ifndef STFTTSIMHITMAKER_H
-#define STFTTSIMHITMAKER_H
+#ifndef STFTTSLOWSIMMAKER_H
+#define STFTTSLOWSIMMAKER_H
 
 #include "StMaker.h"
 
@@ -30,23 +30,40 @@ class StEvent;
 class StFttCollection;
 class StFttDb;
 
-class StFttSimHitMaker : public StMaker {
+class StFttSlowSimMaker : public StMaker {
 public:
-    StFttSimHitMaker( const char* name = "fttSimHit" );
-    ~StFttSimHitMaker();
+    StFttSlowSimMaker( const char* name = "fttSlowSim" );
+    ~StFttSlowSimMaker();
 
     int Init();
     int Make();
 
     void SetDebug( int v = 1 ) { mDebug = v; }
 
-    // Real-data-based charge sharing (status_ftt_sim_maker.txt item 10):
-    // per-hit total charge drawn ONCE per truth hit (shared between the
-    // intended and diagonal orientation attempts -- they're the same
-    // physical foil's two strip layers reading the same charge deposit)
-    // from an exponential with mean=mMeanTotalAdc (measured sumAdc
-    // mean=RMS=~430-450, exponential-consistent), split over the true hit's
-    // own center strip +-1 via a Gaussian(sigma=mChargeShareSigma) response
+    // Charge model (see ftt_sim_hit_maker/index.html#decharge for the
+    // measurement behind it): the total charge of one crossing is
+    //
+    //     totalAdc = mAdcPerKeV * (GEANT de, summed over the crossing's
+    //                              steps) * gainFluctuation()
+    //
+    // i.e. driven by the energy the particle actually deposited, not drawn
+    // from a fixed distribution. In a 3mm gas gap the Landau dE/dx spread
+    // dominates and the gas amplification is only a correction -- measured
+    // against real p+p clusters, de alone (mGainSpread=0) already matches
+    // the spectrum shape better than the exponential this used to draw, and
+    // mGainSpread~0.3 is the optimum; larger values get worse again.
+    //
+    // mAdcPerKeV is anchored on the cluster PEAK-strip ADC, not on sumAdc:
+    // the peak strip is the center strip, which this +-1-strip model
+    // represents faithfully, whereas 20% of real clusters have 4-7 strips
+    // that it cannot produce at all (shallow-incidence tracks crossing many
+    // strips). With one parameter the peak-strip mean AND rms both land on
+    // the real values; sumAdc then comes out ~15% high, which is that same
+    // missing population. See ftt_sim_hit_maker/index.html#decharge.
+    // Drawn ONCE per crossing (shared between the intended and diagonal
+    // orientation attempts -- they're the same physical foil's two strip
+    // layers reading the same charge deposit), then split over the true
+    // hit's own center strip +-1 via a Gaussian(sigma=mChargeShareSigma) response
     // integrated over each strip's bounds (erf). Each candidate strip's
     // SUMMED (across all truth hits landing on it) ADC is kept only if it
     // clears mStripAdcThreshold -- EXCEPT the center (d==0) strip, which is
@@ -60,11 +77,13 @@ public:
     // small and likely pileup/noise-dominated in the busy real sample this
     // was tuned from).
     void setChargeShareSigma( float mm )   { mChargeShareSigma = mm; }
-    void setMeanTotalAdc( float adc )      { mMeanTotalAdc = adc; }
+    void setAdcPerKeV( float adcPerKeV )   { mAdcPerKeV = adcPerKeV; }
+    void setGainSpread( float relWidth )   { mGainSpread = relWidth; }  // 0 = no gas amplification spread
     void setStripAdcThreshold( float adc ) { mStripAdcThreshold = adc; }
 
 private:
     static bool computeRowStrip( UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset );
+    double gainFluctuation();
     void addStrip( int plane, int quad, int row, int strip, float adc, UShort_t idTruth, UChar_t expectOrientation );
 
 #ifndef __CINT__
@@ -95,10 +114,12 @@ private:
 
     int   mDebug = 0;
     float mChargeShareSigma  = 2.4;    // mm, fit to the measured nStrips==3 25:48:25 ratio
-    float mMeanTotalAdc      = 431.5;  // measured cluster sumAdc mean
+    float mAdcPerKeV         = 600.0;  // tuned through the full chain so the cluster PEAK-strip ADC
+                                       // matches real data (mean 227, rms 199 vs 226/196)
+    float mGainSpread        = 0.3;    // relative width of the gas amplification spread; 0 = pure de scaling
     float mStripAdcThreshold = 70.0;   // ~ observed hardware zero-suppression edge
 
-    ClassDef( StFttSimHitMaker, 0 )
+    ClassDef( StFttSlowSimMaker, 0 )
 };
 
-#endif // STFTTSIMHITMAKER_H
+#endif // STFTTSLOWSIMMAKER_H
