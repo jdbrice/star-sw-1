@@ -98,7 +98,7 @@ void testFttSlowSim( const char* inFile = "ele.pt1.5.vz0.run1.fzd", int nevents 
         for ( int ic2 = 0; ic2 < nk; ic2++ ) {
             if ( kde[ic2] <= 0 ) continue;
             double tx = kx[ic2]/kde[ic2], ty = ky[ic2]/kde[ic2];
-            int st = (kvol[ic2] - 1) / 100, aq = (kvol[ic2] / 10) % 10;
+            int st = kvol[ic2] / 100, aq = (kvol[ic2] / 10) % 10;
             if ( st < 0 || st > 3 || aq < 0 || aq > 3 ) continue;
             int dq = kAgmlToDbQuadrant[aq];
             int orient = ( kvol[ic2] % 2 == 0 ) ? 1 /*kFttVertical*/ : 0 /*kFttHorizontal*/;

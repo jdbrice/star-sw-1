@@ -92,20 +92,14 @@ Int_t StFttSlowSimMaker::Make()
     for ( int ig = 0; ig < geantFtt->GetNRows(); ig++ ) {
         g2t_fts_hit_st *step = (g2t_fts_hit_st*)geantFtt->At( ig );
         if ( !step ) continue;
-        std::pair<int,int> key( step->track_p, step->volume_id );
-        std::map< std::pair<int,int>, FttGeantCrossing >::iterator found = crossings.find( key );
-        if ( found == crossings.end() ) {
-            FttGeantCrossing c;
-            c.deSum      = 0;
-            c.gxWeighted = 0;
-            c.gyWeighted = 0;
-            c.trackId    = step->track_p;
-            c.volumeId   = step->volume_id;
-            found = crossings.insert( std::make_pair( key, c ) ).first;
-        }
-        found->second.deSum      += step->de;
-        found->second.gxWeighted += step->de * step->x[0];
-        found->second.gyWeighted += step->de * step->x[1];
+        // operator[] value-initialises a new entry, so the three sums start
+        // at zero and the first visit needs no special case.
+        FttGeantCrossing &c = crossings[ std::make_pair( step->track_p, step->volume_id ) ];
+        c.trackId     = step->track_p;
+        c.volumeId    = step->volume_id;
+        c.deSum      += step->de;
+        c.gxWeighted += step->de * step->x[0];
+        c.gyWeighted += step->de * step->x[1];
     }
 
     // Accumulate ADC per physical channel across ALL truth hits this event
@@ -129,20 +123,30 @@ Int_t StFttSlowSimMaker::Make()
         // (front foil) or 2 (back foil): each station in
         // StarVMC/Geometry/StgmGeo/StgmGeo1.xml places four STFM pentagons in
         // turn inside STGM, and each pentagon holds two STMG gas layers.
-        int plane_id = (volume_id - 1) / 100;
-        int agmlQuad = (volume_id / 10) % 10;
+        // Both station and pentagon are 0-based, from g2t_stg_volume_id():
+        //     station = (numbv(1)-1)/4 ; plane = MOD(numbv(1)-1,4)
+        // Careful with the names: what g2t calls "plane" is the PENTAGON, and
+        // its "station" is the hundreds digit. This is the station, so call it
+        // that -- StFttDb's "plane" is the same thing, the pentagon is not.
+        // No -1 before the divide: 10*pentagon + layer <= 32 can never carry
+        // into the hundreds, so it would change nothing for a real volume_id,
+        // while hiding a bad one -- 400 (station 4) would decode as 3 and slip
+        // past the range check below instead of being reported.
+        int station_id = volume_id / 100;
+        int agmlQuad   = (volume_id / 10) % 10;
         // front (even volume_id) = vertical/X strips, back (odd) = horizontal/Y strips --
         // same convention as StFttClusterPointMaker::MakeGeantPoints() / StFttFastSimMaker
         UChar_t intendedOrientation = (volume_id % 2 == 0) ? kFttVertical : kFttHorizontal;
 
-        if ( plane_id < 0 || plane_id >= (int)StFttDb::nPlane ||
-             agmlQuad < 0 || agmlQuad >= (int)StFttDb::nQuadPerPlane ) {
+        if ( volume_id < 1 ||
+             station_id < 0 || station_id >= (int)StFttDb::nPlane ||
+             agmlQuad   < 0 || agmlQuad   >= (int)StFttDb::nQuadPerPlane ) {
             // Not a position we can place: the sTGC geometry cannot produce
             // such a volume_id, so this means the geometry and this decoding
             // have gone out of step -- say so rather than dropping it quietly.
             if ( nBadVolumeId < 10 ) {
                 LOG_WARN << "StFttSlowSimMaker::Make() - g2t_stg_hit volume_id " << volume_id
-                         << " decodes to station " << plane_id << ", pentagon " << agmlQuad
+                         << " decodes to station " << station_id << ", pentagon " << agmlQuad
                          << ", outside the sTGC geometry; is StgmGeo's volume numbering still "
                          << "100*station + 10*pentagon + layer?" << endm;
             }
@@ -173,7 +177,7 @@ Int_t StFttSlowSimMaker::Make()
         // see status_ftt_sim_maker.txt) rather than an independently
         // re-derived geometry. sx/sy are always +-1, so dividing == multiplying.
         float dx, sx, dy, sy, dz, sz;
-        mFttDb->getGloablOffset_ClusterPoint( (UChar_t)plane_id, (UChar_t)quadrant_id, dx, sx, dy, sy, dz, sz );
+        mFttDb->getGloablOffset_ClusterPoint( (UChar_t)station_id, (UChar_t)quadrant_id, dx, sx, dy, sy, dz, sz );
         double local_x = (gx * 10.0 - dx) * sx;
         double local_y = (gy * 10.0 - dy) * sy;
 
@@ -202,7 +206,7 @@ Int_t StFttSlowSimMaker::Make()
 
             if ( mDebug ) {
                 printf( "StFttSlowSimMaker DEBUG: track=%d plane=%d quad=%d orient=%d g=(%.3f,%.3f) local=(%.2f,%.2f) row=%d strip=%d off=%.2f\n",
-                        track_id, plane_id, quadrant_id, (int)orientation, gx, gy, local_x, local_y, row, centerStrip, subStripOffset );
+                        track_id, station_id, quadrant_id, (int)orientation, gx, gy, local_x, local_y, row, centerStrip, subStripOffset );
             }
 
             anyBuilt = true;
@@ -222,7 +226,7 @@ Int_t StFttSlowSimMaker::Make()
                 double frac = 0.5 * ( std::erf( hi / ( mChargeShareSigma * std::sqrt(2.0) ) )
                                      - std::erf( lo / ( mChargeShareSigma * std::sqrt(2.0) ) ) );
                 float adc = (float)( totalAdc * frac );
-                accumulateStrip( accum, plane_id, quadrant_id, row, strip, adc, (UShort_t) track_id, orientation, ( 0 == d ) );
+                accumulateStrip( accum, station_id, quadrant_id, row, strip, adc, (UShort_t) track_id, orientation, ( 0 == d ) );
             }
         }
         if ( anyBuilt ) nTruthHits++;
