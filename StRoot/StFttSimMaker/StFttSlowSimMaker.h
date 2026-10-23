@@ -60,9 +60,8 @@ public:
     // strips). With one parameter the peak-strip mean AND rms both land on
     // the real values; sumAdc then comes out ~15% high, which is that same
     // missing population. See ftt_sim_hit_maker/index.html#decharge.
-    // Drawn ONCE per crossing (shared between the intended and diagonal
-    // orientation attempts -- they're the same physical foil's two strip
-    // layers reading the same charge deposit), then split over the true
+    // Drawn per crossing in TWO parts, common and per-view -- see
+    // setGainSpreadIndependent() -- then split over the true
     // hit's own center strip +-1 via a Gaussian(sigma=mChargeShareSigma) response
     // integrated over each strip's bounds (erf). Each candidate strip's
     // SUMMED (across all truth hits landing on it) ADC is kept only if it
@@ -79,11 +78,41 @@ public:
     void setChargeShareSigma( float mm )   { mChargeShareSigma = mm; }
     void setAdcPerKeV( float adcPerKeV )   { mAdcPerKeV = adcPerKeV; }
     void setGainSpread( float relWidth )   { mGainSpread = relWidth; }  // 0 = no gas amplification spread
+
+    // How much of the single-view spread above is INDEPENDENT between the two
+    // strip layers of a foil, the rest being common to both.
+    //
+    // The two layers read the same avalanche, so the naive expectation is that
+    // all of it is common and the measured X/U ratio should be a delta. It is
+    // not: in 391k/465k clean 1+1 pairs from 682k Run 23 ZF events, the ratio's
+    // lognormal CORE has a relative width of 0.207 (U/X) and 0.213 (V/Y),
+    // i.e. 0.21 +- 0.02 including fit-window and background-model systematics.
+    // A Gaussian core fit gives 0.207 as well, so the number does not depend on
+    // the model. Splitting that equally between the two views (the ratio alone
+    // cannot say which view is noisier) gives
+    //     sigma_independent = 0.21 / sqrt(2) = 0.15
+    // and keeping the single-view total at the tuned mGainSpread then fixes
+    //     sigma_common = 0.26.
+    // So the per-view ADC spectrum mAdcPerKeV/mGainSpread were tuned against is
+    // preserved exactly, while X-U goes from perfectly correlated to the
+    // measured 0.21. NOTE the RMS of the whole ratio distribution is 0.47, which
+    // would imply 0.33 -- that is the ~45% background and tail, not gain.
+    // See ftt_sim_hit_maker/charge_sharing.html#xusplit.
+    void setGainSpreadIndependent( float relWidth ) { mGainSpreadIndependent = relWidth; }
     void setStripAdcThreshold( float adc ) { mStripAdcThreshold = adc; }
 
 private:
     static bool computeRowStrip( UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset );
-    double gainFluctuation();
+    double gainFluctuation( double relWidth );
+    // The part of mGainSpread left once the independent part is taken out.
+    // The two draws MULTIPLY, so their relative widths combine as
+    // (1+t^2) = (1+c^2)(1+i^2), not in quadrature -- solving that for c keeps
+    // the single-view total at exactly mGainSpread instead of ~1% over it.
+    double gainSpreadCommon() const {
+        double t = mGainSpread, i = mGainSpreadIndependent;
+        if ( i >= t ) return 0.0;              // caller asked for all of it per-view
+        return sqrt( ( t*t - i*i ) / ( 1.0 + i*i ) );
+    }
     void addStrip( int plane, int quad, int row, int strip, float adc, UShort_t idTruth, UChar_t expectOrientation );
 
 #ifndef __CINT__
@@ -116,7 +145,8 @@ private:
     float mChargeShareSigma  = 2.4;    // mm, fit to the measured nStrips==3 25:48:25 ratio
     float mAdcPerKeV         = 600.0;  // tuned through the full chain so the cluster PEAK-strip ADC
                                        // matches real data (mean 227, rms 199 vs 226/196)
-    float mGainSpread        = 0.3;    // relative width of the gas amplification spread; 0 = pure de scaling
+    float mGainSpread        = 0.3;    // TOTAL relative width of the single-view gain spread; 0 = pure de scaling
+    float mGainSpreadIndependent = 0.15; // the part of it independent per strip layer; measured, see the setter
     float mStripAdcThreshold = 70.0;   // ~ observed hardware zero-suppression edge
 
     ClassDef( StFttSlowSimMaker, 0 )
