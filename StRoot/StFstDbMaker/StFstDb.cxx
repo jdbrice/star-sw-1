@@ -123,8 +123,18 @@ int StFstDb::wedgeOrientation(int disk, int wedge)
    const int iwedgem = (wedge - 1) % kFstNumWedgePerDisk;   // 0-based within the disk
 
    // The two arrays this needs already exist in StFstConsts.h and are the ones
-   // StFstHitMaker uses for the phi logic, so take the front/back sense from them
-   // rather than restating it -- then the z and the phi cannot drift apart:
+   // StFstHitMaker (and StFstSlowSimMaker, line ~362) use for the strip-to-phi
+   // direction, so take the front/back sense from them rather than restating it:
+   //
+   // CAREFUL: fstmConfig() flips the Z sense only, NOT the phi sense. That is
+   // deliberate. Physically, turning a wedge over reverses both -- but our phi
+   // convention is already the one the INSTALLED detector has, because it was
+   // judged on data: FstWedgeAligner's 36 measured per-wedge corrections are
+   // 1-3 mrad, where a reversed strip direction would be hundreds (half a wedge
+   // is ~300 mrad). MC cannot judge it at all, since the slow sim and the hit
+   // maker apply the same sign and the error cancels. So before 2026-10-25 the
+   // phi sense was as-installed while this z sense was pre-mirror: the two
+   // disagreed with each other, and kFstmAsInstalled is what makes them agree.
    //     kFstzDirct[iwedgem] = {1,-1,1,-1,...}  the alternation with wedge parity
    //     kFstzFilp[disk-1]   = {1,-1,1}         the inversion on disk 2
    // FstmGeoSM.xml is the authority behind them: a wedge goes to the BACK (-z,
@@ -179,6 +189,89 @@ double StFstDb::sensorZ(int disk, int wedge, int sensor)
    if (0.0 == z0) return 0.0;
 
    return z0 + sensorZOffset(disk, wedge, sensor);
+}
+//_____________________________________________________________________________
+double StFstDb::stripR(int rStrip)
+{
+   if (rStrip < 0 || rStrip >= kFstNumRStripsPerWedge) return 0.0;
+
+   return kFstrStart[rStrip] + 0.5 * kFstStripPitchR;
+}
+//_____________________________________________________________________________
+double StFstDb::stripPhi(int disk, int wedge, int sensor, int rStrip, double phiStrip)
+{
+   if (disk < 1 || disk > kFstNumDisk) return 0.0;
+   if (wedge < 1 || wedge > kFstNumWedges) return 0.0;
+   if (sensor < 0 || sensor >= kFstNumSensorsPerWedge) return 0.0;
+   if (rStrip < 0 || rStrip >= kFstNumRStripsPerWedge) return 0.0;
+
+   const int    m     = 1 + (wedge - 1) % kFstNumWedgePerDisk;   // module 1-12 in the disk
+   const double pitch = kFstStripPitchPhi;
+   const double dirct = kFstzDirct[m - 1];
+   const double sgn   = kFstzFilp[disk - 1] * dirct;
+
+   // The wedge's two phi edges. Disk 2 is mounted the other way round, so its
+   // start and stop swap roles -- the same inversion kFstzFilp carries for z.
+   double phiInner = 0.0, phiOuter = 0.0;
+
+   if (2 == disk) {
+      phiInner = kFstphiStop [m - 1] * TMath::Pi() / 6.0 - 0.5 * dirct * pitch;
+      phiOuter = kFstphiStart[m - 1] * TMath::Pi() / 6.0 + 0.5 * dirct * pitch;
+   }
+   else {
+      phiInner = kFstphiStart[m - 1] * TMath::Pi() / 6.0 + 0.5 * dirct * pitch;
+      phiOuter = kFstphiStop [m - 1] * TMath::Pi() / 6.0 - 0.5 * dirct * pitch;
+   }
+
+   // INNER vs OUTER is decided by rStrip, not by sensor, which is how
+   // StFstHitMaker has always done it and is reproduced here exactly. The two
+   // disagree for a handful of hits (36 of 6812 in a 2000-event closure land at
+   // +-1.390 cm, i.e. an inner rStrip on an outer sensor id), and those hits get
+   // the inner phi with the outer z. Pre-existing; fixing it is a separate
+   // change with its own before/after, not something to slip in here.
+   if (rStrip < kFstNumRStripsPerWedge / 2) return phiInner + sgn * phiStrip * pitch;
+
+   // Outer: the two halves sit either side of the 1 degree gap on the wedge
+   // centreline, sensor 1 before it and sensor 2 after it.
+   const double gap = (1 == sensor) ? -sgn * 0.5 * kFstStripGapPhi
+                                    : (2 == sensor ?  sgn * 0.5 * kFstStripGapPhi : 0.0);
+
+   return phiOuter - sgn * phiStrip * pitch + gap;
+}
+//_____________________________________________________________________________
+bool StFstDb::stripPosition(int disk, int wedge, int sensor, int rStrip,
+                            double phiStrip, double xyz[3])
+{
+   if (disk < 1 || disk > kFstNumDisk) return false;
+   if (wedge < 1 || wedge > kFstNumWedges) return false;
+   if (sensor < 0 || sensor >= kFstNumSensorsPerWedge) return false;
+   if (rStrip < 0 || rStrip >= kFstNumRStripsPerWedge) return false;
+
+   // An OUTER rStrip carried on sensor id 0 has no phi in this convention: the
+   // gap term is defined for the two outer halves only. StFstHitMaker left
+   // local[0] = local[1] = 0 in that case, i.e. put the hit on the beam line at
+   // the sensor's z, and that is reproduced exactly rather than quietly improved
+   // -- it is the same rStrip-vs-sensor mismatch described in stripPhi() and it
+   // belongs in its own change.
+   if (rStrip >= kFstNumRStripsPerWedge / 2 && 0 == sensor) {
+      LOG_WARN << "StFstDb::stripPosition: outer rStrip " << rStrip
+               << " on sensor id 0 (disk " << disk << " wedge " << wedge
+               << "); no phi is defined, placing it on the beam line as"
+               << " StFstHitMaker always has" << endm;
+      xyz[0] = 0.0;
+      xyz[1] = 0.0;
+      xyz[2] = sensorZ(disk, wedge, sensor);
+      return true;
+   }
+
+   const double r   = stripR(rStrip);
+   const double phi = stripPhi(disk, wedge, sensor, rStrip, phiStrip);
+
+   xyz[0] = r * TMath::Cos(phi);
+   xyz[1] = r * TMath::Sin(phi);
+   xyz[2] = sensorZ(disk, wedge, sensor);
+
+   return true;
 }
 //_____________________________________________________________________________
 Int_t StFstDb::getWedgeFromG2TVolumeId(Int_t volumeId) const
