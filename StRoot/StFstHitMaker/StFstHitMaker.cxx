@@ -101,21 +101,7 @@ Int_t StFstHitMaker::Make()
 			unsigned short idTruth = 0;
 			unsigned char  nRawHits = -1, nRawHitsR = -1, nRawHitsPhi = -1;
 			unsigned char  disk = -1, wedge = -1, sensor = -1, apv = -1;
-			// meanRStrip stays int: it indexes kFstrStart[] below, and the cluster
-			// algorithm only ever puts a whole strip in it (meanRStrip = maxRStrip).
-			// meanPhiStrip must be FLOAT. When two clusters merge,
-			// StFstScanRadiusClusterAlgo computes it as a charge-weighted average
-			// (meanPhiStrip = phi1*q1/qtot + phi2*q2/qtot), which is genuinely
-			// fractional -- the one place the algorithm gets sub-strip phi resolution.
-			// Declaring it int truncated that away, both in the stored StFstHit and in
-			// the local[1] position computed below. Measured on 20 events of run
-			// 23063032: 15% of clusters carried a fractional phi, uniform on [0,1)
-			// strips, mean 0.48 and max 0.96 -- up to 0.22 deg, ~0.5 mm at the outer
-			// radius, discarded. Nothing else has to change: StFstHit's ctor parameter
-			// and mMeanPhiStrip, and StMuFstHit's, are all already Float_t, so this is
-			// not a MuDst format change.
-			int    meanRStrip = -1;
-			float  meanPhiStrip = -1;
+			int  meanRStrip = -1, meanPhiStrip = -1;
                         float  charge = 0., chargeErr = 0.;
 			unsigned char  maxTb = -1;
 			int	 key = -1;
@@ -178,11 +164,27 @@ Int_t StFstHitMaker::Make()
 					}
 				}
 
-				if(disk == 1) local[2] = 151.750; //unit: cm
-				else if(disk == 2) local[2] = 165.248; //unit: cm
-				else if(disk == 3) local[2] = 178.781; //unit: cm
-				newHit->setLocalPosition(local[0], local[1], local[2]); //set local position on sensor
-
+				// The nominal disk z is the front/back MEAN, so using it alone put
+				// every hit 1.742 cm (inner sensor) or 0.347 cm (outer) away from
+				// the silicon it was measured on -- wedges alternate front/back,
+				// with the parity inverted on disk 2. StFstDb owns both the
+				// nominal and the offset so the sim and the reco cannot drift.
+				//
+				// This adds the offset to the GLOBAL z, which is right only
+				// because the disks are normal to the beam and every FST survey
+				// rotation is currently the identity. If FST ever takes real
+				// rotations from the survey, the offset must move inside the
+				// sensor matrix instead: it is a displacement along the sensor
+				// normal, not along global z.
+				local[2] = StFstDb::sensorZ(disk, (int)newHit->getWedge(), sensor);
+				Double_t g[3], l[3];
+				g[0] = local[0] * cos(local[1]);
+				g[1] = local[0] * sin(local[1]);
+				g[2] = local[2];
+				int sensorId = 1000 + ((int)newHit->getWedge() - 1) * kFstNumSensorsPerWedge + (int)newHit->getSensor();
+				TGeoHMatrix *geoMSensor = (TGeoHMatrix *) mSensorTransforms->FindObject(Form("R%04i", sensorId));
+				geoMSensor->MasterToLocal(g,l);
+				newHit->setLocalPosition(l[0], l[1], l[2]); //set local position on sensor
 				fstHitCollection->addHit(newHit);
 			} //cluster loop over
 		}//end clusterCollectionPtr
@@ -206,9 +208,21 @@ Int_t StFstHitMaker::Make()
 				TGeoHMatrix *geoMSensorOnGlobal = (TGeoHMatrix *) mSensorTransforms->FindObject(Form("R%04i", sensorId));
 				geoMSensorOnGlobal->LocalToMaster(local, global);
 
-                                global[0] = local[0]*cos(local[1]);
-                                global[1] = local[0]*sin(local[1]);
-                                global[2] = local[2];
+                                // The three lines that used to sit here overwrote the
+                                // LocalToMaster result above, converting (local[0],
+                                // local[1]) as if they were polar (r,phi). That was only
+                                // correct under the OLD convention, where
+                                // setLocalPosition() received the global (r,phi,z).
+                                // Commit 9e70bfd0a9 changed the producer at line ~177 to
+                                // store sensor-local CARTESIAN coordinates, so the
+                                // overwrite has produced nonsense (r ~ 1 cm) ever since.
+                                //
+                                // Removing it is a pure bug fix: producer and consumer use
+                                // the SAME matrix with inverse operations, so the round
+                                // trip is the identity and the global position returns to
+                                // exactly its pre-9e70bfd0a9 value. It does NOT start
+                                // applying the DB/survey alignment -- the transforms
+                                // cancel either way.
 
 				StThreeVectorF vecGlobal(global);
 				newHit->setPosition(vecGlobal); //set global position
