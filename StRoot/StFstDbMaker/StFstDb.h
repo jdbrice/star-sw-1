@@ -6,6 +6,7 @@
 #include "StObject.h"
 #include "THashList.h"
 #include "TGeoMatrix.h"
+#include "TVector3.h"
 #include "StEvent/StFstConsts.h"
 
 class Survey_st;
@@ -60,6 +61,35 @@ public:
    Int_t getSensorFromG2TVolumeId(Int_t volumeId) const;   ///< 0 inner, 1/2 outer halves
    Int_t getDiskFromG2TVolumeId(Int_t volumeId) const;     ///< disk 1-3 (the id digit is 4-6)
    static const TGeoHMatrix *getHMatrixSensorOnGlobal(int wedge, int sensor);
+
+   // ---- the flat sensor index, 0..kFstNumSensors-1 ---------------------------
+   // One number per sensor, (wedge-1)*kFstNumSensorsPerWedge + sensor. It is
+   // the same flattening sensorSurveyId() already uses, without the +1000 tag,
+   // and it is what StMuFstHit carries as mHardwarePosition-1 and what the
+   // forward tracker uses as its GenFit plane index. Keeping the pack/unpack
+   // here means callers never re-derive it, which is where the disk-1-vs-0 and
+   // wedge-1-36-vs-0-11 mix-ups come from.
+   static int  sensorIndex(int wedge, int sensor);              ///< 0..107, -1 if out of range
+   static bool decodeSensorIndex(int index, int &wedge, int &sensor);
+   static int  sensorIndexWedge (int index);                    ///< 1..36, 0 if out of range
+   static int  sensorIndexSensor(int index);                    ///< 0..2,  -1 if out of range
+   static const TGeoHMatrix *getHMatrixSensorOnGlobal(int index);   ///< by flat index
+
+   // ---- reading a placement matrix -------------------------------------------
+   // TGeoHMatrix::GetTranslation() and GetRotationMatrix() hand back bare
+   // double arrays, and the rotation one is ROW-major: a node's local axes
+   // expressed in global coordinates are its COLUMNS, elements [0],[3],[6] for
+   // local x and [1],[4],[7] for local y. Reading rows instead gives the
+   // transpose, i.e. the inverse rotation, which is a mirrored plane and a bug
+   // that is invisible on a sensor at phi = 0. These do it once, here.
+   //
+   // The matrix is taken by const reference (TGeoHMatrix is a TObject, too
+   // heavy to copy) and the vector is returned BY VALUE -- returning TVector3&
+   // would either dangle or need a static.
+   static TVector3 matrixOrigin(const TGeoHMatrix &m);   ///< translation, cm
+   static TVector3 matrixLocalX(const TGeoHMatrix &m);   ///< local x axis in global, unit
+   static TVector3 matrixLocalY(const TGeoHMatrix &m);   ///< local y axis in global, unit
+   static TVector3 matrixLocalZ(const TGeoHMatrix &m);   ///< local z axis in global, unit
 
    // ---- nominal disk z, and where the silicon actually sits ------------------
    // A wedge is mounted on the FRONT or the BACK of its disk, alternating with

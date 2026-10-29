@@ -478,6 +478,86 @@ const TGeoHMatrix *StFstDb::getHMatrixSensorOnGlobal(int wedge, int sensor)
  * Id = 1000 + (wedge-1)*kFstNumSensorsPerWedge + sensor, so the 108 sensors
  * occupy 1000..1107. Verified to round trip over all of them.
  */
+//_____________________________________________________________________________
+// The flat sensor index, 0..kFstNumSensors-1.
+//
+// Same packing as sensorSurveyId() without the +1000 tag, which is also
+// StMuFstHit::mHardwarePosition - 1 and the forward tracker's GenFit plane
+// index. One place, so that no caller has to remember whether its disk counts
+// from 0 or 1 and whether its wedge is the per-disk 0-11 or the global 1-36.
+int StFstDb::sensorIndex(int wedge, int sensor)
+{
+   if (wedge < 1 || wedge > kFstNumWedges) return -1;
+   if (sensor < 0 || sensor >= kFstNumSensorsPerWedge) return -1;
+   return (wedge - 1) * kFstNumSensorsPerWedge + sensor;
+}
+
+//_____________________________________________________________________________
+bool StFstDb::decodeSensorIndex(int index, int &wedge, int &sensor)
+{
+   if (index < 0 || index >= kFstNumSensors) return false;
+   wedge  = index / kFstNumSensorsPerWedge + 1;
+   sensor = index % kFstNumSensorsPerWedge;
+   return true;
+}
+
+//_____________________________________________________________________________
+int StFstDb::sensorIndexWedge(int index)
+{
+   int wedge = 0, sensor = 0;
+   return decodeSensorIndex(index, wedge, sensor) ? wedge : 0;
+}
+
+//_____________________________________________________________________________
+int StFstDb::sensorIndexSensor(int index)
+{
+   int wedge = 0, sensor = 0;
+   return decodeSensorIndex(index, wedge, sensor) ? sensor : -1;
+}
+
+//_____________________________________________________________________________
+const TGeoHMatrix *StFstDb::getHMatrixSensorOnGlobal(int index)
+{
+   int wedge = 0, sensor = 0;
+   if (!decodeSensorIndex(index, wedge, sensor)) return 0;
+   return getHMatrixSensorOnGlobal(wedge, sensor);
+}
+
+//_____________________________________________________________________________
+// Reading a placement matrix.
+//
+// GetRotationMatrix() is ROW-major, so the node's local axes expressed in
+// global coordinates are its COLUMNS: [0],[3],[6] for local x, [1],[4],[7] for
+// local y, [2],[5],[8] for local z. Reading rows gives the transpose, i.e. the
+// inverse rotation -- a mirrored frame, and invisible on a node at phi = 0.
+TVector3 StFstDb::matrixOrigin(const TGeoHMatrix &m)
+{
+   const double *t = m.GetTranslation();
+   return TVector3(t[0], t[1], t[2]);
+}
+
+//_____________________________________________________________________________
+TVector3 StFstDb::matrixLocalX(const TGeoHMatrix &m)
+{
+   const double *r = m.GetRotationMatrix();
+   return TVector3(r[0], r[3], r[6]);
+}
+
+//_____________________________________________________________________________
+TVector3 StFstDb::matrixLocalY(const TGeoHMatrix &m)
+{
+   const double *r = m.GetRotationMatrix();
+   return TVector3(r[1], r[4], r[7]);
+}
+
+//_____________________________________________________________________________
+TVector3 StFstDb::matrixLocalZ(const TGeoHMatrix &m)
+{
+   const double *r = m.GetRotationMatrix();
+   return TVector3(r[2], r[5], r[8]);
+}
+
+//_____________________________________________________________________________
 int StFstDb::sensorSurveyId(int wedge, int sensor)
 {
    if (wedge < 1 || wedge > kFstNumWedges) return -1;

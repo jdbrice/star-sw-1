@@ -660,20 +660,19 @@ class TrackFitter {
     // every plane sat at the origin. The database has no such variant
     // dependence, and unlike the geometry it is per run.
     //
-    // Index convention: _genfit_plane_index is FwdHit::fstGlobalSensorIndex() =
-    // disk*12*3 + wedge*3 + sensor, so wedge (1-36 across all three disks) is
-    // index/3 + 1 and sensor (0-2) is index%3.
+    // Index convention: the GenFit plane index IS StFstDb's flat sensor index,
+    // so there is no conversion to do here -- StFstDb::getHMatrixSensorOnGlobal
+    // takes it directly, and StFstDb::decodeSensorIndex is the one place that
+    // knows it unpacks to wedge 1-36 and sensor 0-2.
     void createAllFstPlanes()
     {
         for (int globalSensorIndex = 0; globalSensorIndex < kFstNumSensors; globalSensorIndex++)
         {
-            const int wedge  = globalSensorIndex / kFstNumSensorsPerWedge + 1;
-            const int sensor = globalSensorIndex % kFstNumSensorsPerWedge;
-
-            const TGeoHMatrix *m = StFstDb::getHMatrixSensorOnGlobal( wedge, sensor );
+            const TGeoHMatrix *m = StFstDb::getHMatrixSensorOnGlobal( globalSensorIndex );
             if ( m == nullptr ) {
                 LOG_ERROR << "No StFstDb matrix for FST sensor " << globalSensorIndex
-                          << " (wedge " << wedge << ", sensor " << sensor
+                          << " (wedge " << StFstDb::sensorIndexWedge( globalSensorIndex )
+                          << ", sensor " << StFstDb::sensorIndexSensor( globalSensorIndex )
                           << ") -- is StFstDbMaker in the chain?" << endm;
                 mFstSensorPlanes.push_back(
                     genfit::SharedPlanePtr(
@@ -681,13 +680,9 @@ class TrackFitter {
                 continue;
             }
 
-            const double *t = m->GetTranslation();
-            const double *R = m->GetRotationMatrix();   // row-major
-            TVector3 o( t[0], t[1], t[2] );
-            // u and v are the sensor's local x and y axes in global coordinates,
-            // i.e. COLUMNS 0 and 1 of R: elements [0],[3],[6] and [1],[4],[7].
-            TVector3 u( R[0], R[3], R[6] );
-            TVector3 v( R[1], R[4], R[7] );
+            const TVector3 o = StFstDb::matrixOrigin( *m );
+            const TVector3 u = StFstDb::matrixLocalX( *m );
+            const TVector3 v = StFstDb::matrixLocalY( *m );
 
             if (kVerbose > 1) {
                 LOG_INFO << "Adding FST Sensor " << globalSensorIndex << " at " << o.X() << ", " << o.Y() << ", " << o.Z() << endm;
