@@ -652,7 +652,7 @@ class TrackFitter {
     // the same tables StFstHitMaker puts the hit on, so plane and measurement
     // come from one source and cannot drift apart.
     //
-    // NOT getHMatrixSensorOnGlobal(), which this used to call. That is the
+    // NOT getSurveyDeltaSensorOnGlobal(), which this used to call. That is the
     // survey DELTA, not a placement: identity rotation and a few mm of
     // translation, the same for every wedge of a half, carrying no azimuth, no
     // disk z and no face offset. Taking its origin and columns as the plane put
