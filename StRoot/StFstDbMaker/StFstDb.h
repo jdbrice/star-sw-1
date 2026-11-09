@@ -49,17 +49,17 @@ public:
    const TGeoHMatrix *getGeoHMatrixFstOnTpc() const                               {return &mGeoHMatrixFstOnTpc; }
    /// hssOnFst is per half (halfId(wedge)) and fstWedgeOnHss per wedge, so both
    /// take an index now; the old no-argument form silently returned row 0.
-   const TGeoHMatrix *getGeoHMatrixHssOnFst(Int_t half) const                     {return &mGeoHMatrixHssOnFst[half]; }
-   const TGeoHMatrix *getGeoHMatrixWedgeOnHss(Int_t wedge) const                   {return &mGeoHMatrixWedgeOnHss[wedge - 1]; }
-   const TGeoHMatrix *getGeoHMatrixSensorOnWedge(Int_t wedge, Int_t sensor) const {return &mGeoHMatrixSensorOnWedge[wedge - 1][sensor]; }
+   const TGeoHMatrix *getGeoHMatrixHssOnFst(int half) const                     {return &mGeoHMatrixHssOnFst[half]; }
+   const TGeoHMatrix *getGeoHMatrixWedgeOnHss(int wedge) const                   {return &mGeoHMatrixWedgeOnHss[wedge - 1]; }
+   const TGeoHMatrix *getGeoHMatrixSensorOnWedge(int wedge, int sensor) const {return &mGeoHMatrixSensorOnWedge[wedge - 1][sensor]; }
 
    /// GEANT g2t volume_id -> reco numbering. One place, so simulation and
    /// reconstruction cannot drift. All three return -1 if the id is not FST.
    /// See StFstDb.cxx for the measured GEANT-wedge -> phi-sector map.
-   Int_t getModuleFromG2TVolumeId(Int_t volumeId) const;   ///< module 1-12 within the disk
-   Int_t getWedgeFromG2TVolumeId(Int_t volumeId) const;    ///< reco wedge 1-36
-   Int_t getSensorFromG2TVolumeId(Int_t volumeId) const;   ///< 0 inner, 1/2 outer halves
-   Int_t getDiskFromG2TVolumeId(Int_t volumeId) const;     ///< disk 1-3 (the id digit is 4-6)
+   int getModuleFromG2TVolumeId(int volumeId) const;   ///< module 1-12 within the disk
+   int getWedgeFromG2TVolumeId(int volumeId) const;    ///< reco wedge 1-36
+   int getSensorFromG2TVolumeId(int volumeId) const;   ///< 0 inner, 1/2 outer halves
+   int getDiskFromG2TVolumeId(int volumeId) const;     ///< disk 1-3 (the id digit is 4-6)
    /// The survey DELTA for a sensor, in the global frame -- NOT a placement,
    /// despite what its old name (getHMatrixSensorOnGlobal, to 2026-10-30) said.
    /// Identity rotation plus a few mm, the same for every wedge of a half. For
@@ -144,8 +144,8 @@ public:
    // of its disk. The default is deliberately the real detector and not the
    // old samples, exactly as Flemming set the module default in the XML.
    enum EFstmConfig { kFstmPreMirror = 1, kFstmAsInstalled = 2 };
-   static void   setFstmConfig(Int_t config);   ///< kFstmPreMirror or kFstmAsInstalled
-   static Int_t  fstmConfig();                  ///< default kFstmAsInstalled
+   static void   setFstmConfig(int config);   ///< kFstmPreMirror or kFstmAsInstalled
+   static int  fstmConfig();                  ///< default kFstmAsInstalled
 
    // ---- the flip changes z, and must NOT change phi ------------------------
    // Confirmed on the detector with Flemming, 2026-10-29: the mirrored mounting
@@ -332,7 +332,7 @@ public:
       
    /// nRows, when given, is the row count of each of the four survey tables in
    /// the same order, so a short table is caught instead of read past the end.
-   Int_t setGeoHMatrices(Survey_st **tables, const Int_t *nRows = 0);
+   int setGeoHMatrices(Survey_st **tables, const int *nRows = 0);
    void setPedNoise(fstPedNoise_st *pedNoise) 	    { mFstPedNoise   = pedNoise;   }
    void setGain(fstGain_st *gain)		    { mFstGain       = gain;       }
    void setMapping(fstMapping_st *mapping)    	    { mFstMapping    = mapping;    }
@@ -342,13 +342,13 @@ public:
    virtual void Print(Option_t *opt = "") const;
 
 private:
-   Int_t moduleFromSector(Int_t sector) const;  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
+   int moduleFromSector(int sector) const;  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
 
    enum { kFstNumHss = 2 };     ///< halves of the support structure = rows of hssOnFst
 
    static THashList 	*mgRotList; ///< A list of TGeoHMatrix transormations for each FST sensor
-   static Int_t          mgFstmConfig; ///< see setFstmConfig(); default kFstmAsInstalled
-   static Bool_t         mgApplySurvey;  ///< see setApplySurvey(); default false
+   static int            mgFstmConfig; ///< see setFstmConfig(); default kFstmAsInstalled
+   static bool           mgApplySurvey;  ///< see setApplySurvey(); default false
    TGeoHMatrix *mGeoHMatrixTpcOnGlobal;
    TGeoHMatrix mGeoHMatrixFstOnTpc;
    /// hssOnFst has one row per HALF and fstWedgeOnHss one row per WEDGE, so both

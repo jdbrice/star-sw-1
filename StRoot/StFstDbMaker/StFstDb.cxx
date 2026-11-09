@@ -15,8 +15,8 @@
 #include "tables/St_fstChipConfig_Table.h"
 
 THashList *StFstDb::mgRotList = 0;
-Int_t      StFstDb::mgFstmConfig = StFstDb::kFstmAsInstalled;
-Bool_t     StFstDb::mgApplySurvey = kFALSE;
+int      StFstDb::mgFstmConfig = StFstDb::kFstmAsInstalled;
+bool     StFstDb::mgApplySurvey = false;
 
 ClassImp(StFstDb)
 
@@ -61,22 +61,22 @@ StFstDb::StFstDb() : StObject()
 // reco module index. It is still written as the composition rather than as
 // "return gWedge", so that if the phi constants are ever renumbered this follows
 // them instead of silently becoming wrong.
-Int_t StFstDb::getModuleFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getModuleFromG2TVolumeId(int volumeId) const
 {
-   const Int_t diskDigit  = volumeId / 1000;
-   const Int_t gWedge     = (volumeId % 1000) / 10;
+   const int diskDigit  = volumeId / 1000;
+   const int gWedge     = (volumeId % 1000) / 10;
 
    if (diskDigit < 4 || diskDigit > 6)             return -1;
    if (gWedge < 1 || gWedge > kFstNumWedgePerDisk) return -1;
 
-   const Int_t sector = (3 - gWedge + kFstNumWedgePerDisk) % kFstNumWedgePerDisk;
+   const int sector = (3 - gWedge + kFstNumWedgePerDisk) % kFstNumWedgePerDisk;
 
    return moduleFromSector(sector);
 }
 //_____________________________________________________________________________
-Int_t StFstDb::getDiskFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getDiskFromG2TVolumeId(int volumeId) const
 {
-   const Int_t diskDigit = volumeId / 1000;
+   const int diskDigit = volumeId / 1000;
 
    if (diskDigit < 4 || diskDigit > 6) return -1;
 
@@ -96,7 +96,7 @@ double StFstDb::diskNominalZ(int disk)
    return kZDisk[disk - 1];
 }
 //_____________________________________________________________________________
-void StFstDb::setFstmConfig(Int_t config)
+void StFstDb::setFstmConfig(int config)
 {
    if (kFstmPreMirror != config && kFstmAsInstalled != config) {
       LOG_WARN << "StFstDb::setFstmConfig(" << config << "): only "
@@ -111,7 +111,7 @@ void StFstDb::setFstmConfig(Int_t config)
                                            : "PRE-MIRROR (AGML wholewedge 1.0)") << endm;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::fstmConfig()
+int StFstDb::fstmConfig()
 {
    return mgFstmConfig;
 }
@@ -215,7 +215,7 @@ double StFstDb::sensorZ(int disk, int wedge, int sensor)
 //_____________________________________________________________________________
 void StFstDb::setApplySurvey(bool v)
 {
-   mgApplySurvey = v ? kTRUE : kFALSE;
+   mgApplySurvey = v;
 }
 //_____________________________________________________________________________
 bool StFstDb::applySurvey()
@@ -385,10 +385,10 @@ bool StFstDb::stripPosition(int disk, int wedge, int sensor, int rStrip,
    return true;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::getWedgeFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getWedgeFromG2TVolumeId(int volumeId) const
 {
-   const Int_t disk   = getDiskFromG2TVolumeId(volumeId);
-   const Int_t module = getModuleFromG2TVolumeId(volumeId);
+   const int disk   = getDiskFromG2TVolumeId(volumeId);
+   const int module = getModuleFromG2TVolumeId(volumeId);
 
    if (disk < 1 || module < 1) return -1;
 
@@ -397,28 +397,28 @@ Int_t StFstDb::getWedgeFromG2TVolumeId(Int_t volumeId) const
 //_____________________________________________________________________________
 // The sensor digit is 1 for the inner sensor and 2, 3 for the two halves of the
 // outer one, which StFstConsts counts as 0, 1, 2.
-Int_t StFstDb::getSensorFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getSensorFromG2TVolumeId(int volumeId) const
 {
-   const Int_t diskDigit = volumeId / 1000;
+   const int diskDigit = volumeId / 1000;
 
    if (diskDigit < 4 || diskDigit > 6) return -1;
 
-   const Int_t sensorDigit = volumeId % 10;
+   const int sensorDigit = volumeId % 10;
 
    if (sensorDigit < 1 || sensorDigit > kFstNumSensorsPerWedge) return -1;
 
    return sensorDigit - 1;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::moduleFromSector(Int_t sector) const
+int StFstDb::moduleFromSector(int sector) const
 {
    if (sector < 0 || sector >= kFstNumWedgePerDisk) return -1;
 
    // kFstphiStart/kFstphiStop are in units of pi/6, one entry per module, and a
    // module spans the sector given by the lower of the two.
-   for (Int_t m = 0; m < kFstNumWedgePerDisk; m++) {
-      const Int_t a = (Int_t) kFstphiStart[m];
-      const Int_t b = (Int_t) kFstphiStop[m];
+   for (int m = 0; m < kFstNumWedgePerDisk; m++) {
+      const int a = (int) kFstphiStart[m];
+      const int b = (int) kFstphiStop[m];
 
       if (((a < b) ? a : b) % kFstNumWedgePerDisk == sector) return m + 1;
    }
@@ -426,7 +426,7 @@ Int_t StFstDb::moduleFromSector(Int_t sector) const
    return -1;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::setGeoHMatrices(Survey_st **tables, const Int_t *nRows)
+int StFstDb::setGeoHMatrices(Survey_st **tables, const int *nRows)
 {
    //using namespace StFstConsts;
 
@@ -465,8 +465,8 @@ Int_t StFstDb::setGeoHMatrices(Survey_st **tables, const Int_t *nRows)
    // 2 x (0.0775, -0.016) cm. FstmGeoSM.xml indexes them the same way we do here:
    //     <Misalign table="Geometry/fst/fstWedgeOnHss" row="iwedgem+12*idisk" />
    //     <Misalign table="Geometry/fst/hssOnFst"      row="halfid" />
-   const Int_t nHss   = (nRows && nRows[1] > 0) ? nRows[1] : kFstNumHss;
-   const Int_t nWedge = (nRows && nRows[2] > 0) ? nRows[2] : kFstNumWedges;
+   const int nHss   = (nRows && nRows[1] > 0) ? nRows[1] : kFstNumHss;
+   const int nWedge = (nRows && nRows[2] > 0) ? nRows[2] : kFstNumWedges;
 
    if (nHss < kFstNumHss || nWedge < kFstNumWedges) {
       LOG_WARN << "StFstDb: hssOnFst has " << nHss << " rows (expected " << kFstNumHss
@@ -474,14 +474,14 @@ Int_t StFstDb::setGeoHMatrices(Survey_st **tables, const Int_t *nRows)
                << "); missing rows are left as the identity" << endm;
    }
 
-   for (Int_t half = 0; half < kFstNumHss; half++) {
+   for (int half = 0; half < kFstNumHss; half++) {
       mGeoHMatrixHssOnFst[half].SetName(Form("hssOnFst%i", half));
       if (half >= nHss) continue;
       mGeoHMatrixHssOnFst[half].SetRotation(&hssOnFst[half].r00);
       mGeoHMatrixHssOnFst[half].SetTranslation(&hssOnFst[half].t0);
    }
 
-   for (Int_t iw = 0; iw < kFstNumWedges; iw++) {
+   for (int iw = 0; iw < kFstNumWedges; iw++) {
       mGeoHMatrixWedgeOnHss[iw].SetName(Form("wedgeOnHss%02i", iw + 1));
       if (iw >= nWedge) continue;
       mGeoHMatrixWedgeOnHss[iw].SetRotation(&wedgeOnHss[iw].r00);
@@ -753,17 +753,17 @@ void StFstDb::Print(Option_t *opt) const
    mGeoHMatrixTpcOnGlobal->Print();
    mGeoHMatrixFstOnTpc.Print();
 
-   for (Int_t half = 0; half < kFstNumHss; half++) mGeoHMatrixHssOnFst[half].Print();
+   for (int half = 0; half < kFstNumHss; half++) mGeoHMatrixHssOnFst[half].Print();
 
-   for (Int_t iw = 0; iw < kFstNumWedges; iw++) mGeoHMatrixWedgeOnHss[iw].Print();
+   for (int iw = 0; iw < kFstNumWedges; iw++) mGeoHMatrixWedgeOnHss[iw].Print();
 
-   for (Int_t iL = 0; iL < kFstNumWedges; iL++) {
-      for (Int_t iS = 0; iS < kFstNumSensorsPerWedge; iS++) {
+   for (int iL = 0; iL < kFstNumWedges; iL++) {
+      for (int iS = 0; iS < kFstNumSensorsPerWedge; iS++) {
          mGeoHMatrixSensorOnWedge[iL][iS].Print();
       }
    }
 
-   for (Int_t iS = 0; iS < kFstNumSensors; iS++) {
+   for (int iS = 0; iS < kFstNumSensors; iS++) {
       TGeoHMatrix *sensorOnGlobal = (TGeoHMatrix *) mgRotList->FindObject(Form("R%04i", iS + 1000));
       sensorOnGlobal->Print();
    }
