@@ -45,7 +45,22 @@ class TrackFitter {
     TVector3 getCurrentSeedPosition() const { return mCurrentSeedPosition; }
 
     // this is used rarely for debugging purposes, especially to check/compare plane misalignment
-    static constexpr bool kUseSpacePoints = true; // use spacepoints instead of planar measurements
+    // Was "static constexpr bool kUseSpacePoints = true". Made runtime so the
+    // space-point and planar arms can be compared from ONE build, which is the
+    // only way an A/B is honest. Default unchanged (true = space points).
+    //   fwdTrack->setConfigKeyValue("TrackFitter:useSpacePoints", 0);
+    //
+    // SETTING IT TO 0 IS NOT USEFUL YET, and that is a property of the FTT
+    // planes rather than of this flag. createAllFttPlanes() builds 32 planes
+    // from the two gas layers of each pentagon, and nothing sets
+    // FwdHit::_genfit_plane_index on an FTT hit, so in planar mode every FTT
+    // hit takes mFttPlanes[0] -- station 1, quadrant A, up to 52 cm away in z.
+    // A PlanarMeasurement keeps only the in-plane components, so it cannot
+    // notice: the hit moves instead of the fit failing. One plane per CHAMBER,
+    // indexed by StFttDb::surveyRow(), is what makes planar mode mean anything,
+    // and it arrives with the StFttDb chamber geometry. Until then this flag is
+    // for reading the planar path, not for measuring with it.
+    bool mUseSpacePoints = true;
     static constexpr int kVerbose = 0; // verbosity level for debugging
 
     void clear(){
@@ -84,6 +99,11 @@ class TrackFitter {
         TGeoManager * gMan = nullptr;
 
         // Setup the Geometry used by GENFIT
+        mUseSpacePoints = mConfig.get<bool>( "TrackFitter:useSpacePoints", true );
+        LOG_INFO << "TrackFitter measurement mode: "
+                 << ( mUseSpacePoints ? "SPACE POINTS" : "PLANAR" )
+                 << " (TrackFitter:useSpacePoints)" << endm;
+
         LOG_INFO << "StFwdTrackMaker is loading the geometry cache: " << mConfig.get<string>("Geometry", mGeoCache.Data()).c_str() << endm;
         TGeoManager::Import(mConfig.get<string>("Geometry", mGeoCache.Data()).c_str());
         gMan = gGeoManager;
@@ -263,7 +283,7 @@ class TrackFitter {
      * @return genfit::MeasuredStateOnPlane
      */
     genfit::MeasuredStateOnPlane projectToFst(size_t fstSensorPlaneIndex, std::shared_ptr<genfit::Track> fitTrack) {
-        if (fstSensorPlaneIndex > mFstSensorPlanes.size()) {
+        if (fstSensorPlaneIndex >= mFstSensorPlanes.size()) {   // >=, not >
             genfit::MeasuredStateOnPlane nil;
             LOG_ERROR << "FST plane index out of range: " << fstSensorPlaneIndex << endm;
             return nil;
@@ -279,7 +299,7 @@ class TrackFitter {
      * @return genfit::MeasuredStateOnPlane
      */
     genfit::MeasuredStateOnPlane projectToFtt(size_t iFttPlane, std::shared_ptr<genfit::Track> fitTrack) {
-        if (iFttPlane > mFttPlanes.size()) {
+        if (iFttPlane >= mFttPlanes.size()) {   // >=, not >
             LOG_ERROR << "FTT plane index out of range: " << iFttPlane << endm;
             genfit::MeasuredStateOnPlane nil;
             return nil;
@@ -385,12 +405,26 @@ class TrackFitter {
             LOG_ERROR << "FwdHit pointer is null, cannot create planar measurement" << endm;
             return nullptr;
         }
+        genfit::SharedPlanePtr plane = getPlaneFor( fh );
+        if ( !plane ) {
+            LOG_ERROR << "No plane for hit, cannot create planar measurement" << endm;
+            return nullptr;
+        }
+
+        // A PlanarMeasurement's coordinates are (u,v) measured FROM THE PLANE
+        // ORIGIN, not global x,y. This used to assign global x and y directly,
+        // which is only right for a plane whose origin sits on the beam axis --
+        // true of nothing here. The FTT chamber planes are centred near
+        // x = +-11 cm, y = 9 cm, so a hit was displaced by the chamber offset,
+        // silently, because a PlanarMeasurement keeps only the in-plane
+        // components and cannot notice. Never seen because the planar branch is
+        // unreachable while useSpacePoints is true.
         TVectorD hitOnPlane(2);
-        hitOnPlane[0] = fh->getX();
-        hitOnPlane[1] = fh->getY();
+        TVector3 diff = TVector3( fh->getX(), fh->getY(), fh->getZ() ) - plane->getO();
+        hitOnPlane[0] = diff.Dot( plane->getU() );
+        hitOnPlane[1] = diff.Dot( plane->getV() );
         auto tp = new genfit::TrackPoint();
         genfit::PlanarMeasurement *measurement = new genfit::PlanarMeasurement(hitOnPlane, CovMatPlane(fh), fh->_detid, ++hitId, tp);
-        genfit::SharedPlanePtr plane = getPlaneFor( fh );
         int planeId = fh->_genfit_plane_index;
         
         // I do this to make the planeId unique between FST and FTT
@@ -459,7 +493,7 @@ class TrackFitter {
         if ( fh->isPV() ){
             tp->setSortingParameter(0);
         }
-        // These below are only used if kUseSpacePoints is true
+        // These below are only used if mUseSpacePoints is true
         if ( fh->isFtt() ){
             tp->setSortingParameter(4 + idxFtt);
             idxFtt++;
@@ -566,7 +600,9 @@ class TrackFitter {
             /******************************************************************************************************************
             * If the Primary vertex is included
             ******************************************************************************************************************/
-            if ( kUseSpacePoints || fh->isPV() ) {
+            // isEpd(): getPlaneFor() knows only FTT and FST, so an EPD hit in
+            // planar mode would get a null plane and be dropped.
+            if ( mUseSpacePoints || fh->isPV() || fh->isEpd() ) {
                 LOG_DEBUG << "Treating " << hitType << " hit as a spacepoint" << endm;
                 auto tp = createTrackSpacepointFromMeasurement( mFitTrack, fh, hitId );
                 setSortingParameter(fh, tp, idxFtt, idxFst);
@@ -767,7 +803,7 @@ class TrackFitter {
         
         // sTGC
         if ( fh->isFtt() ){
-            if ( fh->_genfit_plane_index > mFttPlanes.size() ) {
+            if ( fh->_genfit_plane_index >= mFttPlanes.size() ) {   // >=, not >
                 LOG_ERROR << "Invalid FTT genfit plane index: " << fh->_genfit_plane_index << endm;
                 return nullptr;
             }
@@ -776,7 +812,7 @@ class TrackFitter {
 
         // FST
         if ( fh->isFst() ){
-            if ( fh->_genfit_plane_index > mFstSensorPlanes.size() ) {
+            if ( fh->_genfit_plane_index >= mFstSensorPlanes.size() ) {   // >=, not >
                 LOG_ERROR << "Invalid FST sensor genfit plane index: " << fh->_genfit_plane_index << endm;
                 return nullptr;
             }
