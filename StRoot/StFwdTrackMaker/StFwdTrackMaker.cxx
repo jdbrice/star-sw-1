@@ -70,6 +70,7 @@
 #include <cstdlib>
 
 #include "StFwdTrackMaker/StFwdTrackMaker.h"
+#include "StFttDbMaker/StFttDb.h"
 
 bool StFwdTrackMaker::mDebug = false; // initialize static member variable
 // Per-file gating of STAR logging macros via mDebug. Bypasses a leak in the
@@ -186,6 +187,9 @@ class ForwardTracker : public ForwardTrackMaker {
 
         // initialize the track fitter
         mTrackFitter = new TrackFitter(mConfig, geoCache);
+        // Before setup(): setup() builds the FTT chamber planes and takes their
+        // origins from StFttDb.
+        mTrackFitter->setFttDb( mFttDb );
         mTrackFitter->setup();
 
         ForwardTrackMaker::initialize( geoCache, genHistograms );
@@ -266,6 +270,13 @@ int StFwdTrackMaker::Init() {
     
     mForwardTracker = std::shared_ptr<ForwardTracker>(new ForwardTracker( ));
     mForwardTracker->setConfig(mFwdConfig);
+    // The chain's StFttDb, registered by StFttDbMaker as AddData(mFttDb,".const").
+    // It owns the FTT chamber geometry the tracker builds its planes from; without
+    // it the plane build falls back to the TGeo cache and says so.
+    StFttDb *fttDb = static_cast<StFttDb*>( GetDataSet("fttDb") );
+    if ( !fttDb ) LOG_WARN << "StFwdTrackMaker: no fttDb dataset; the FTT chamber "
+                           << "planes will come from the TGeo cache" << endm;
+    mForwardTracker->setFttDb( fttDb );
 
     // in production we disable crit saving.
     mForwardTracker->setSaveCriteriaValues(false);

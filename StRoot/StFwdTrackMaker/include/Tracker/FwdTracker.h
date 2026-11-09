@@ -23,6 +23,7 @@
 #include <numeric>
 
 #include "StFwdTrackMaker/include/Tracker/FwdHit.h"
+#include "StFttDbMaker/StFttDb.h"
 #include "StFwdTrackMaker/include/Tracker/FwdDataSource.h"
 #include "StFwdTrackMaker/include/Tracker/TrackFitter.h"
 
@@ -87,6 +88,9 @@ class ForwardTrackMaker {
 
     // Adopt external configuration file
     void setConfig(FwdTrackerConfig cfg) { mConfig = cfg; }
+    /// The chain's StFttDb -- owner of the FTT chamber geometry. Set before
+    /// initialize(), because setup() builds the chamber planes from it.
+    void setFttDb( StFttDb *db ) { mFttDb = db; }
     // Adopt external hit loader
     void setData(std::shared_ptr<FwdDataSource>data) { mDataSource = data; }
 
@@ -1980,6 +1984,8 @@ class ForwardTrackMaker {
     genfit::GFRaveVertexFactory mGFRVertexFactory;
 
     std::shared_ptr<FwdDataSource> mDataSource;
+
+    StFttDb *mFttDb = nullptr;   ///< not owned here
 
     TrackFitter *mTrackFitter = nullptr;
 
