@@ -1,0 +1,145 @@
+WAVE 5 IS BLOCKED ON PR #19, AND MAIN IS MIS-COPYING THE PACKED BYTE MEANWHILE
+akio + Claude, 2026-11-12
+
+Checked before starting wave 5, because fwd_code_integration_plan.txt says of wave 5's
+#18: "the schema halves land in wave 2 ... so it must come after all of wave 2 is in"
+and "If wave 2 has merged by then it resolves itself, BUT CHECK."  Checked.  It has not.
+
+
+WHERE WAVE 2 ACTUALLY STANDS ON GITEA (upstream/main = 0f17c732e)
+-----------------------------------------------------------------
+    #17  StEvent  schema       MERGED   b409e9f86   StFwdTrack   ClassDef 5, packs 5+3
+    #18  MuDst    schema       MERGED   1897941de   StMuFwdTrack ClassDef 4, mTrackType
+    #19  picoDst  schema       OPEN     branch fwd-schema-picodst, 6 commits
+
+So two thirds of a wave that the plan says must land as a unit are in, and the third is
+sitting in review.  #19 is not stale and not conflicted:
+
+    git fetch upstream refs/pull/19/head:refs/remotes/upstream/pull-19
+    git merge-tree $(git merge-base upstream/main upstream/pull-19) \
+                   upstream/main upstream/pull-19     -> ZERO conflict markers
+
+It is 6 ahead / 56 behind main, already carries a "Merge branch 'main'" commit, and holds
+exactly the right content: StPicoFwdTrack.h reads (mVtxIndex >> 3) & 0x1F and
+mVtxIndex & 0x07, ClassDef(StPicoFwdTrack, 2).  Nothing to rework.  It needs a reviewer.
+
+
+WHAT MAIN DOES TODAY, WITHOUT #19
+----------------------------------
+StPicoDstMaker::fillFwdTracks() copies the byte straight across, main:2583:
+
+    picoFwdTrack.setVtxIndexRaw( evTrack->vertexIndexRaw() );
+
+StFwdTrack now writes that byte as 5+3.  StPicoFwdTrack still reads it as 6+2.  Measured
+(not reasoned -- a 20-line C program over StFwdTrack::pack5and3 and both unpackers):
+
+    vtx type | raw | StEvent reads | StPicoFwdTrack reads
+      0    0 |   0 | ( 0,0)        | ( 0,0)
+      0    2 |   2 | ( 0,2)        | ( 0,2)
+      1    2 |  10 | ( 1,2)        | ( 2,2)   <-- WRONG
+      2    2 |  18 | ( 2,2)        | ( 4,2)   <-- WRONG
+      3    3 |  27 | ( 3,3)        | ( 6,3)   <-- WRONG
+     31    0 | 248 | (31,0)        | (62,0)   <-- WRONG
+      0    4 |   4 | ( 0,4)        | ( 1,0)   <-- WRONG
+      1    4 |  12 | ( 1,4)        | ( 3,0)   <-- WRONG
+      0    5 |   5 | ( 0,5)        | ( 1,1)   <-- WRONG
+
+Read that in two halves, and do not overstate the first:
+
+  TODAY, with only track types 0-3 in main, the TRACK TYPE still reads back correctly --
+  types 0-3 fit in two bits, so & 0x03 is harmless.  What is already wrong is the VERTEX
+  INDEX: it comes back DOUBLED.  Vertex 0 doubles to 0, so a single-vertex event hides it
+  completely, which is why this has not been noticed.  Vertex 1 reads as 2, vertex 2 as 4.
+
+  The 31 row in that table is the documented global sentinel, and it is worth being exact
+  about it: NOTHING sets it.  Both StPicoFwdTrack.h:137 and the macro copy at
+  StFwdTrackMaker/macro/pico/StPicoFwdTrack.hpp:138 still say "Global tracks set mVtxIndex
+  to 2^6 - 1 = 63", but GenfitTrackResult::mVertexIndex defaults to 0 and nothing ever
+  assigns 63 or 31, in main or in akio202607.  So global tracks today carry vertex index
+  0, the comment describes a convention that was never implemented, and it is now also
+  arithmetically impossible (5 bits cap at 31).  Worth deleting or correcting in both
+  files while #19 is open -- a reader who trusts it and tests for 63 finds nothing.
+
+  ONCE WAVE 5 LANDS, it becomes what the plan warned about: kBLCVertexConstrained=4 reads
+  back as kGlobal and kFCSConstrained=5 as kBeamlineConstrained, with the vertex index
+  wrong as well.  It compiles, links, runs, and silently mislabels.  Our own dilepton
+  work selects on exactly those two types.
+
+ORDER, THEREFORE
+----------------
+  1. #19 merges.  It is clean; the only cost is a reviewer's attention.
+  2. Then wave 5, and specifically wave 5's #18 (BLC/FCS track types), which is the PR
+     that first EMITS types 4 and 5.  Opening it before #19 merges would put the
+     mislabelling above into production rather than leaving it latent.
+
+Wave-5 PRs that touch NEITHER picoDst NOR the track-type enum are not blocked by this and
+can go first -- the DCA target/method fix (plan's #16) is one, see below.
+
+RELATED, ALREADY RECORDED, DO NOT RE-DERIVE
+-------------------------------------------
+Our own picoDst files written 2026-07-09 .. 10-30 say ClassDef version 1 but hold a 5+3
+byte, so #19's version-2 read rule will mis-read them and main's version-1 rule reads
+them as the table above.  That is a separate item (see the fcstrk11-picodst-v1-5plus3
+memory); it is NOT an argument against #19, which is what makes new files self-consistent.
+
+
+A SECOND MEASUREMENT, FOR WAVE 5 SIZING
+----------------------------------------
+The plan's per-branch sizes (pr1 7 files +214/-56, pr4 2 files +29/-10, ...) were measured
+2026-10-13 against the old dev those branches were cut from.  They no longer describe what
+we would ship.  akio202607 against today's upstream/main, the six tracker-core files:
+
+    file                     main    akio202607   changed lines
+    FwdTracker.h             1993       3200          1423
+    TrackFitter.h             816       1300           640
+    StFwdHitLoader.cxx        644        847           348
+    StFwdTrackMaker.cxx       887        982           245
+    GenfitTrackResult.h       321        391            94
+    FitterUtils.h             156        188            76
+
+~2800 changed lines, not ~2300 added across seven old branches.  Consequence for how to
+run wave 5: treat pr1..pr7 as a TOPIC LIST, not as a patch source.  Each wave-5 PR gets
+re-cut from akio202607 against current main, which is what the plan already asks for
+("the branch is a starting point, not the answer") -- this just measures how far from the
+answer it now is.
+
+The first one is still the plan's #16, the DCA target/method fix in refitTrack():
+already present in akio202607 (refitTrack takes TVector3 dcaTarget at FwdTracker.h:761,
+and the setDCA point-extrapolation whitelist at GenfitTrackResult.h:314 covers Primary,
+BLCVtx, FwdVtx and FCS), needs only StFwdTrack::kForwardVertexConstrained from the already
+merged #17, and touches neither picoDst nor the enum.  So it is unblocked now.
+
+
+TEXT READY TO PASTE AS A COMMENT ON #19 (akio sends it, or not)
+---------------------------------------------------------------
+Subject line if it goes by mail instead: "FWDTRK #19: main is already mis-reading the
+forward-track vertex index without it"
+
+----8<----
+This one is the last third of the schema wave: #17 (StEvent) and #18 (MuDst) are both
+merged, and StFwdTrack now packs mVtxIndex as 5 bits of vertex index + 3 bits of track
+type. StPicoFwdTrack still unpacks it as 6+2, and StPicoDstMaker::fillFwdTracks() copies
+the byte across unchanged:
+
+    picoFwdTrack.setVtxIndexRaw( evTrack->vertexIndexRaw() );
+
+So main today writes a 5+3 byte into every picoDst forward track and reads it back as 6+2.
+The track type survives, because types 0-3 fit in two bits either way. The vertex index
+does not: it comes back doubled. Vertex 0 doubles to 0, which is why nothing has shown up
+yet -- single-vertex events hide it entirely -- but vertex 1 reads as 2 and vertex 2 as 4.
+
+It gets worse rather than better when the tracker-core PRs land, since those are what
+first emit kBLCVertexConstrained=4 and kFCSConstrained=5: type 4 then reads back as
+kGlobal and type 5 as kBeamlineConstrained, on the wrong vertex. It compiles, links and
+runs, and only the labels are wrong, so there is no symptom to catch it by.
+
+The branch is clean against current main -- `git merge-tree` reports no conflicts, and the
+content is just the matching unpacker plus ClassDef(StPicoFwdTrack, 2). I would rather not
+open the tracker-core PRs until this is in, so that the mislabelling stays latent instead
+of reaching production files.
+
+One small thing worth fixing in the same PR: StPicoFwdTrack.h:137 (and the macro copy in
+StFwdTrackMaker/macro/pico/StPicoFwdTrack.hpp:138) still say "Global tracks set mVtxIndex
+to 2^6 - 1 = 63". Nothing has ever set that -- GenfitTrackResult::mVertexIndex defaults to
+0 -- and with 5 bits it cannot be set. It should say what globals actually carry.
+----8<----
