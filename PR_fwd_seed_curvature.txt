@@ -1,0 +1,121 @@
+PR: FWDTRK -- the seed momentum estimate, three degenerate cases
+akio + Claude, 2026-11-12.  Second PR of WAVE 5 (plan's #14, pr2's real content).
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-tracker-seed-curvature
+    git push star fwd-tracker-seed-curvature
+
+Then open  star/star-sw: fwd-tracker-seed-curvature -> main.
+Base star/main a0a383692b.  ONE file, StFwdTrackMaker/include/Tracker/FitterUtils.h.
+
+WHY THIS ONE SECOND
+-------------------
+FitterUtils.h is touched by NO other open PR -- #41, #49 and #58 all stay inside
+TrackFitter.h / FwdTracker.h / GenfitTrackResult.h -- so this is file-disjoint and
+needs no stacking and no rebase.  It is also one file and one function, which is
+the shape we want after #58.
+
+HELD BACK DELIBERATELY, DO NOT LET IT CREEP IN
+-----------------------------------------------
+akio202607's FitterUtils.h carries two more things that must NOT ride along:
+
+  * the reversed-field charge correction
+        if ( StarMagField::Instance() && StarMagField::Instance()->GetFactor() < 0 ) q = -q;
+    and its #include "StarMagField/StarMagField.h".  This is magfield PR #26's
+    content.  It cannot be separated from the two other magfield commits: in the
+    afterburner chain no StarMagField instance was ever constructed, so
+    Instance() returns null and the line does nothing, and fixing THAT is a macro
+    change.  All three move together or none do.
+  * the FST phi-sigma warm-start refit, which the plan HOLDS pending evidence.
+
+Also not carried: akio202607 replaced one LOG_DEBUG with std::cerr in
+averageCurvature().  Kept as LOG_DEBUG here -- std::cerr in a maker bypasses the
+STAR logger and is a step backwards.
+
+THE PR BODY
+-----------
+----8<----
+`GenericFitSeeder::makeSeed()` estimates a seed pT and charge from the curvature of
+the outermost hit triple, before GenFit's own fit runs. Three degenerate cases are
+mishandled, and they compound. All three are readable off main; the arithmetic below
+is main's, not a measurement.
+
+**1. The collinear sentinel does not match the filter that is supposed to catch it.**
+`computeSignedCurvature()` returns `-1e-7` for a collinear triple, meaning "curvature
+undefined". `averageCurvature()` excludes invalid triples with
+
+```cpp
+if (curvature != -1) {   // Exclude invalid (collinear) combinations
+```
+
+`-1e-7 != -1`, so the sentinel passes straight through and is averaged in as though it
+were a measurement. For a three-hit straight seed there is exactly one triple, so the
+average IS `-1e-7`, and
+
+```
+pt = |K * 5 / qc| = |0.00029979 * 5 / -1e-7| ~= 15000 GeV
+```
+
+with `q = sgn(-1e-7) = -1`. Both sentinels are now named constants
+(`kCollinearCurvature`, `kNoCurvature`) used on both sides, so the producer and the
+filter cannot drift apart again.
+
+**2. "No curvature known" is fed into the pT formula anyway.** With (1) fixed, a fully
+collinear seed correctly reaches `averageCurvature()`'s other, pre-existing sentinel
+(`-1`, for "fewer than three points" or "no valid combinations"). `makeSeed()` divided
+by it regardless:
+
+```
+pt = |K * 5 / -1| = 0.0015 GeV
+```
+
+a degenerate 1.5 MeV seed. And `q = sgn(-1) = -1`, so every seed with no measurable
+curvature was declared *negative* rather than simply unknown -- a charge bias, not just
+a bad guess. Both now fall back explicitly: `pt = 10 GeV` (the same straight-track
+placeholder the simpler seeders in this file already use) and `q = +1`.
+
+**3. `tan(theta) = 0` is unguarded, and reaches the field map as a NaN.**
+`pz = pt / tan(theta)`, with theta from the baseline between two seed hits. When those
+two hits round to the same strip centre, `Rxy = 0`, `theta = 0`, and `pz` is infinite;
+the NaN propagates to `StarMagField::Search()`, which asserts. Two changes: take the
+baseline from the *widest* pair the seed offers (hit 0 to hit 2 rather than 0 to 1),
+which makes the collision far less likely and sharpens the eta estimate, and then guard
+the division anyway, falling back to a fixed large `|pz|` signed by the direction of
+travel in z.
+
+Two further small things, both inside the lines already being changed:
+
+- **A bounds guard.** `makeSeed()` indexes `seed[1]` unconditionally (and `seed[2]`
+  after this change) with no check on `seed.size()`. `min-hits-on-track` is a config
+  value, so a two-hit seed is reachable and the read is not bounds-checked. It now
+  returns the straight-track default for `size() < 2`, and uses hit 1 instead of hit 2
+  when only two are present.
+- **Dead code and log volume.** `momSeed.SetXYZ(pt/sqrt(2.0), pt/sqrt(2.0), 10)` was
+  overwritten two lines later and is removed. The five `LOG_DEBUG` lines that printed
+  every collinear triple are removed -- they fire once per triple, which is the routine
+  case for a straight track, and on their own produced order 10^5-10^6 log lines in a
+  dense MC sample. The two per-seed `LOG_INFO` lines in `makeSeed()` become `LOG_DEBUG`
+  for the same reason. The comment claiming `K` is in Gauss is corrected to kGauss;
+  the number was always right.
+
+How this was found, for context rather than as a claim about main: testing whether
+forward tracking works on magnet-off data. A genuinely straight track's hits are
+collinear by construction, so a B=0 sample hits all three of these every time. They are
+not specific to B=0 -- any curved track whose outer triple happens to be collinear, or
+whose baseline hits land on the same strip centre, takes the same paths.
+
+`cons +StFwdTrackMaker` clean, no new warnings.
+----8<----
+
+WHAT VALIDATES IT
+-----------------
+The three defects are arithmetic on main's own code, which is the strongest form
+available here and does not need a run.  What a run WOULD add is the downstream
+effect on track yield, and that is worth offering if asked: the blind regression
+test (script/fwdBlindRegress.C, baseline 27.4 sigma / 8-of-8 / dx +0.047 +- 0.020)
+IS sensitive to this one, unlike #58 -- a seed momentum of 15 TeV or 1.5 MeV changes
+which hits GenFit picks up, so the FTT-blind excess can move. Our tree already has
+these fixes, so the A/B would be main-vs-this-branch rather than before-vs-after in
+one build, which is slower to set up; do it only if a reviewer asks for a number.

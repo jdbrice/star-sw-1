@@ -1,0 +1,122 @@
+PR: FWDTRK -- StFttPointMaker drops a quadrant and writes global x,y 10x too large
+akio + Claude, 2026-11-12.  Not wave 5 -- a standalone bug fix, blocked on nothing.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -3 fwd-fttpoint-units
+    git push star fwd-fttpoint-units
+
+Then open  star/star-sw: fwd-fttpoint-units -> main.
+Base star/main a0a383692b.  ONE file, StFttPointMaker/StFttPointMaker.cxx, two commits.
+
+STATE CHANGE SINCE note_ftt_point_maker_retirement_20261106.txt
+----------------------------------------------------------------
+That note's TO-DO list is now done, items 1-3:
+    1. rebased onto star/main          -- was 45 behind, clean rebase, 0 conflicts
+    2. rob-0 fix carried from fcstrk11 -- the branch had bug 2 only
+    3. cons +StFttPointMaker then +StFwdTrackMaker (it consumes the points, and a
+       header-level change there shows up only at dlopen)
+Item 4, opening it, is akio's.
+
+WHY IT IS TWO COMMITS, AND WHY NOT MORE
+----------------------------------------
+One commit per bug, so the PR bisects and a reviewer can take one and argue the
+other.  They are genuinely independent: one is a loop bound, one is an arithmetic
+expression.  Nothing else in the file is touched -- in particular the maker's
+combinatorial H x V pairing, which is the real reason it is being replaced by
+StFttClusterPointMaker, is left exactly as it is.  This is a bug fix to what main
+does today, not a redesign.
+
+ORDER AGAINST THE TWO QUEUED PATCHES ON THE SAME LINES -- STILL HOLDS
+---------------------------------------------------------------------
+    1. THIS.          Blocked on nothing.  Live corruption in every production
+                      MuDst written meanwhile.
+    2. the rename.    getGloablOffset -> correct spelling, gated on #47 and #49,
+                      purely cosmetic, must not gate a correctness fix.
+    3. mm -> cm Tier 1, which REMOVES the /10.0 this adds, as part of making
+                      StFttDb return cm throughout.
+If Tier 1 went first instead, this fix would have to be rewritten before opening
+and its measured evidence would no longer describe the code it is attached to.
+
+THE PR BODY
+-----------
+----8<----
+Two independent bugs in `StFttPointMaker`, one commit each. Both are live on main and
+both reach production: the bfc `ftt` chain includes `FttPoint`, and the forward tracker
+reads `StFttPoint::xyz()` straight out of StEvent.
+
+**1. Quadrant A of plane 0 produces no points at all.** `MakeLocalPoints()` fills a
+`clusters[rob][row][orientation]` array using `StFttDb::rob(StFttCluster*)`, which is
+**0-based**, and then consumes it with
+
+```cpp
+for ( size_t iRob = 1; iRob < StFttDb::nRob; iRob ++ ){
+```
+
+so `clusters[0]` is never read. Rob 0 is quadrant A of plane 0. That region is *absent*
+from the output, not merely sparse, so it reads as a dead detector in any QA plot built
+from these points. The off-by-one comes from the other overload of the same name:
+`rob(StFttRawHit*)` is 1-based. A comment at the fill now says which is which.
+
+**2. Global positions mix millimetres with centimetres, and reflect the shift as well
+as the coordinate.** `MakeGlobalPoints()` built the position as
+
+```cpp
+global.set( (x + dx) * sx, (y + dy) * sy, (z + dz) * sz );
+```
+
+which is wrong twice:
+
+- `getGloablOffset()` returns `dx,dy` in **millimetres** -- they are added to a
+  quadrant-local `x,y`, which is mm everywhere in the FTT chain -- while `dz` is
+  centimetres, because it is added to a STAR z. `StFttPoint::xyz()` is documented as cm
+  and `StFwdHitLoader::loadFttPointsFromStEvent()` reads all three as cm. So x and y come
+  out **ten times too large**. Measured in a production MuDst: 102373 points with x in
+  -740..720 and y in -620..640, for a detector that is +-70 cm. z was a correct 275..356.
+- `sx,sy` are the +-1 that fold a pentagon into the symmetric shape, and `dx,dy` are
+  already expressed in the folded frame. Only `x,y` may be reflected; reflecting the sum
+  flips the offset too and displaces the quadrant by `2*|d|`:
+
+  | quadrant | sx,sy | error |
+  |---|---|---|
+  | A | +1,+1 | none |
+  | B | +1,-1 | y off 16.67 to 16.85 cm |
+  | C | -1,-1 | x off 21.50 to 21.97 cm, y off 16.56 to 16.87 cm |
+  | D | -1,+1 | x off 0.74 to 0.99 cm |
+
+  (from `X_shift_Quad*`/`Y_shift_Quad*`, 3.69 to 113.49 mm, over all four planes.)
+
+`(z + dz) * sz` was harmless only because `sz` is always 1.
+
+The expression becomes the one `StFttClusterPointMaker::MakeGlobalPoints()` already
+uses, which is the version checked against data:
+
+```cpp
+global.set( ((x*sx)+dx)/10.0, ((y*sy)+dy)/10.0, z+dz );
+```
+
+`sx,sy,sz` are also initialised to 1 rather than 0, so a future early return out of
+`getGloablOffset()` cannot silently collapse every point onto the origin.
+
+**On the `/10.0`:** it is correct against today's `StFttDb`, which returns these offsets
+in mm. There is separate work to make `StFttDb` return cm throughout, and that work
+removes this `/10.0` as part of its own diff, where both halves of the unit change are
+visible together. These two patches touch the same three lines and would silently cancel
+if either landed without the other being re-read, so the order matters: this one is a fix
+to what main does today and should go first.
+
+`cons +StFttPointMaker` and then `cons +StFwdTrackMaker` (which consumes the points)
+both clean.
+----8<----
+
+NOTE FOR THE REVIEWER CONVERSATION, IF IT COMES UP
+---------------------------------------------------
+StFttPointMaker is to be replaced by StFttClusterPointMaker, and that is the real
+answer -- the maker pairs every H cluster with every V cluster in a rob, which is
+the deeper problem these two fixes do not touch.  The retirement is gated on steps
+that have not happened.  Until they do, every production pass writes MuDsts missing
+a quadrant and carrying global x,y ten times too large, so a one-character fix and
+a three-line fix are worth making now.  Say that plainly if asked why we are
+patching a maker we intend to retire; do not volunteer the retirement as a reason
+to close the PR.

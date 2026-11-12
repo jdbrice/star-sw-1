@@ -18,30 +18,27 @@ making now rather than waiting on step 4.
   stalls and someone has to reconsider.
 
 
-STATE OF THE FIX, 2026-11-10
-----------------------------
+STATE OF THE FIX, 2026-11-12 -- READY, ITEMS 1-3 DONE
+------------------------------------------------------
 
-Branch fwd-fttpoint-units, commit 882d6e246b, local to fcstrk13 only:
+Branch fwd-fttpoint-units in fcstrk13, now TWO commits on star/main a0a383692b:
 
-    NOT pushed to any remote
-    45 commits behind star/main
-    1 file, +12/-2, StFttPointMaker.cxx
+    4c870444a8  rob 0 is never read       (bug 1, carried from fcstrk11)
+    e5eef31406  global points are mm      (bug 2, the original commit, rebased)
 
-It carries bug 2 ONLY. Checked today:
+    1 file, StFttPointMaker.cxx. Still NOT pushed -- akio opens it.
+    PR body ready to paste: PR_fwd_fttpoint_units.txt
 
-    star/main            iRob = 1    bug 1 LIVE
-    fwd-fttpoint-units   iRob = 1    bug 1 NOT fixed on the branch
-    fcstrk11 working     iRob = 0    fixed 2026-07-27, never upstreamed
+  1. DONE  rebased onto star/main, clean, 0 conflicts (was 45 behind)
+  2. DONE  rob-0 fix carried from fcstrk11, as its own commit so the PR bisects
+  3. DONE  cons +StFttPointMaker and +StFwdTrackMaker both clean; ALSO built the
+           first commit alone, so both commits build and the PR really does bisect
+  4. akio's: open it.
 
-So the PR as it stands would leave a whole quadrant of plane 0 missing. Carry
-the rob-0 fix across from fcstrk11 before opening it.
-
-TO DO, in order:
-  1. rebase fwd-fttpoint-units onto main (45 behind)
-  2. add the rob-0 fix from fcstrk11
-  3. cons +StFttPointMaker, and +StFwdTrackMaker after it (it consumes the
-     points, and a header-level change there shows up only at dlopen)
-  4. open the PR
+  (the state this replaces, kept because it is the reason the branch needed work:
+   the branch carried bug 2 only -- star/main had iRob = 1, the branch had
+   iRob = 1, and only fcstrk11's working copy had iRob = 0, fixed 2026-07-27 and
+   never upstreamed. Opening it as it stood would have left a quadrant missing.)
 
 
 TANGLED WITH THE mm -> cm WORK, and the order matters
