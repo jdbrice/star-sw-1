@@ -3,15 +3,21 @@
 #
 #   script/fwdBlindRegress.sh <tag> [nEvents] [MuDst]
 #
-#   script/fwdBlindRegress.sh mychange            # 60 events, the baseline MuDst
-#   script/fwdBlindRegress.sh mychange 1000       # the statistics you want for a claim
+#   script/fwdBlindRegress.sh mychange            # 60 events, a quick look
+#   script/fwdBlindRegress.sh mychange 1000       # the whole file -- use this for a claim
 #
 # Then compare against the recorded baseline:
 #
-#   root4star -l -b -q 'script/fwdBlindRegress.C("blind_mychange.diag.root","<baseline>")'
+#   root4star -l -b -q 'script/fwdBlindRegress.C("blind_mychange.diag.root",
+#     "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/blind_base417.diag.root")'
 #
-# The baseline lives on gpfs, not in the tree (generated data; see CLAUDE.md):
-#   /gpfs01/star/pwg_tasks/FwdCalib/akio/data/blind_m0.diag.root
+# The baselines live on gpfs, not in the tree (generated data; see CLAUDE.md):
+#   blind_base417.diag.root   mode 0, the WHOLE default MuDst  <- compare against this
+#   blind_m0/m1/m2.diag.root  the 60-event time-cut arms, kept for the record
+#
+# THE DEFAULT MuDst HOLDS 417 EVENTS. Asking for 1000 gets 417 and the chain stops
+# at EOF without saying so, so both are the same run. Check what you really got:
+#   tr -d '\000' < blind_<tag>.log | grep -c "StFttClusterPointMaker made"
 #
 # WHY A SCRIPT. The configuration below is the regression test's definition, and
 # it only means anything if it is byte-identical on both sides of a change. The
@@ -60,5 +66,15 @@ echo "fwdBlindRegress: saved $OUT"
 # Confirm the arm really ran with the cut it claims, rather than trusting the
 # argument list: a silent fallback to the default window would void the test.
 tr -d '\000' < $LOG | grep -E "fttTimeCutMode:|per-VMM time anchors" | head -2 || true
+
+# And say how many events there really were. The chain stops at EOF silently, so
+# asking for more than the file holds looks exactly like a successful run.
+NGOT=$(tr -d '\000' < $LOG | grep -c "StFttClusterPointMaker made" || true)
+echo "fwdBlindRegress: events processed = $NGOT  (asked for $NEV)"
+if [[ "$NGOT" -lt "$NEV" ]]; then
+  echo "fwdBlindRegress: NOTE -- the MuDst ran out at $NGOT events, so that is the"
+  echo "                 statistics you have. Compare only against a baseline with"
+  echo "                 the same count."
+fi
 
 root4star -l -b -q "script/fwdBlindRegress.C(\"$OUT\")"
