@@ -14,7 +14,34 @@ THE SITUATION
   the fstMuRawHit work was done. This is the material that should become PRs.
 
 
-RECOMMENDATION: MAKE ~/fcstrk14, FRESH FROM THE GITEA FORK
+WHAT ACTUALLY HAPPENED -- READ THIS BEFORE THE RECOMMENDATION BELOW (2026-11-12)
+---------------------------------------------------------------------------------
+The fcstrk14 recommendation below was NOT the path taken, and following it now
+wastes time.  ~/fcstrk14/star-sw was cloned and then never used again: its reflog
+has one entry, HEAD is still the frozen GitHub main 1ef9aaefd, the --no-checkout
+clone leaves every file reading as deleted, and its origin (the akio fork) now
+fails to fetch at all ("did not send all necessary objects").
+
+**~/fcstrk13/star-sw is the PR staging tree.**  It has remotes `star`
+(gitea/STAR/star-sw, the upstream) and `gitea` (the akio fork), it holds every
+fwd-* PR branch we have opened, and it has a working .sl73_x8664_gcc485 build dir
+so a PR branch can be compile-tested in place.  One branch per PR, off star/main:
+
+    cd ~/fcstrk13/star-sw
+    git fetch star
+    git checkout -b fwd-<topic> star/main
+    ...edit...
+    cons +<Package>                 # compile-test before proposing
+    git push star fwd-<topic>        # branches go to UPSTREAM, not the fork
+
+Then open star/star-sw: fwd-<topic> -> main.  Note the branches live on upstream
+directly, not in a fork, which is why `git branch -r | grep gitea` finds nothing.
+
+The rest of this file is the 2026-09-29 plan and the access notes.  The ACCESS
+section is still correct and still the part that cost an afternoon.
+
+
+RECOMMENDATION: MAKE ~/fcstrk14, FRESH FROM THE GITEA FORK  [SUPERSEDED, see above]
 -----------------------------------------------------------
 Do not repoint fcstrk13 at Gitea. Its origin is the frozen GitHub repo and its main is a
 GitHub snapshot; even if the histories match today it will drift from Gitea's main
