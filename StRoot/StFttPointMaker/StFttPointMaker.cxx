@@ -116,13 +116,19 @@ void StFttPointMaker::MakeLocalPoints(){
     std::vector< StFttCluster *> clusters[StFttDb::nRob][StFttDb::nRowsPerQuad][StFttDb::nStripOrientations];
 
     for ( StFttCluster* clu : mFttCollection->clusters() ) {
+        // StFttDb::rob(StFttCluster*) is 0-BASED. The rob(StFttRawHit*) overload
+        // of the same name is 1-based, which is where the mismatch below came from.
         UChar_t rob = mFttDb->rob( clu );
         if ( clu->nStrips() < 2 ) continue;
         clusters[ rob ][ clu->row() ][ clu->orientation() ].push_back( clu );
     } // loop on hit
 
-    
-    for ( size_t iRob = 1; iRob < StFttDb::nRob; iRob ++ ){
+    // The fill above is 0-based, so starting this loop at 1 meant clusters[0] was
+    // never read and no StFttPoint was ever made for rob 0 -- quadrant A of
+    // plane 0. That region is ABSENT from the output, not merely sparse, and the
+    // bfc "ftt" chain includes FttPoint, so it is absent from every production
+    // MuDst written with this maker.
+    for ( size_t iRob = 0; iRob < StFttDb::nRob; iRob ++ ){
         for ( size_t iRowH = 0; iRowH < 3; iRowH++ ){
             size_t nH = clusters[ iRob ][ iRowH ][ kFttHorizontal ].size();
             for ( size_t iRowV = 0; iRowV < 3; iRowV++ ){
