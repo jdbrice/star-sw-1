@@ -1,0 +1,104 @@
+PR: FWDTRK -- a forward track's DCA must use its own vertex, by the right method
+akio + Claude, 2026-11-12.  First PR of WAVE 5.
+
+BUILT, NOT PUSHED.  Branch is in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-tracker-dca-target     # 47e3d86042
+    git push star fwd-tracker-dca-target
+
+Then open  star/star-sw: fwd-tracker-dca-target -> main.
+Base is star/main a0a383692b.  Two files, +44/-9.  cons +StFwdTrackMaker clean.
+
+WHY THIS ONE FIRST
+------------------
+It is the smallest self-contained piece of wave 5, it touches neither picoDst nor
+the track-type enum, and so it is NOT blocked by #19 (see
+note_wave5_blocked_on_pr19_20261112.txt -- wave 5's BLC/FCS PR is).  It needs only
+StFwdTrack::kForwardVertexConstrained, which #17 already merged.
+
+ONE DEPARTURE FROM THE PLAN, WORTH KNOWING
+-------------------------------------------
+fwd_code_integration_plan.txt lists this as plan-#16, "DCA target/method in
+refitTrack", and the original work was two separate debug issues: #16 (Primary
+tracks should use extrapolateToPoint) and #27 (refitTrack's target and method).
+They cannot be split against current main, because main has NO point
+extrapolation at all -- `setDCA` calls `extrapolateToLine` unconditionally, with a
+commented-out `extrapolateToPoint` sitting above it.  Shipping #27 alone would
+therefore fix "the refit uses the wrong method" in a tree where there is only one
+method, which is not a statement about anything.  So this PR is the whole DCA
+story: the method choice AND the target propagation.  Still one idea and two
+files.
+
+ALSO MEASURED WHILE DECIDING THAT: the plan's note that the whitelist should cover
+kBLCVertexConstrained and kFCSConstrained is deliberately NOT done here.  Those
+enum values exist in main (from #17) but nothing emits them until wave 5's
+BLC/FCS PR, so adding them here would be dead code reviewed out of context.  They
+belong in the PR that introduces the code that produces them.
+
+WHAT TO SAY IN THE PR BODY
+--------------------------
+----8<----
+`GenfitTrackResult::setDCA(pv)` extrapolates a fitted track to `pv` and stores the
+result as the track's DCA.  Two things about how it is called make that DCA wrong
+for vertex-constrained forward tracks.  They are the same defect seen from two
+sides, so this fixes both.
+
+**1. The method.**  `setDCA` always used `extrapolateToLine`, with the beam
+direction through `pv`.  That is correct for a track with no vertex in its fit,
+which is constrained only transversely.  It is wrong for a track fitted *through*
+a vertex: that track is pinned to a literal 3D point, so its distance of closest
+approach is the 3D distance to that point.  Extrapolating to a line instead leaves
+z unconstrained and silently drops the z part of the offset.  It is now keyed on
+`mTrackType`: Primary- and FwdVertex-constrained tracks use `extrapolateToPoint`,
+everything else keeps the line.  (The commented-out `extrapolateToPoint` just
+above that line has been inert for a long time; it is now the live branch it
+appears to have been meant as.)
+
+**2. The target.**  `refitTrack()` built a fresh `GenfitTrackResult` through
+`fitTrack()` and then unconditionally called `setDCA(mEventVertex)`.  `fitTrack()`
+never assigns `mTrackType`, so it defaulted to `kGlobal` -- so the refit result
+took the `kGlobal` branch of `setDCA` no matter what the caller was fitting, and
+measured its DCA against the event vertex even where the caller had used a
+different vertex.  `refitTrack()` now takes the target explicitly and copies the
+caller's `mTrackType` onto the refit result before calling `setDCA`.
+
+Per track type:
+
+| type | effect |
+|---|---|
+| Global, Beamline | unchanged -- same target, and the line is the right method |
+| Primary | keeps its target, gains the 3D method, and no longer loses it when the refit succeeds |
+| FwdVertex | two bugs stacked: `mTrackType` was assigned *after* the pre-refit `setDCA()`, so even that one went down the `kGlobal` branch; and `refitTrack()` substituted `mEventVertex`, moving the target to a *different* vertex than the one the track was fitted through. Both fixed. |
+
+The other three call sites were checked.  Primary and Beamline already set
+`mTrackType` before their own `setDCA()`; the Global site sets it afterwards, but
+its type is the default, so the outcome there was already right.  I left that
+ordering alone rather than widen the diff.
+
+This is live code, not latent: `refitTrack()` is gated on `TrackFitter:refit`, and
+`StFwdTrackMaker::setTrackRefit()` is called with `enableTrackRefit`, which
+defaults to **true** in `StFwdTrackMaker/macro/sim/sim.C`.
+
+`GenfitTrackResult.h` gains `#include "StEvent/StFwdTrack.h"`, which it needs to
+name the enum and did not have before.
+
+`cons +StFwdTrackMaker` is clean with no new warnings.
+----8<----
+
+WHAT THIS PR IS *NOT* VALIDATED BY, AND WHY I AM SAYING SO
+-----------------------------------------------------------
+Not by script/fwdBlindRegress.C.  That test measures FTT hit-to-track residuals
+with the hits deliberately not added to the fit, so it probes the FIT.  The DCA is
+a quantity derived from an already-fitted track and is not an input to it, so the
+blind test cannot move on this change and its not moving would prove nothing.
+Using it here would be theatre.
+
+What this change is really backed by is that the per-type behaviour above is
+readable off the code, plus the clean build.  If a reviewer wants a number, the
+honest one to produce is the `dca().z()` distribution of Primary tracks before and
+after: the line method leaves it unconstrained, the point method pins it near the
+vertex.  That needs a chain that re-tracks a MuDst, which in main means
+macro/sim/sim.C on simulation -- macro/mudst/mudst.C only reads forward tracks
+back out of a MuDst and does no tracking, so it is not the right instrument.
+Offer the number if asked; do not volunteer a plot that does not test the claim.
