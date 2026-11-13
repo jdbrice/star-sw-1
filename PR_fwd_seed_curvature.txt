@@ -9,7 +9,7 @@ BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
 Then open  star/star-sw: fwd-tracker-seed-curvature -> main.
 Base star/main a0a383692b.  TWO files: FitterUtils.h (the seeder) and TrackFitter.h
-(six lines in setupTrack(), the seed-momentum clamp).
+(the seed-momentum clamp in setupTrack(), plus the self-include on line 26).
 
 WHY THIS ONE SECOND, AND THE TrackFitter.h OVERLAP
 --------------------------------------------------
@@ -119,7 +119,7 @@ which makes the collision far less likely and sharpens the eta estimate, and the
 the division anyway, falling back to a fixed large `|pz|` signed by the direction of
 travel in z.
 
-Two further small things, both inside the lines already being changed:
+Three further small things:
 
 - **A bounds guard.** `makeSeed()` indexes `seed[1]` unconditionally (and `seed[2]`
   after this change) with no check on `seed.size()`. `min-hits-on-track` is a config
@@ -133,6 +133,9 @@ Two further small things, both inside the lines already being changed:
   dense MC sample. The two per-seed `LOG_INFO` lines in `makeSeed()` become `LOG_DEBUG`
   for the same reason. The comment claiming `K` is in Gauss is corrected to kGauss;
   the number was always right.
+- **`TrackFitter.h` included itself** (`#include "StFwdTrackMaker/include/Tracker/TrackFitter.h"`,
+  line 26, there since the package's initial commit in 2021). The include guard makes it
+  a no-op; removed because the file is being edited anyway.
 
 How this was found, for context rather than as a claim about main: testing whether
 forward tracking works on magnet-off data. A genuinely straight track's hits are
