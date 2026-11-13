@@ -1,5 +1,6 @@
 PR: FWDTRK -- StFttPointMaker drops a quadrant and writes global x,y 10x too large
-akio + Claude, 2026-11-12.  Not wave 5 -- a standalone bug fix, blocked on nothing.
+akio + Claude, 2026-11-12, third commit 2026-11-13.  Not wave 5 -- a standalone bug
+fix, blocked on nothing.
 
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
@@ -8,7 +9,44 @@ BUILT, NOT PUSHED.  Branch in the PR staging tree:
     git push star fwd-fttpoint-units
 
 Then open  star/star-sw: fwd-fttpoint-units -> main.
-Base star/main a0a383692b.  ONE file, StFttPointMaker/StFttPointMaker.cxx, two commits.
+Base star/main a0a383692b, merges clean into today's 7bcff49922.  THREE commits,
+three files: StFttPointMaker.cxx plus StFttDbMaker/StFttDb.{h,cxx} for the third.
+
+THIRD COMMIT: the transform moves into StFttDb (43b2a019c1)
+-----------------------------------------------------------
+akio's point, and it is the right one: fixing the expression inside the maker
+leaves the maker owning geometry arithmetic it has no business owning.  What main
+has instead of an API is a 14-line comment over getGloablOffset()'s declaration
+telling each caller to write
+
+    global.set( ((x*sx)+dx)/10.0, ((y*sy)+dy)/10.0, z+dz );   // cm
+
+by hand -- and main's own StFttPointMaker got both halves of it wrong.  That
+comment is now a function, on the class that owns the geometry:
+
+    StThreeVectorD getGlobal( const StFttPoint *point );
+    StThreeVectorD getGlobal( UChar_t plane, UChar_t quad, double xLocal, double yLocal,
+                              double zLocal = 0 );
+
+and MakeGlobalPoints() is three lines:
+
+    for ( StFttPoint * p : mFttCollection->points() )
+        p->setXYZ( mFttDb->getGlobal( p ) );
+
+The point overload is akio's getGlobal(p) shape and matches the idiom StFttDb
+already uses for rob(StFttCluster*): the object carries its own plane, quadrant
+and local x,y, so no caller can pair the wrong ones.  getGloablOffset() stays
+public and unchanged -- StFttSlowSimMaker needs the raw offsets because it
+INVERTS the transform.
+
+Held back on purpose: no getGlobal_ClusterPoint() twin (StFttClusterPointMaker
+arrives with #9 and carries its own copy of the expression -- the twin belongs
+there, where a caller can test it), and no rename of the getGloablOffset typo
+(24 occurrences in 11 files, gated on #47/#49).
+
+Conflict check 2026-11-13: 0 markers against star/main, #49 (which extends the
+same header region) and #9.  The new declaration sits below #49's block and the
+new include below #49's include, on purpose.
 
 STATE CHANGE SINCE note_ftt_point_maker_retirement_20261106.txt
 ----------------------------------------------------------------
