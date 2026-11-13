@@ -39,13 +39,25 @@ and local x,y, so no caller can pair the wrong ones.  getGloablOffset() stays
 public and unchanged -- StFttSlowSimMaker needs the raw offsets because it
 INVERTS the transform.
 
-Held back on purpose: no getGlobal_ClusterPoint() twin (StFttClusterPointMaker
-arrives with #9 and carries its own copy of the expression -- the twin belongs
-there, where a caller can test it), and no rename of the getGloablOffset typo
-(24 occurrences in 11 files, gated on #47/#49).
+Held back on purpose: no getGlobal_ClusterPoint() twin, and no rename of the
+getGloablOffset typo (24 occurrences in 11 files, gated on #47/#49).
+
+The twin belongs in #47, which is where StFttClusterPointMaker arrives (new
+package StRoot/StFttClusterPointMaker/, 564 lines).  It carries the SAME
+expression at StFttClusterPointMaker.cxx:358-363 --
+
+    mFttDb->getGloablOffset_ClusterPoint( p->plane(), p->quadrant(), dx,sx, dy,sy, dz,sz );
+    global.set( ((x*sx)+dx)/10.0, ((y*sy)+dy)/10.0, z+dz );
+
+-- correctly, since that is the version checked against data, but as a third
+copy.  Once #60 is in, one commit on #47 replaces those lines with a
+getGlobal_ClusterPoint( p ) call and the expression exists exactly once.
+(NOTE: #9 is StFttClusterMaker, the CLUSTER finder, not the point maker.  An
+earlier version of this file and the commit message of 43b2a019c1 both said #9
+where they meant #47.)
 
 Conflict check 2026-11-13: 0 markers against star/main, #49 (which extends the
-same header region) and #9.  The new declaration sits below #49's block and the
+same header region), #47 and #9.  The new declaration sits below #49's block and the
 new include below #49's include, on purpose.
 
 STATE CHANGE SINCE note_ftt_point_maker_retirement_20261106.txt
