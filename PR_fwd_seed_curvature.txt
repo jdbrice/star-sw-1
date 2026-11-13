@@ -8,14 +8,16 @@ BUILT, NOT PUSHED.  Branch in the PR staging tree:
     git push star fwd-tracker-seed-curvature
 
 Then open  star/star-sw: fwd-tracker-seed-curvature -> main.
-Base star/main a0a383692b.  ONE file, StFwdTrackMaker/include/Tracker/FitterUtils.h.
+Base star/main a0a383692b.  TWO files: FitterUtils.h (the seeder) and TrackFitter.h
+(six lines in setupTrack(), the seed-momentum clamp).
 
-WHY THIS ONE SECOND
--------------------
-FitterUtils.h is touched by NO other open PR -- #41, #49 and #58 all stay inside
-TrackFitter.h / FwdTracker.h / GenfitTrackResult.h -- so this is file-disjoint and
-needs no stacking and no rebase.  It is also one file and one function, which is
-the shape we want after #58.
+WHY THIS ONE SECOND, AND THE TrackFitter.h OVERLAP
+--------------------------------------------------
+FitterUtils.h is touched by no other open PR.  TrackFitter.h IS touched by #41 and
+#49, so that claim no longer holds on its own -- but their hunks are at lines 650+
+(#41) and 26 + 705+ (#49), and ours is at ~507.  `git merge-tree` against all three
+of #41, #49 and #58 gives ZERO conflict markers (checked 2026-11-13).  Still no
+stacking and no rebase; just do not re-assert "file-disjoint" to a reviewer.
 
 PROVENANCE -- THIS WAS ALREADY REVIEWED ONCE, IN THE FORK
 ---------------------------------------------------------
@@ -143,6 +145,52 @@ fork (2026-07-10), where the forward development has been happening. It never re
 this repository -- `FitterUtils.h` here is unchanged since #813 -- so this is the
 upstream port of that work, with a bounds guard added for the two-hit seed case that
 #14's own change made reachable.
+
+**4. The two numbers that papered over (1)-(3) are now one.** `TrackFitter::setupTrack()`
+carries a guard of its own:
+
+```cpp
+if ( mCurrentSeedMomentum.Perp() > 1000 ) {
+    LOG_WARN << "Seed momentum is too high, setting to (0,0,1)" << endm;
+    mCurrentSeedMomentum.SetXYZ(0, 0, 1);
+}
+```
+
+That arrived in #731 (`520bbbe0b8`), the same PR that adopted `GenericFitSeeder`'s
+momentum in place of the previous `TVector3 seedMom(0, 0, 10)` -- so the clamp came in
+*with* the 15 TeV seed, as a guard against it. It is a symptom patch for (1), and the
+1000 and the fallback momentum were two independent numbers for one question: what
+momentum scale does a seed live on?
+
+They are now one constant on `FitSeedMaker`:
+
+```cpp
+static constexpr double kMaxSeedPt   = 1000.0;   // GeV/c
+static constexpr double kNoCurvature = -( kFieldK * kNominalB ) / kMaxSeedPt;
+```
+
+`kMaxSeedPt` is the largest pT a seed maker hands out, the limit `setupTrack()` holds a
+seed to, and the pT a seed gets when there is no usable curvature. The sentinel is
+*derived* from it rather than chosen, so it is exactly the curvature of a `kMaxSeedPt`
+track: a sentinel that reaches the pT formula divides back to 1000 GeV/c (999.99999...,
+under the limit) instead of 15 TeV over it. `K` and the `5` become `kFieldK` and
+`kNominalB` at the same scope, since the sentinel is defined from them. Nothing has to
+be kept in step by hand any more.
+
+The clamp also stops discarding what it was given: it scales the vector to the limit
+rather than replacing it with `(0,0,1)`, which threw away the measured phi and theta
+and left `pt` exactly 0. And `makeSeed()` caps its own pT at `kMaxSeedPt`, so a real
+but implausibly flat measurement is held to the limit at the source instead of arriving
+over it -- the clamp becomes a backstop that should no longer fire.
+
+One consequence worth stating plainly: a degenerate seed is now seeded at 1000 GeV/c
+rather than at 10. Over the ~2 m FST-to-FTT span at 0.5 T that is a 0.075 mm
+trajectory instead of a 7.5 mm one, both far inside the hit-search windows, so no
+change in hit pickup is expected -- but it is not measured, and 10 was a value #731's
+author had commented on ("this default seed actually works better than a half-bad
+guess"). If a reviewer prefers the lower value, `kMaxSeedPt` is one line and the
+sentinel follows it automatically; the pT would then also need its own cap, since the
+limit and the fallback would be separate questions again.
 
 `cons +StFwdTrackMaker` clean, no new warnings.
 ----8<----
