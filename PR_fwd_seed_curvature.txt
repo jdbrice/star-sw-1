@@ -1,13 +1,12 @@
 PR: FWDTRK -- the seed momentum estimate, three degenerate cases
 akio + Claude, 2026-11-12.  Second PR of WAVE 5 (plan's #14, pr2's real content).
 
-BUILT, NOT PUSHED.  Branch in the PR staging tree:
+PUSHED 2026-11-13, squashed to ONE commit 58f6d4da87 (force-pushed over the earlier
+02bd08c2bd).  Gitea reports no PR open on the branch yet; open it at
 
-    cd ~/fcstrk13/star-sw
-    git log --oneline -1 fwd-tracker-seed-curvature
-    git push star fwd-tracker-seed-curvature
+    https://git.racf.bnl.gov/gitea/STAR/star-sw/compare/main...fwd-tracker-seed-curvature
 
-Then open  star/star-sw: fwd-tracker-seed-curvature -> main.
+Title:  FWDTRK: the seed momentum estimate mishandles three degenerate cases
 Base star/main a0a383692b.  TWO files: FitterUtils.h (the seeder) and TrackFitter.h
 (the seed-momentum clamp in setupTrack(), plus the self-include on line 26).
 
