@@ -83,23 +83,30 @@ average IS `-1e-7`, and
 pt = |K * 5 / qc| = |0.00029979 * 5 / -1e-7| ~= 15000 GeV
 ```
 
-with `q = sgn(-1e-7) = -1`. Both sentinels are now named constants
-(`kCollinearCurvature`, `kNoCurvature`) used on both sides, so the producer and the
-filter cannot drift apart again.
+with `q = sgn(-1e-7) = -1`. That 15 TeV does not even reach GenFit: `setupTrack()`
+catches `Perp() > 1000` and replaces the momentum with `(0,0,1)`, discarding the
+measured phi and leaving `pt` exactly 0, with a `LOG_WARN` per track. In the
+no-track-fitting path (`FwdTracker.h:1069`) there is no such clamp, and the seed
+momentum is stored in the `GenfitTrackResult` as if it were a fitted track. The
+sentinel is now a single named constant (`kNoCurvature`) used by both the producer and
+the filter, so they cannot drift apart again.
 
 **2. "No curvature known" is fed into the pT formula anyway.** With (1) fixed, a fully
-collinear seed correctly reaches `averageCurvature()`'s other, pre-existing sentinel
-(`-1`, for "fewer than three points" or "no valid combinations"). `makeSeed()` divided
-by it regardless:
+collinear seed reaches `averageCurvature()`'s other exit -- "fewer than three points"
+or "no valid combinations", which returned a bare `-1`. `makeSeed()` divided by that
+regardless:
 
 ```
 pt = |K * 5 / -1| = 0.0015 GeV
 ```
 
-a degenerate 1.5 MeV seed. And `q = sgn(-1) = -1`, so every seed with no measurable
-curvature was declared *negative* rather than simply unknown -- a charge bias, not just
-a bad guess. Both now fall back explicitly: `pt = 10 GeV` (the same straight-track
-placeholder the simpler seeders in this file already use) and `q = +1`.
+a degenerate 1.5 MeV seed, this one under the clamp and so passed to GenFit as it
+stands. And `q = sgn(-1) = -1`, so every seed with no measurable curvature was declared
+*negative* rather than simply unknown -- a charge bias, not just a bad guess. Both exits
+now return the same `kNoCurvature` sentinel and `makeSeed()` falls back explicitly:
+`pt = 10 GeV` (the straight-track placeholder the simpler seeders in this file already
+use) and `q = +1`. Nothing divides by the sentinel, which is why one constant suffices
+for both exits.
 
 **3. `tan(theta) = 0` is unguarded, and reaches the field map as a NaN.**
 `pz = pt / tan(theta)`, with theta from the baseline between two seed hits. When those
