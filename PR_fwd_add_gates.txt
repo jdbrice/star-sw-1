@@ -1,0 +1,123 @@
+PR: FWDTRK -- which track types may append found FTT/EPD hits
+akio + Claude, 2026-11-13.  Blocked on nothing; no default changes.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-tracker-add-gates      # cea49e2663
+    git push star fwd-tracker-add-gates
+
+Then open  star/star-sw: fwd-tracker-add-gates -> main.
+Base star/main 7bcff49922.  ONE file, StFwdTrackMaker/include/Tracker/FwdTracker.h,
++64 lines, no deletions.  Title:
+
+    FWDTRK: let a job choose which track types may append found FTT/EPD hits
+
+
+WHY THIS SHAPE AND NOT THREE BOOLEANS
+--------------------------------------
+akio's fttNoAdd has been the most useful diagnostic switch we have, and the
+obvious move was to port it plus fstNoAdd and an epdNoAdd.  Reading main first
+changed the design, for the better and smaller:
+
+  1. refitTrack() (FwdTracker.h:547) does the search-and-append for all three
+     detectors, and it is called ONCE PER TRACK TYPE -- Global at :663, Primary
+     at :760, Beamline at :866, FwdVtx at :983 -- each time on a seed that
+     already carries whatever the earlier types appended.  So a hit picked up
+     during the Global refit is inherited by every later type whether or not it
+     would have been found from that type's own trajectory.
+
+  2. The only existing control is the SEED SOURCE:
+
+         if (mSeedSource != kFttSeed){ ... addFttHits ... }
+         if (mSeedSource != kFstSeed){ ... addFstHits ... }
+         int numEpdFound = addEpdHits( gtrGlobal );     // <- no guard at all
+
+     which is all-or-nothing and shared with seed finding.
+
+So "which types may append" is the degree of freedom the code's own structure
+implies and nobody could express.  One mechanism gives it, and the three
+booleans fall out of it as special cases:
+
+    TrackFitter:fttAddTypes   bit i = StFwdTrack track type i may APPEND
+    TrackFitter:epdAddTypes   0 Global, 1 BLC, 2 Primary, 3 FwdVtx,
+                              4 BLCVtx, 5 FCS
+    TrackFitter:fttNoAdd      convenience: "no type at all" (mask 0)
+    TrackFitter:epdNoAdd      same
+
+Defaults are kAddForAllTypes = 0x3F -- today's behaviour exactly -- and the gates
+sit AFTER the search, BEFORE the append, so hits are still found, counted and
+logged.  No default changes anywhere in this PR.
+
+
+WHICH DETECTORS GET A MASK, AND WHY THE OTHERS DO NOT
+------------------------------------------------------
+EPD: yes, and it is the one real gap.  addEpdHits() is the only add with no
+     guard whatsoever -- every track type, every seed source -- and EPD hits
+     have no plane in getPlaneFor(), so under planar fitting they are the one
+     hit class the fitter cannot represent.  Measured earlier in our own tree:
+     ~2.1 EPD hits/event were entering Global and Primary seeds.
+
+FTT: yes.  This is akio's fttNoAdd, generalised.
+
+FST: NO, deliberately.  addFstHits() is skipped entirely when FST is the seed
+     source, and TrackFinder:source defaults to "fst", so an fstAddTypes mask
+     would be dead configuration in every production job.  It belongs with the
+     FTT-seeded / sequential seeding work, where that branch is live.
+
+FCS: NO.  There is no addFcsHits() in the tracker at all; FCS enters only
+     through the FCS-constrained track type.
+
+VERTEX: NO.  The vertex is not an appended hit, it is the track type's own
+     constraint, and doPrimary/doBeamline/doSecondaryTrackFitting already
+     switch those on and off.
+
+
+WHAT IT MAKES POSSIBLE, WITH NO FURTHER CODE
+---------------------------------------------
+  * akio's proposed ordering -- fit the global track, add the primary vertex,
+    refit, and only THEN pick up sTGC hits along the better-constrained
+    trajectory:
+
+        TrackFitter:fttAddTypes = 0x3C      (everything except Global and BLC)
+
+    which is worth trying precisely because the pickup window is a projection:
+    a vertex-constrained trajectory extrapolates to the sTGC z with a smaller
+    error, so the same window should be purer.  Untested as of writing.
+
+  * a residual against found-but-unfitted hits (mask 0), which is independent
+    of the track it is measured on in a way the current one is not.
+
+Neither is in this PR.  If the ordering wins, flipping the default is its own
+PR with a number attached, which is a far easier review than a bundle.
+
+
+WHAT VALIDATES IT
+-----------------
+Behaviour is unchanged by construction: both masks default to all bits set, so
+appendAllowed() returns true for every track type and the appends run exactly as
+before.  cons +StFwdTrackMaker clean.  The gates themselves are exercised by the
+FTT-seeding experiment described below, which runs with fstNoAdd in our own tree.
+
+A reviewer asking "why a bitmask and not five bools per detector": the mask is
+one int per detector in the config, the track types are already a small dense
+enum in StFwdTrack, and the log line prints the value when it is not the
+default.  Named per-type keys would be ten keys for the same thing.
+
+
+SEPARATE, AND NOT PART OF THIS PR: THE FTT-SEEDING RETRY
+---------------------------------------------------------
+Daniel gave up on seeding from the FTT, but that was before the sTGC time
+window was applied, so it is worth retrying -- and it needs NO code: main
+already accepts
+
+    TrackFinder:source = fst (default) | ftt | seq | sim | NONE
+
+Running it on our own tree (fcstrk11) with source=ftt, fttTimeCutMode=2 and
+fstNoAdd=true gives FTT-seeded global tracks whose FST hits are found but never
+fitted, i.e. a genuinely blind global-track-vs-FST-hit residual.  First
+observation, 2026-11-13, 25 events: seeding works and runs, but a large fraction
+of seeds do not converge ("FitTrack is nullptr or fit did not converge, setting
+seed only", order 10^2 per event), and the pass is roughly 1 minute/event, far
+slower than FST seeding.  Numbers to follow in the note; nothing here depends on
+them.
