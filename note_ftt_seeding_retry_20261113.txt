@@ -1,0 +1,79 @@
+FTT-SEEDED TRACKING, RETRIED -- and the blind FST residual
+==========================================================
+2026-11-13.  State at akio's exit; nothing here is finished.
+
+WHY
+---
+Daniel gave up seeding tracks from the sTGC, but that was BEFORE the FTT time
+window was applied, and the time cut is worth ~a factor in hit quality (see
+note_ftt_timecut_20261111.txt).  So it is worth retrying.  akio's framing.
+
+IT NEEDS NO CODE ON MAIN
+------------------------
+main already accepts
+
+    TrackFinder:source = fst (default) | ftt | seq | sim | NONE
+
+FwdTracker.h:378-395.  Only the macro needed a way to set it, so
+fwd_afterburner_db.C gained a 22nd argument:
+
+    ..., bool fstNoAdd=false, const char* seedSource="fst")
+
+HOW TO RUN IT (one line, from the tree root)
+--------------------------------------------
+    M=/star/data20/reco/production_pp500_2022/ReversedFullField/DEV_fwd_test2/2022/081/23081001/st_fwd_23081001_raw_0000002.MuDst.root
+    root4star -l -b -q "StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C(\"$M\",10,0,0,\"\",false,false,false,false,1,false,2,true,450.,-40,100,-1,false,false,true,true,\"ftt\")" > fttseed_run10.log 2>&1
+    cp -p fwd_blind_diag.root blind_fttseed10.diag.root
+    root4star -l -b -q 'script/fstBlindResid.C("blind_fttseed10.diag.root", 0)'
+
+That is: 10 events, fttTimeCutMode=2 (CalibratedTime), fttNoAdd=false (the FTT
+hits ARE the seed, they cannot be blinded), fstNoAdd=true, seedSource="ftt".
+fwd_blind_diag.root is REWRITTEN by every chain run -- copy it immediately.
+
+WHAT IS MEASURED, AND WHY IT IS HONEST
+---------------------------------------
+With source=ftt the FST is no longer the seed, so addFstHits() wakes up (under
+the default "fst" seeding it is skipped entirely, which is why fstNoAdd has
+never done anything in production config).  fstNoAdd then finds FST hits near
+the projected state and never fits them, filling the 'fstBlind' tree in
+fwd_blind_diag.root: disk, planeIdx, locR, locPhi, hit xyz (production's
+decode), proj xyz (the blind track state), trackType, nSeed, pt.
+
+So the residual is a global track built from sTGC hits ONLY, compared against
+FST hits it never saw.  script/fstBlindResid.C turns that into dr and r*dphi per
+disk with a gaussian core fit.  The core is the number that matters: the blind
+window is deliberately wide (0.7 rad, 8 cm, so both candidate strip-phi decodes
+fit), so the RMS is combinatorial by construction.
+
+BETTER CONFIGURATION, ONCE #62 IS IN
+-------------------------------------
+akio's: source=ftt with fstAddTypes=0b111110 instead of fstNoAdd.  The Global
+track stays FST-blind, so the residual is still independent of the track it is
+measured on, but the vertex-constrained types DO fit the FST hits -- the
+tracking is not crippled to get the measurement.  Needs PR #62
+(fwd-tracker-add-gates, branch commit edaf974bb6), which is up for review;
+until it merges, fcstrk11's blanket fstNoAdd is what we have.
+
+FIRST OBSERVATIONS -- feasibility only, NOT a result
+-----------------------------------------------------
+From a 25-event smoke pass and a 10-event run, both 2026-11-13:
+
+  * it works: "Hitmap Source: ftt", seeding runs, and the FST blind record
+    fills ("filling tree 'fstBlind'").
+  * MOST SEEDS DO NOT CONVERGE.  "FitTrack is nullptr or fit did not converge,
+    setting seed only" appears of order 10^2 per event (614 messages in the
+    first 2 events).  Whether that is worse than FST seeding on the same file
+    is NOT yet measured -- the obvious control is the same run with
+    source=fst, and nobody has done it.
+  * it is slow: roughly 1-2 minutes per event, far slower than FST seeding.
+  * the seed-curvature fixes are already in this tree, so the non-convergence
+    is NOT the 15 TeV / 1.5 MeV seed bug of PR #59.
+
+NEXT, IN ORDER
+--------------
+  1. let a run reach Finish() so the diag file is written (the chain writes
+     fwd_blind_diag.root at Finish, not incrementally)
+  2. fstBlindResid.C on it, and read the CORE widths, not the RMS
+  3. the control: same events, source=fst, for the convergence comparison
+  4. if the residual core is sane, raise the statistics and compare the three
+     disks against the FST survey/alignment we already trust

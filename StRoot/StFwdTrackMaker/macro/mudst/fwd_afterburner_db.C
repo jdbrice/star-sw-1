@@ -118,7 +118,7 @@ void loadLibs();
 // is meaningless and the pT-based guards in FwdTracker.h (addFttHits /
 // addFstHits / addEpdHits, "blown-up state") reject nearly every track. That
 // is why modes 0 and -1 yield few or no FTT residuals.
-void fwd_afterburner_db(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:1095//home/starlib/home/starreco/reco/production_pp500_2022/ReversedFullField/P24ia/2022/108/23108014/st_fwd_23108014_raw_2000026.MuDst.root",size_t nEvents = 100, int debug=0, int residualTrackType=0, const char* extraFileList="", bool enableAlignment=false, bool applyFstWedgeAlignment=false, bool applyFstGapFix=false, bool applyFstMirror=false, int magField=1, bool applyFttXYMirror=false, int fttTimeCutMode=0, bool fieldFstConstBz=true, double fieldZMax=450., int fttTimeCutLow=-40, int fttTimeCutHigh=100, int fttDiagType=-1, bool fttNoAdd=false, bool fttDiagMix=false, bool useDbGeometry=true, bool fstNoAdd=false){
+void fwd_afterburner_db(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:1095//home/starlib/home/starreco/reco/production_pp500_2022/ReversedFullField/P24ia/2022/108/23108014/st_fwd_23108014_raw_2000026.MuDst.root",size_t nEvents = 100, int debug=0, int residualTrackType=0, const char* extraFileList="", bool enableAlignment=false, bool applyFstWedgeAlignment=false, bool applyFstGapFix=false, bool applyFstMirror=false, int magField=1, bool applyFttXYMirror=false, int fttTimeCutMode=0, bool fieldFstConstBz=true, double fieldZMax=450., int fttTimeCutLow=-40, int fttTimeCutHigh=100, int fttDiagType=-1, bool fttNoAdd=false, bool fttDiagMix=false, bool useDbGeometry=true, bool fstNoAdd=false, const char* seedSource="fst"){
 	cout << "FileList: " << fileList << endl;
 	cout << "nEvents: " << nEvents << endl;
 	cout << "enableAlignment: " << enableAlignment << endl;
@@ -320,6 +320,10 @@ void fwd_afterburner_db(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:10
 		fwdTrack->setConfigKeyValue( "TrackFitter:fttDiagType", (int)fttDiagType );
 		fwdTrack->setConfigKeyValue( "TrackFitter:fttNoAdd",    (bool)fttNoAdd );
 		fwdTrack->setConfigKeyValue( "TrackFitter:fstNoAdd",    (bool)fstNoAdd );
+		// Seed source: "fst" (production default), "ftt", "seq", "sim" or "NONE".
+		// With "ftt" the FTT hits ARE the seed, so fttNoAdd cannot apply to them --
+		// and addFstHits() wakes up, which is what makes fstNoAdd meaningful.
+		fwdTrack->setConfigKeyValue( "TrackFinder:source", std::string(seedSource) );
 		fwdTrack->setConfigKeyValue( "TrackFitter:fttDiagMix",  (bool)fttDiagMix );
 
 		if (runDb) fwdTrack->setUseBeamlineFromDB( true ); // use measured beamline for BLC; off for MC
