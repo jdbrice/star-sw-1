@@ -77,20 +77,36 @@ void fstBlindResid( const char *fname = "fwd_blind_diag.root", int wantType = 0 
                 hDr[jd]->GetMean(),  hDr[jd]->GetRMS(),
                 hRdp[jd]->GetMean(), hRdp[jd]->GetRMS() );
     }
-    // A core width is the number that matters: the wide window is 0.7 rad / 8 cm
-    // on purpose, so the RMS is dominated by combinatorial candidates.
-    printf( "\n    core fits (gaus over the central 2 cm / 4 cm):\n" );
+    // A core number is what matters: the window is 0.7 rad / 8 cm on purpose, so
+    // the full RMS is combinatorial. A gaus fit over a restricted range is NOT
+    // usable here -- tried first, and it ran away on two of the three disks
+    // (mu = +11 cm and -44 cm out of a +-2 cm fit range), because the
+    // distribution under the core is close to flat. Truncated statistics
+    // instead: mean and RMS of the entries inside a window, which cannot
+    // diverge, with the count so the reader sees how much was kept.
+    printf( "\n    truncated statistics (|dr| < 2 cm, |r*dphi| < 4 cm):\n" );
     for ( int kd = 0; kd < 3; kd++ ){
         if ( hDr[kd]->GetEntries() < 20 ) { printf( "    disk %d: too few\n", kd ); continue; }
-        hDr [kd]->Fit( "gaus", "Q0", "", -2, 2 );
-        hRdp[kd]->Fit( "gaus", "Q0", "", -4, 4 );
-        TF1 *f1 = hDr [kd]->GetFunction( "gaus" );
-        TF1 *f2 = hRdp[kd]->GetFunction( "gaus" );
-        if ( f1 && f2 )
-            printf( "    disk %d: dr  mu=%+7.4f sig=%6.4f cm      r*dphi mu=%+7.4f sig=%6.4f cm\n",
-                    kd, f1->GetParameter(1), f1->GetParameter(2),
-                        f2->GetParameter(1), f2->GetParameter(2) );
+        hDr [kd]->GetXaxis()->SetRangeUser( -2, 2 );
+        hRdp[kd]->GetXaxis()->SetRangeUser( -4, 4 );
+        printf( "    disk %d: dr  mean=%+7.4f rms=%6.4f cm (n=%.0f of %.0f)   r*dphi mean=%+7.4f rms=%6.4f cm (n=%.0f)\n",
+                kd, hDr[kd]->GetMean(), hDr[kd]->GetRMS(),
+                hDr[kd]->Integral(), hDr[kd]->GetEntries(),
+                hRdp[kd]->GetMean(), hRdp[kd]->GetRMS(), hRdp[kd]->Integral() );
+        hDr [kd]->GetXaxis()->UnZoom();
+        hRdp[kd]->GetXaxis()->UnZoom();
     }
+
+    // How the records split across track types, which says how much of the
+    // sample is the Global (genuinely blind) one.
+    printf( "\n    records by track type (0 Global 1 BLC 2 Primary 3 FwdVtx 4 BLCVtx 5 FCS):\n      " );
+    int perType[6]; for ( int it = 0; it < 6; it++ ) perType[it] = 0;
+    for ( Long64_t je = 0; je < n; je++ ){
+        t->GetEntry( je );
+        if ( trackType >= 0 && trackType < 6 ) perType[trackType]++;
+    }
+    for ( int ip = 0; ip < 6; ip++ ) printf( "%d:%d  ", ip, perType[ip] );
+    printf( "\n" );
 
     TCanvas *c = new TCanvas( "c", "FST blind residuals", 1200, 700 );
     c->Divide( 3, 2 );

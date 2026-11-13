@@ -69,11 +69,74 @@ From a 25-event smoke pass and a 10-event run, both 2026-11-13:
   * the seed-curvature fixes are already in this tree, so the non-convergence
     is NOT the 15 TeV / 1.5 MeV seed bug of PR #59.
 
+FIRST NUMBERS -- 10 events, blind_fttseed10.diag.root
+------------------------------------------------------
+The run finished all 10 events at 17:16 and wrote 16914 blind records.
+script/fstBlindResid.C, trackType=0 (Global, the genuinely blind one, 1127
+records).  Seed size mean 3.52 hits, pt mean 0.268 GeV/c.
+
+Full window (the wide blind window, 8 cm / 0.7 rad -- combinatorial by design):
+
+    disk   entries    dr mean   rms      r*dphi mean   rms
+    0        371      -2.176   4.615       -0.754     6.226
+    1        393      -1.897   4.293       -0.401     7.092
+    2        363      -2.280   4.332       -0.446     6.663
+
+Truncated to |dr| < 2 cm and |r*dphi| < 4 cm, which is the only honest core
+number here (see the fit caveat below):
+
+    disk 0: dr mean -0.099 rms 1.159 cm (n=80 of 371)   r*dphi -0.098 rms 2.211 (n=176)
+    disk 1: dr mean -0.071 rms 1.230 cm (n=94 of 393)   r*dphi -0.083 rms 2.361 (n=155)
+    disk 2: dr mean -0.027 rms 1.161 cm (n=77 of 363)   r*dphi -0.285 rms 2.302 (n=159)
+
+WHAT THIS DOES AND DOES NOT SAY
+-------------------------------
+DOES: the three disks agree, and all three dr centres sit within ~1 mm of zero.
+An sTGC-only track extrapolated to the silicon lands on the FST hits in radius
+at the mm level, with the FST hits never entering the fit.  That is a real
+cross-check of the FTT-to-FST relative geometry, and it is independent of the
+track in a way our usual residual is not.
+
+DOES NOT: it is not a resolution or an alignment measurement.  The core widths
+(1.2 cm in dr, 2.3 cm in r*dphi) are an order of magnitude above FST
+resolution and are dominated by the projection error of a 4-hit sTGC-only seed
+at pt ~ 0.27 GeV/c.  Only 20-25% of candidates fall inside the truncation
+window; the rest is combinatorial.  10 events, one file, no control.
+
+CAVEAT ON METHOD: a gaussian fit over a restricted range is NOT usable on these
+distributions.  Tried first and it ran away on two of three disks -- mu = +11 cm
+and -44 cm out of a +-2 cm fit range -- because the distribution under the core
+is close to flat.  fstBlindResid.C now reports truncated mean/rms instead, which
+cannot diverge, with the kept count alongside.
+
+Record split by track type (0 Global 1 BLC 2 Primary 3 FwdVtx 4 BLCVtx 5 FCS):
+
+    0:1127   1:3663   2:2238   3:0   4:9886   5:0
+
+FwdVtx is zero, which is consistent with the known forward-vertex defect
+(0.03 vertices/event -- project_fwd_rave_vertex_broken). BLCVtx dominates.
+
+LOW SEED MOMENTUM IS THE LEAD
+-----------------------------
+pt mean 0.268 GeV/c over the blind sample is low for forward tracks, and it is
+the most likely single explanation for BOTH open symptoms: the order 10^2
+non-convergences per event and the wide projection cores.  A 4-hit sTGC-only
+seed spans a short z lever arm with 3.2 mm strips, so its curvature estimate is
+poor, and a poor curvature estimate at low pt is exactly what makes GenFit fail
+to converge.  Worth checking the seed pt distribution directly against the
+FST-seeded one before blaming the time cut or the fitter.
+
 NEXT, IN ORDER
 --------------
-  1. let a run reach Finish() so the diag file is written (the chain writes
-     fwd_blind_diag.root at Finish, not incrementally)
-  2. fstBlindResid.C on it, and read the CORE widths, not the RMS
-  3. the control: same events, source=fst, for the convergence comparison
-  4. if the residual core is sane, raise the statistics and compare the three
-     disks against the FST survey/alignment we already trust
+  1. the control: same 10 events, source=fst, same fstNoAdd -- WAIT, that does
+     not work: addFstHits() is skipped under fst seeding, so there is no blind
+     record to compare. The control for CONVERGENCE is still worth running
+     (count the "did not converge" messages per event, source=fst vs ftt), and
+     the control for the RESIDUAL is the FST-seeded blind FTT record we already
+     have in the regression baseline.
+  2. the seed pt distribution, ftt vs fst seeding -- the lead above
+  3. once #62 is in: source=ftt with fstAddTypes=0b111110 instead of fstNoAdd,
+     so the vertex-constrained types still fit the FST hits while Global stays
+     blind. More tracks, same blind measurement.
+  4. only then raise the statistics and compare the three disks against the FST
+     geometry we trust
