@@ -72,6 +72,15 @@ VERTEX: NO.  The vertex is not an appended hit, it is the track type's own
      constraint, and doPrimary/doBeamline/doSecondaryTrackFitting already
      switch those on and off.
 
+One more place a reviewer may look: addFttHitsMc() also appends to the seed
+(gtr.mSeed.insert, FwdTracker.h:1645) and is NOT gated -- because it has no
+callers at all in main.  Dead code; removing it is a separate question and this
+PR leaves it alone.
+
+Precedence, documented in the header comment: fttAddTypes/epdAddTypes are read
+first, then fttNoAdd/epdNoAdd zero the mask if set.  So passing both means
+"nothing appends", which is the only sensible reading of the pair.
+
 
 WHAT IT MAKES POSSIBLE, WITH NO FURTHER CODE
 ---------------------------------------------
