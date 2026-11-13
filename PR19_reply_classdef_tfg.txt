@@ -1,0 +1,159 @@
+PR #19 -- Jerome's two review points, checked 2026-11-13
+========================================================
+
+Point 2 (the Gitea Unicode banner) is DONE: branch picodst-tfg-cyrillic in
+~/fcstrk13/star-sw, one commit ff3376ba1d, one character.  Push and open as its
+own PR, title:
+
+    StPicoDstMaker: a Cyrillic letter breaks the TFG build
+
+Point 1 (the TFG/non-TFG ClassDef split) is real, is NOT ours, and measures
+worse than "cannot read across branches".  Evidence below, then a paste-ready
+reply.
+
+
+WHAT THE SPLIT IS AND WHO MADE IT
+---------------------------------
+Born 2020-02-14, 143367b51f, which wrapped the existing ClassDef in
+#if defined (__TFG__VERSION__) and gave the TFG side 6 while the standard side
+stayed 4.  The offset has been exactly 2 ever since, because every PR has bumped
+BOTH by one:
+
+    143367b51f  2020-02-14             std 4   TFG 6     <- split created here
+    7d3eed5f15  2021-02-18             std 5   TFG 7
+    cad255a7d3  2021-06-15  (#32)      std 6   TFG 8
+    1785293582  2021-11-04  (#160)     std 7   TFG 9
+    d1fecb6fb6  2024-03-25  (#661)     std 8   TFG 10
+    9635f5281f  2026-05-21  (#787)     std 9   TFG 11    <- akio's own PR
+    PR #19                             std 10  TFG 12
+
+So #19 follows the convention its six predecessors established, #787 included.
+It neither creates nor widens the divergence.  StPicoEvent is also the ONLY
+class in the whole repository whose ClassDef version depends on a compile-time
+macro (checked tree-wide over every *.h), so this is one class and four lines.
+
+THE TRAP IS THE LOCKSTEP, NOT THE GAP
+-------------------------------------
+Because both sides advance together with a fixed offset of 2, every number the
+standard side reaches was used by the TFG side two bumps earlier -- for a
+DIFFERENT layout.  TFG has been on 10 since #661 (2024-03-25); #19 now brings
+the standard side to 10.  One (class, version) key, two layouts.  That has been
+true of every version since 2020, not just this one.
+
+What actually differs between the two layouts of StPicoEvent on main:
+  * seven rate members are Float16_t under TFG and Float_t otherwise
+    (mBackgroundRate, mBbcBlue/YellowBackgroundRate, mBbcEast/WestRate,
+     mZdcEast/WestRate) -- same names, different ON-DISK encoding;
+  * two members exist only under TFG: TString mProductionVersion and
+    Float16_t mPrimaryVertexCorr[3];
+  * plus a TFG-only method, which costs nothing.
+
+MEASURED, ROOT 5.34.38
+----------------------
+Two dictionaries for one class name, same ClassDef version, layouts differing
+the way StPicoEvent's do.  Reading each file with its own dictionary is fine.
+Reading the other one gives ROOT's own warning:
+
+    Warning in <TStreamerInfo::BuildCheck>:
+       The StreamerInfo of class PE read from file ../A/fileA.root
+       has the same version (=10) as the active class but a different checksum.
+       You should update the version to ClassDef(PE,11).
+       Do not try to write objects with the current class definition,
+       the files will not be readable.
+
+and the values still come back correctly, because the file's own StreamerInfo is
+used.  The damage appears when BOTH kinds are opened in ONE session, which is
+what a TChain or a hadd over a mixed sample does.  The first layout seen claims
+version 10 and the second file is then decoded through it:
+
+  missing-member case (file lacks a member the dictionary has):
+      fileA entry: a=11 b=22 c=0    (correct)
+      fileB entry: a=11 b=22 c=0    WRONG, c was 33 -- silently zero
+      (only sign: "No streamer element for branch: e subbranch: c")
+
+  different-encoding case, i.e. the seven rate members:
+      TFG-style file (Float16_t on disk), read FIRST : rate=1234.5    correct
+      standard file (Float_t on disk),    read SECOND: rate=5.70561e-18
+      WRONG, wrote 1234.5 -- a plausible-looking small float, no error at use
+
+Order-dependent, member-local, and silent after the open-time warning.  So
+Jerome's "we would not be able to read files across code repo/branches" is
+right, and the failure is quieter than that: single-source jobs work, mixed
+jobs corrupt a few branches.
+
+WHAT TO PROPOSE
+---------------
+Do NOT re-align the numbers to be equal -- equal numbers for unequal layouts is
+exactly the collision above.  Two directions, in order of effort:
+
+  1. Make the version spaces disjoint, e.g. TFG = standard + 100.  Four lines in
+     StPicoEvent.h, no effect on existing files, and no future number can ever
+     mean two layouts.
+  2. Make the layout unconditional -- one type for the seven rates and the two
+     TFG-only members always present (or always absent).  Then there is one
+     version, one checksum, and the question disappears.  This is the real fix
+     and it is a TFG-side decision, not ours.
+
+Either way it should be its own PR, not #19: changing the scheme inside #19
+would leave StPicoEvent inconsistent with its own six-PR history mid-review and
+would bury a cross-repository file-format decision in a forward-tracking PR.
+
+
+PASTE-READY REPLY
+-----------------
+----8<----
+On the ClassDef split -- you are right, and it measures worse than cross-branch
+unreadability. Three things I can add, none of which argue against your point:
+
+**It predates this PR by five years and #19 follows the existing convention.**
+The conditional ClassDef was introduced in `143367b51f` (2020-02-14) with TFG at
+6 and standard at 4, and the offset has been exactly 2 ever since, because every
+PR bumps both: #32, #160, #661 and #787 all did `+1/+1`. #19 does 11->12 and
+9->10, the same step. `StPicoEvent` is also the only class in the repository
+whose `ClassDef` version depends on a compile-time macro -- I checked every
+header in the tree -- so whatever we decide is four lines in one file.
+
+**The hazard is the lockstep, not the gap.** With a fixed offset of 2, every
+number the standard side reaches was used by the TFG side two bumps earlier for
+a different layout. TFG has been on 10 since #661 (2024); #19 brings standard to
+10. One `(class, version)` key, two layouts -- and that has been true of every
+version since 2020.
+
+**What it does in practice** (ROOT 5.34.38, two dictionaries for one class name
+at the same version, layouts differing the way StPicoEvent's actually do -- the
+seven rate members are `Float16_t` under TFG and `Float_t` otherwise, and
+`mProductionVersion` / `mPrimaryVertexCorr[3]` exist only under TFG):
+
+- reading either file with its own dictionary: correct, no complaint;
+- reading the other one: correct values, but ROOT warns *"has the same version
+  (=10) as the active class but a different checksum ... Do not try to write
+  objects with the current class definition, the files will not be readable"*;
+- opening **both** in one session -- a TChain or a hadd over a mixed sample --
+  the first layout seen claims version 10 and the second file is decoded through
+  it. A member missing from the file reads back 0; a member whose encoding
+  differs reads back garbage. In my test a rate written as 1234.5 came back as
+  5.7e-18, with no error at the point of use and the other members fine.
+
+So single-source jobs are safe and mixed ones quietly corrupt a few branches,
+order-dependent.
+
+One caution on "re-alignment": making the two numbers equal is the one change
+that would make it worse, since equal versions for unequal layouts is exactly
+the collision above. The cheap fix is to make the spaces disjoint (TFG =
+standard + 100), which no future bump can collide with and which leaves existing
+files alone. The real fix is to stop making the layout conditional at all -- one
+type for the seven rates, the two TFG-only members always present or always
+absent -- after which one version number is enough. I am happy to prepare either
+as its own PR, but I would rather not change the scheme inside #19: it would
+leave StPicoEvent inconsistent with its own history mid-review, and a
+cross-repository file-format decision should not ride in on a forward-tracking
+PR.
+
+On the Cyrillic 'е': confirmed, U+0435 in place of the 't' of `tofPoint.z()`,
+the only non-ASCII byte in the file, and it is not just cosmetic -- with
+`__TFG__VERSION__` defined that line does not compile ("stray '\320' in
+program", "'ofPoint' was not declared in this scope"). It arrived in
+`bb715e65f0` on 2021-02-18, so that block has not been compiled in 5.7 years.
+Fixed in its own one-character PR rather than here, since you are right that it
+is unrelated to this one.
+----8<----
