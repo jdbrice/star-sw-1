@@ -17,6 +17,31 @@ TrackFitter.h / FwdTracker.h / GenfitTrackResult.h -- so this is file-disjoint a
 needs no stacking and no rebase.  It is also one file and one function, which is
 the shape we want after #58.
 
+PROVENANCE -- THIS WAS ALREADY REVIEWED ONCE, IN THE FORK
+---------------------------------------------------------
+Checked 2026-11-13 because akio remembered fixing computeSignedCurvature() in a PR.
+He did.  It was PR #14 of **jdbrice/star-sw-1**, "Fix seed-curvature bugs and add FST
+warm-start refit for pT resolution (debug#24,25)", squash-merged by Daniel Brandenburg
+into that fork's `dev` on 2026-07-10 (769832844a, remote `ddev`).  Our own two commits
+behind it are 276f774cc5 (debug#25, the three bugs) and 462cb6b536 (debug#24, the
+warm-start refit), on `ak/pr2`.
+
+It never reached STAR/star-sw.  main's FitterUtils.h has exactly three commits in its
+whole history -- #571, #731, #813 (3449348b18, 2024) -- and none since.  So this PR is
+the UPSTREAM PORT of already-reviewed content, not a new proposal, and that is worth
+saying in the PR: a reviewer who remembers #14 should not read it as a duplicate.
+
+Deliberate differences from #14's version of the file:
+
+  * #14 reads seed[2] unconditionally.  min-hits-on-track is a config value, so a
+    two-hit seed is reachable and that is an out-of-bounds read -- the bug #14's own
+    fix introduced.  This PR guards size() and falls back to hit 1.
+  * #14 left the second sentinel as a bare -1 and tested `qc != -1.0` inline; here it
+    is kNoCurvature, named and used on both sides, same as kCollinearCurvature.
+  * #14 kept the per-seed LOG_INFO lines; they are LOG_DEBUG here.
+  * #14 bundled the FST phi-sigma warm-start refit (debug#24) into the same PR.  This
+    PR carries only the seed-curvature half -- see below.
+
 HELD BACK DELIBERATELY, DO NOT LET IT CREEP IN
 -----------------------------------------------
 akio202607's FitterUtils.h carries two more things that must NOT ride along:
@@ -105,6 +130,12 @@ forward tracking works on magnet-off data. A genuinely straight track's hits are
 collinear by construction, so a B=0 sample hits all three of these every time. They are
 not specific to B=0 -- any curved track whose outer triple happens to be collinear, or
 whose baseline hits land on the same strip centre, takes the same paths.
+
+This same fix was reviewed and merged once before, as PR #14 of the `jdbrice/star-sw-1`
+fork (2026-07-10), where the forward development has been happening. It never reached
+this repository -- `FitterUtils.h` here is unchanged since #813 -- so this is the
+upstream port of that work, with a bounds guard added for the two-hit seed case that
+#14's own change made reachable.
 
 `cons +StFwdTrackMaker` clean, no new warnings.
 ----8<----
