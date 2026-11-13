@@ -100,6 +100,49 @@ class ForwardTrackMaker {
         mGeoCache = geoCache;
         mDoTrackFitting = mConfig.get<bool>("TrackFitter:active", true);
 
+        // ---- which track types may APPEND the hits found for a detector -------
+        //
+        // refitTrack() searches FTT, FST and EPD and appends what it finds to the
+        // seed, and it is called ONCE PER TRACK TYPE on a seed that carries the
+        // hits the previous types appended. So a hit picked up during the Global
+        // refit is inherited by the Beamline, Primary and vertex-constrained fits,
+        // whether or not it would have been found from their own trajectory.
+        // Which types may append is therefore a real degree of freedom, and until
+        // now there was none: the only control was the seed source.
+        //
+        // One mask per detector supplies it. Bit i corresponds to StFwdTrack track
+        // type i, so the mask is written in binary and reads off directly:
+        //
+        //     bit        5    4       3       2        1    0
+        //                FCS  BLCVtx  FwdVtx  Primary  BLC  Global
+        //     0b111111   every type appends -- the default, today's behaviour
+        //     0b111100   not Global, not BLC: fit the vertex first, THEN pick up
+        //     0b111110   not Global: the Global track stays blind to the detector
+        //     0b000000   found, reported, never fitted (the NoAdd keys below)
+        //
+        // The search, and anything watching it, is unaffected -- only the append.
+        // Nothing changes unless a job asks. Two uses:
+        //   * diagnostics: with no type allowed to append, a residual against the
+        //     found hits is independent of the track it is measured on, which the
+        //     current one is not;
+        //   * ordering: allowing a detector only for the vertex-constrained types
+        //     fits the vertex first and picks hits up along the better-constrained
+        //     trajectory, instead of during the Global refit as now.
+        mFttAddTypes = mConfig.get<int>( "TrackFitter:fttAddTypes", kAddForAllTypes );
+        mFstAddTypes = mConfig.get<int>( "TrackFitter:fstAddTypes", kAddForAllTypes );
+        mEpdAddTypes = mConfig.get<int>( "TrackFitter:epdAddTypes", kAddForAllTypes );
+        // Convenience spellings for "no type at all", which is the common case.
+        if ( mConfig.get<bool>( "TrackFitter:fttNoAdd", false ) ) mFttAddTypes = 0;
+        if ( mConfig.get<bool>( "TrackFitter:fstNoAdd", false ) ) mFstAddTypes = 0;
+        if ( mConfig.get<bool>( "TrackFitter:epdNoAdd", false ) ) mEpdAddTypes = 0;
+        if ( mFttAddTypes != kAddForAllTypes || mFstAddTypes != kAddForAllTypes
+             || mEpdAddTypes != kAddForAllTypes ){
+            LOG_INFO << "Hit-append masks (bit i = StFwdTrack track type i, hits still searched for): "
+                     << " ftt=" << addMaskAsBits( mFttAddTypes )
+                     << " fst=" << addMaskAsBits( mFstAddTypes )
+                     << " epd=" << addMaskAsBits( mEpdAddTypes ) << endm;
+        }
+
         mBeamlineHit.setXYZDetId( 0, 0, 0, kTpcId );
         mBeamlineHit._covmat(0,0) = 0.1;
         mBeamlineHit._covmat(1,1) = 0.1;
@@ -1521,6 +1564,21 @@ class ForwardTrackMaker {
      * @param disk : The FTT disk number
      * @return Seed_t : The combined seed points
      */
+    /// A mask as the six bits it is, most significant (FCS) first, for the log.
+    static TString addMaskAsBits( int mask ){
+        TString b = "0b";
+        for ( int ib = 5; ib >= 0; ib-- ) b += ( ( mask >> ib ) & 1 ) ? '1' : '0';
+        return b;
+    }
+
+    /// May the hits just found be appended to this track?
+    /// \param addTypes one of the masks read in initialize()
+    /// \param trackType the StFwdTrack track type of the track being refitted
+    bool appendAllowed( int addTypes, int trackType ) const {
+        if ( trackType < 0 || trackType > 31 ) return true; // unknown type: behave as before
+        return ( addTypes & ( 1 << trackType ) ) != 0;
+    }
+
     int addFttHits( GenfitTrackResult &gtr, size_t disk ) {
         const FwdDataSource::HitMap_t &hitmap = mDataSource->getFttHits();
         if ( disk > 3 ) {
@@ -1546,6 +1604,14 @@ class ForwardTrackMaker {
         }
 
         LOG_DEBUG << "Found " << gtr.mSeed.size() << " existing seed points" << endm;
+
+        // After the search, before the append: the hits were found and reported,
+        // they are simply not fitted on a track of this type.
+        if ( !appendAllowed( mFttAddTypes, gtr.mTrackType ) ){
+            LOG_DEBUG << "fttAddTypes: found " << hits_near_plane.size() << " FTT strips near disk "
+                      << disk << " for track type " << gtr.mTrackType << ", appending none" << endm;
+            return 0;
+        }
 
         if ( hits_near_plane.size() > 0 ){
             LOG_DEBUG << "Adding " << hits_near_plane.size() << " new FTT seed points" << endm;
@@ -1625,6 +1691,17 @@ class ForwardTrackMaker {
             LOG_WARN << "Unable to get projections: " << e.what() << endm;
         }
         LOG_DEBUG << "Track already has " << gtr.mSeed.size() << " existing seed points" << endm;
+
+        // After the search, before the append. Reachable only when FST is not the
+        // seed source (TrackFinder:source = ftt or seq), since addFstHits() is
+        // skipped entirely otherwise -- but live and useful there, e.g.
+        // fstAddTypes = 0b111110 keeps the Global track blind to the FST while the
+        // vertex-constrained types still fit its hits.
+        if ( !appendAllowed( mFstAddTypes, gtr.mTrackType ) ){
+            LOG_DEBUG << "fstAddTypes: found " << nearby_hits.size() << " FST hits near disk "
+                      << disk << " for track type " << gtr.mTrackType << ", appending none" << endm;
+            return 0;
+        }
 
         if ( nearby_hits.size() > 0 ){
             LOG_DEBUG << "Adding " << nearby_hits.size() << " new FST seed points from disk " << disk << endm;
@@ -1857,6 +1934,12 @@ class ForwardTrackMaker {
 
         LOG_DEBUG << "Found " << gtr.mSeed.size() << " existing seed points" << endm;
 
+        if ( !appendAllowed( mEpdAddTypes, gtr.mTrackType ) ){
+            LOG_DEBUG << "epdAddTypes: found " << hits_near_plane.size() << " EPD hits for track type "
+                      << gtr.mTrackType << ", appending none" << endm;
+            return 0;
+        }
+
         if ( hits_near_plane.size() > 0 ){
             LOG_DEBUG << "Adding " << hits_near_plane.size() << " new EPD seed points" << endm;
             // check to make sure we dont add duplicates
@@ -1955,6 +2038,19 @@ class ForwardTrackMaker {
     unsigned long long int nEvents;
 
     bool mDoTrackFitting = true;
+
+    /// Every one of the six StFwdTrack track types may append found hits: the
+    /// behaviour before the masks existed, and the default for all three of them.
+    /// One bit per type, so it is written in binary and read off directly:
+    ///   bit  5    4       3       2        1    0
+    ///        FCS  BLCVtx  FwdVtx  Primary  BLC  Global
+    static constexpr int kAddForAllTypes = 0b111111;
+    /// Track types allowed to append FTT hits found in refitTrack(). See initialize().
+    int mFttAddTypes = kAddForAllTypes;
+    /// Track types allowed to append FST hits found in refitTrack(). See initialize().
+    int mFstAddTypes = kAddForAllTypes;
+    /// Track types allowed to append EPD hits found in refitTrack(). See initialize().
+    int mEpdAddTypes = kAddForAllTypes;
     bool mSaveCriteriaValues = false;
     enum SeedSource { kFstSeed = 0, kFttSeed, kSimSeed, kSeqSeed };
     int mSeedSource = 1; // 0 = FST, 1 = FTT, 2 = FST+FTT simultaneous, 3 = FST+FTT sequential
