@@ -162,21 +162,27 @@ if ( mCurrentSeedMomentum.Perp() > 1000 ) {
 That arrived in #731 (`520bbbe0b8`), the same PR that adopted `GenericFitSeeder`'s
 momentum in place of the previous `TVector3 seedMom(0, 0, 10)` -- so the clamp came in
 *with* the 15 TeV seed, as a guard against it. It is a symptom patch for (1), and the
-1000 and the fallback momentum were two independent numbers for one question: what
+the 1000 and the fallback momentum were two independent numbers for one question: what
 momentum scale does a seed live on?
 
 They are now one constant on `FitSeedMaker`:
 
 ```cpp
-static constexpr double kMaxSeedPt   = 1000.0;   // GeV/c
+static constexpr double kMaxSeedPt   = 100.0;    // GeV/c
 static constexpr double kNoCurvature = -( kFieldK * kNominalB ) / kMaxSeedPt;
 ```
 
 `kMaxSeedPt` is the largest pT a seed maker hands out, the limit `setupTrack()` holds a
 seed to, and the pT a seed gets when there is no usable curvature. The sentinel is
 *derived* from it rather than chosen, so it is exactly the curvature of a `kMaxSeedPt`
-track: a sentinel that reaches the pT formula divides back to 1000 GeV/c (999.99999...,
-under the limit) instead of 15 TeV over it. `K` and the `5` become `kFieldK` and
+track: a sentinel that reaches the pT formula divides back to exactly 100 GeV/c instead
+of 15 TeV.
+
+The value is set from the acceptance rather than picked as an "obviously huge" number.
+The forward region is 2.5 < eta < 4, where `pT = p / cosh(eta)`, so the hardest track
+RHIC can put in it is 255 GeV/c (top single-beam energy) at the eta = 2.5 edge:
+pT = 41.6 GeV/c, falling to 25 GeV/c at eta = 3. 100 GeV/c clears that by a factor 2.4
+and keeps the Kalman state better scaled than 1000 would. `K` and the `5` become `kFieldK` and
 `kNominalB` at the same scope, since the sentinel is defined from them. Nothing has to
 be kept in step by hand any more.
 
@@ -186,14 +192,15 @@ and left `pt` exactly 0. And `makeSeed()` caps its own pT at `kMaxSeedPt`, so a 
 but implausibly flat measurement is held to the limit at the source instead of arriving
 over it -- the clamp becomes a backstop that should no longer fire.
 
-One consequence worth stating plainly: a degenerate seed is now seeded at 1000 GeV/c
-rather than at 10. Over the ~2 m FST-to-FTT span at 0.5 T that is a 0.075 mm
-trajectory instead of a 7.5 mm one, both far inside the hit-search windows, so no
-change in hit pickup is expected -- but it is not measured, and 10 was a value #731's
-author had commented on ("this default seed actually works better than a half-bad
-guess"). If a reviewer prefers the lower value, `kMaxSeedPt` is one line and the
-sentinel follows it automatically; the pT would then also need its own cap, since the
-limit and the fallback would be separate questions again.
+Two consequences worth stating plainly, neither measured. A degenerate seed is seeded
+at 100 GeV/c, where #731's deleted default was 10; over the ~2 m FST-to-FTT span at
+0.5 T that is 0.75 mm of trajectory instead of 7.5 mm, both far inside the hit-search
+windows. And the clamp itself tightens from 1000 to 100, which is a real narrowing --
+but it now scales the seed instead of flattening it to `(0,0,1)`, so a seed between the
+two keeps its direction and loses only an implausible magnitude, where before it lost
+everything. 10 GeV/c was never a candidate for the limit: forward tracks reach that
+routinely, which is why #731's `(0,0,10)` worked as a fallback and would not work
+here.
 
 `cons +StFwdTrackMaker` clean, no new warnings.
 ----8<----
