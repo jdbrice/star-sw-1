@@ -101,6 +101,14 @@ Neither is in this PR.  If the ordering wins, flipping the default is its own
 PR with a number attached, which is a far easier review than a bundle.
 
 
+CONFLICT CHECK, 2026-11-13
+--------------------------
+0 markers against star/main and against every open tracker PR -- #58
+(fwd-tracker-dca-target), #49 (fwd-fttdb-tracker-geometry), #41, #59, #60.  Our
+FwdTracker.h hunks are at 100, 1521, 1547, 1857 and 1955; #58's are 544-971 and
+#49's are 23, 87 and 1981, so nothing overlaps.  No stacking.
+
+
 WHAT VALIDATES IT
 -----------------
 Behaviour is unchanged by construction: both masks default to all bits set, so
