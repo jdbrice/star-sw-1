@@ -4,14 +4,14 @@ akio + Claude, 2026-11-13.  Blocked on nothing; no default changes.
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -1 fwd-tracker-add-gates      # cea49e2663
+    git log --oneline -1 fwd-tracker-add-gates      # edaf974bb6
     git push star fwd-tracker-add-gates
 
 Then open  star/star-sw: fwd-tracker-add-gates -> main.
 Base star/main 7bcff49922.  ONE file, StFwdTrackMaker/include/Tracker/FwdTracker.h,
-+64 lines, no deletions.  Title:
++96 lines, no deletions.  Title:
 
-    FWDTRK: let a job choose which track types may append found FTT/EPD hits
+    FWDTRK: let a job choose which track types may append found FTT/FST/EPD hits
 
 
 WHY THIS SHAPE AND NOT THREE BOOLEANS
@@ -39,15 +39,28 @@ So "which types may append" is the degree of freedom the code's own structure
 implies and nobody could express.  One mechanism gives it, and the three
 booleans fall out of it as special cases:
 
-    TrackFitter:fttAddTypes   bit i = StFwdTrack track type i may APPEND
-    TrackFitter:epdAddTypes   0 Global, 1 BLC, 2 Primary, 3 FwdVtx,
-                              4 BLCVtx, 5 FCS
-    TrackFitter:fttNoAdd      convenience: "no type at all" (mask 0)
-    TrackFitter:epdNoAdd      same
+    TrackFitter:fttAddTypes / fstAddTypes / epdAddTypes
+    TrackFitter:fttNoAdd    / fstNoAdd    / epdNoAdd      = mask 0
 
-Defaults are kAddForAllTypes = 0x3F -- today's behaviour exactly -- and the gates
-sit AFTER the search, BEFORE the append, so hits are still found, counted and
-logged.  No default changes anywhere in this PR.
+Bit i is StFwdTrack track type i, so the mask is WRITTEN IN BINARY and reads off
+directly -- akio's call, and he is right, a bitmask in hex makes the reader do
+arithmetic:
+
+    bit        5    4       3       2        1    0
+               FCS  BLCVtx  FwdVtx  Primary  BLC  Global
+    0b111111   every type appends -- the default, today's behaviour
+    0b111100   not Global, not BLC: fit the vertex first, THEN pick up
+    0b111110   not Global: the Global track stays blind to that detector
+    0b000000   found, reported, never fitted
+
+Defaults are kAddForAllTypes = 0b111111 -- today's behaviour exactly -- and the
+gates sit AFTER the search, BEFORE the append, so hits are still found, counted
+and logged.  The log prints all three masks in binary when any is not the
+default.  No default changes anywhere in this PR.
+
+(0b is a GNU extension, not C++11.  gcc has accepted it since 4.3; verified that
+0b111111/0b111100/0b111110 are 63/60/62 under this build's -std=c++0x and that
+rootcint parses the header.)
 
 
 WHICH DETECTORS GET A MASK, AND WHY THE OTHERS DO NOT
@@ -60,10 +73,21 @@ EPD: yes, and it is the one real gap.  addEpdHits() is the only add with no
 
 FTT: yes.  This is akio's fttNoAdd, generalised.
 
-FST: NO, deliberately.  addFstHits() is skipped entirely when FST is the seed
-     source, and TrackFinder:source defaults to "fst", so an fstAddTypes mask
-     would be dead configuration in every production job.  It belongs with the
-     FTT-seeded / sequential seeding work, where that branch is live.
+FST: YES -- changed on akio's point.  addFstHits() is skipped entirely when FST
+     is the seed source, and TrackFinder:source defaults to "fst", so the mask
+     is unreachable in a production job.  But it is live and useful under
+     source = ftt or seq, and the configuration he asked for is better than the
+     blanket fstNoAdd we have in our own tree:
+
+         TrackFinder:source     = ftt
+         TrackFitter:fstAddTypes = 0b111110
+
+     the Global track stays blind to the FST, so a global-track-vs-FST-hit
+     residual is independent of the track it is measured on, while the
+     vertex-constrained types still fit those hits -- i.e. the tracking is not
+     crippled to get the measurement.  Leaving FST out would also have left the
+     mechanism asymmetric across the three detectors for no reason a reviewer
+     could see.
 
 FCS: NO.  There is no addFcsHits() in the tracker at all; FCS enters only
      through the FCS-constrained track type.
