@@ -182,3 +182,40 @@ along-strip information at all, so every point in a row shares one off-axis
 value. Real resolution there needs a crossing-orientation cluster (or the X/U-Y/V
 ADC correlation) and is separate work.
 ----8<----
+
+
+GITEA DEPENDENCY PICKER (2026-11-16) -- why #9 does not come up
+---------------------------------------------------------------
+Observed: the "Dependencies" box on #47 offers high-numbered issues from
+unrelated repos (SDCC/dcache#100 ENDIT..., etc.) and never STAR/star-sw#9.
+Asked @smimovd.
+
+What that tells us: cross-repository dependencies are ENABLED on this instance
+(ALLOW_CROSS_REPOSITORY_DEPENDENCIES, added by gitea PR #7901), so the picker
+searches every repo the user can read, and it is a KEYWORD search over issues --
+not a "#N in this repo" resolver.  Typing 9 therefore scores title/index matches
+across all of SDCC, STAR, etc., and star-sw#9 loses.  go-gitea #27822 is the
+matching bug report ("filter says nothing found ... results look random");
+go-gitea #40238 rewrites the dropdown onto a dedicated candidates endpoint that
+respects that setting.
+
+Two things to try before waiting on Dmitry:
+  - search by WORDS from #9's title, not the number -- "StFttClusterMaker" is
+    distinctive and the search matches titles;
+  - if that fails, the ask for Dmitry is either to scope the picker to the repo
+    (ALLOW_CROSS_REPOSITORY_DEPENDENCIES = false in app.ini) or to say which
+    Gitea version is running, so we know whether #40238 is in it.
+
+And it does not block us: the dependency is stated in #47's body and in the
+reply above.  One line at the top of #47's description, where a reviewer sees it
+before reading any code:
+
+----8<----
+**Depends on #9** -- that PR adds the `setMaxStripLength()` /
+`setMaxStripCenter()` calls in `StFttClusterMaker`. They are called nowhere in
+StRoot on main, so both fields sit at `-999` and the off-axis coordinate here
+lands far negative without it.
+----8<----
+
+(The bare `#9` autolinks inside star-sw, so the reference works even though the
+dependency widget will not take it.)
