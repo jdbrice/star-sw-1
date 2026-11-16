@@ -1,0 +1,104 @@
+PR #47 -- reply to @corey90 on the diagonal clusters
+=====================================================
+2026-11-16.  He is right, and the asymmetry he spotted has a cause that makes
+both branches wrong upstream.
+
+WHAT HE SAW
+-----------
+L219 (vertical/horizontal) uses the fired strip's own centre:
+
+    point->setX( clu_x->x() );
+    point->setY( clu_x->maxStripCenter() );
+
+L266 (diagonal) still uses the row-averaged construct that fix replaced:
+
+    double y_prime = clu_dx->maxStripLength()/2.;
+    if (clu_dx->row() == 3) {y_prime = -y_prime;}
+
+WHAT IS ACTUALLY WRONG -- NEITHER FIELD IS EVER SET UPSTREAM
+-------------------------------------------------------------
+Checked case-insensitively across main, PR #9 and PR #47:
+
+    setMaxStripCenter   called in: StEvent/StFttCluster.h only (the setter's own
+                                   definition).  NOWHERE else in StRoot.
+    setMaxStripLength   same.
+
+Both members keep their -999 defaults for every cluster ever written upstream.
+So on top of this PR:
+
+    V/H branch:   point->setY( -999 )
+                  point->setSigmaY( -999/sqrt(12) )   = -288 mm, a NEGATIVE sigma
+                  covMatrix[1][1] = (-999)^2/12       = 83167 mm^2
+    diag branch:  y_prime = -999/2 = -499.5 mm  (+499.5 on row 3)
+
+i.e. the off-axis coordinate and its covariance are built on the sentinel in
+BOTH branches; the two branches merely fail differently.  The comment in
+StFttCluster.h that says "StFttClusterMaker sets mMaxStripCenter and
+mMaxStripLength" is wrong as it stands upstream -- that comment and the maker
+code were written together in our tree and only the comment reached main.
+
+WHERE THE FIX BELONGS
+---------------------
+In StFttClusterMaker, which is PR #9's file, two calls on the max-ADC hit:
+
+    clu->setMaxStripLength( maxAdcHit->stripLength() );
+    clu->setMaxStripCenter( maxAdcHit->stripCenter() );
+
+ONE MORE CAVEAT BEFORE COPYING L219 TO L266
+--------------------------------------------
+Recorded in our own tree on 2026-10-24: maxStripCenter() is a PRECISION
+(across-strip) coordinate, not a position ALONG the strip.  Once the frames were
+fixed it became nearly equal to cluster x(), which is why FTT point maps sit on
+the y = x line -- the known 45 degree artefact (project_ftt_hitxy_placeholder).
+The right quantity for the along-strip slot is the row band's centre, and that
+is a separate fix we have not made yet.
+
+So copying L219's expression to L266 would propagate a wrong-KIND quantity to
+the diagonals as well, on top of the -999.
+
+PROPOSED, FOR THE REPLY
+-----------------------
+  1. add the two setter calls in #9 (StFttClusterMaker), so the fields stop
+     being -999 for everyone;
+  2. in THIS PR, make the two branches consistent rather than copying a quantity
+     we know is wrong: both use the row-averaged fallback, which is what main
+     does today, and the PR stays about one-point-per-cluster;
+  3. do the off-axis coordinate properly -- row band centre, V/H and diagonal
+     together -- as its own PR once (1) has landed.
+
+
+PASTE-READY REPLY
+-----------------
+----8<----
+Good catch, and chasing it turned up why the two branches differ: they are both
+broken upstream, just differently.
+
+`maxStripCenter()` and `maxStripLength()` are **never set** anywhere in StRoot on
+main (I checked case-insensitively, and also on #9 and this branch) --
+`setMaxStripCenter` and `setMaxStripLength` appear only in their own definitions
+in `StEvent/StFttCluster.h`. Both members keep their `-999` defaults, so as this
+PR stands the V/H branch writes `setY(-999)` and `setSigmaY(-288 mm)` -- a
+negative sigma -- while the diagonal branch writes `y' = -499.5 mm`. The comment
+in `StFttCluster.h` claiming `StFttClusterMaker` sets them is wrong upstream: the
+comment reached main, the maker code it describes did not.
+
+The fix belongs in `StFttClusterMaker` (#9's file), two calls on the max-ADC hit:
+
+```cpp
+clu->setMaxStripLength( maxAdcHit->stripLength() );
+clu->setMaxStripCenter( maxAdcHit->stripCenter() );
+```
+
+One caveat before I simply copy L219 to L266, which we recorded in our own tree
+in October: `maxStripCenter()` is a *precision* (across-strip) coordinate, not a
+position *along* the strip. Once the cluster frames were fixed it became nearly
+equal to `x()`, which is exactly why FTT point maps come out on the y = x line.
+The quantity the along-strip slot actually wants is the row band's centre.
+
+So rather than propagate that to the diagonals, I propose: add the two setters in
+#9; in this PR make both branches use the same (row-averaged) expression main
+already uses, keeping the PR about one-point-per-cluster; and fix the off-axis
+coordinate properly -- V/H and diagonal together -- in its own PR once the fields
+are actually filled. Happy to do it the other way round if you would rather see
+the coordinate fix here.
+----8<----
