@@ -1,0 +1,121 @@
+PR A: FWDTRK -- the beamline-constrained vertex and its track type (4)
+akio + Claude, 2026-11-16.  Wave 5's first item unblocked by #19 merging.
+
+TWO BRANCHES, in this order.  Both in ~/fcstrk13/star-sw.
+
+  1. fwd-tracker-reuse-global-fit   387f9b7a21   base: star/main   -> open FIRST
+     "FWDTRK: the vertex-constrained refits throw away what the global fit measured"
+     2 files, +35/-12.  Independent of everything (0 conflicts against main and
+     all five open tracker PRs).  Fixes main TODAY -- see below.
+
+  2. fwd-tracker-blcvtx             677423d430   base: fwd-tracker-dca-target (#58)
+     "FWDTRK: beamline-constrained vertex, and tracks fitted to it (track type 4)"
+     6 files, +315/-22 over its base, of which branch 1 is the first commit.
+
+     git push star fwd-tracker-reuse-global-fit
+     git push star fwd-tracker-blcvtx
+     # open #2 against the #58 branch, NOT against main
+
+
+WHY IT IS TWO, AND WHY #2 IS STACKED
+-------------------------------------
+Measured before writing anything.  Porting the BLC vertex against today's main
+does not compile, for three reasons, and they separate cleanly:
+
+  * refitTrack( gtr, dcaTarget ) is #58's signature; main has refitTrack( gtr ).
+  * setDCA() must extrapolate to a POINT for a point-constrained track; that
+    whitelist is #58's, and this PR extends it by one type.
+    -> both make #2 a genuine stack on #58.  One level, the cheapest kind, and
+       the recovery if #58 squashes is `git merge main`, proven on #41.
+  * fitTrack() needs to carry the parent track's CHARGE, and main's cannot.
+    -> that became branch 1, which turned out to be worth proposing on its own.
+
+BRANCH 1, ON ITS OWN MERITS (no new track type, all in main today)
+-------------------------------------------------------------------
+  a. The beamline fitter's momentum-reuse branch is DEAD CODE:
+
+         if ( true || gtr.mIsFitConvergedFully == false ){
+             gtrPV = fitTrack(seedWithPV);          // always taken
+         } else {
+             TVector3 seedMomBL = gtr.mMomentum;    // never reached
+             gtrPV = fitTrack(seedWithPV, &seedMomBL);
+         }
+
+     so every beamline fit re-seeds from scratch over a seed that now contains
+     the beamline hit.  Remove the "true ||" and the else does what it says.
+
+  b. The primary fitter reuses the global momentum UNCONDITIONALLY, including
+     when the global did not converge -- where gtr.mMomentum is not a fit result
+     but the seeder's own guess.  Now guarded on mIsFitConvergedFully, which is
+     what (a)'s comment already intended.
+
+  c. Neither carries the CHARGE.  setupTrack() gains an optional externalCharge
+     (default 0 = "use the seeder", so no caller changes), threaded through both
+     fitTrack()s, and the two sites pass gtr.mCharge when the global converged.
+     This matters more than it looks: the vertex hit sits far from the detector
+     planes, so adding it to the seed pulls the three-point curvature estimate
+     toward zero -- where its SIGN is noise.  A converged fit over the same hits
+     knows the charge; a curvature estimate over the same hits plus a distant
+     point does not.
+
+THE BLC VERTEX ITSELF (branch 2)
+---------------------------------
+The beamline fixes x and y and says nothing about z, so a BLC track's DCA z is a
+free parameter and the collision z is unmeasured by the forward system alone.
+doBLCVertexFitting():
+
+  1. collects BLC tracks that converged, have >= blcVtxMinNFitHits (4) fit
+     points, chi2/ndf < 10, |DCA z| < 150 cm, and DCA-XY < 10 cm.  The last cut
+     is what rejects the (99,99,99) sentinel a failed extrapolateToLine leaves
+     behind; a real BLC track has DCA-XY of order zero by construction.
+  2. weighted mean of their DCA z, weight = hits on the fit, with up to three
+     passes of 3-sigma outlier rejection; the spread becomes the vertex z error,
+     floored at 1 cm so a chance agreement between two tracks cannot
+     over-constrain the refit.
+  3. x,y from the measured beamline AT that z -- this is why the slopes are
+     needed: over 100 cm of z a 1 mrad slope is 1 mm in x.
+  4. refits every BLC track with the vertex as an extra hit, momentum AND charge
+     carried from the parent, and publishes them as kBLCVertexConstrained (4).
+
+With no usable voters it falls back to the beam hit z and a deliberately loose
+30 cm sigma, so the step degrades instead of failing.
+
+It is NOT the primary vertex (no TPC vertex is involved, and a forward-only
+event often has none) and NOT the RAVE forward vertex (the tracks' crossing
+point, not a point on a measured line).  Those remain types 2 and 3.
+
+THE BEAMLINE COMES FROM THE DB, AND ALMOST ALL OF IT WAS ALREADY THERE
+-----------------------------------------------------------------------
+StFcsDb already reads Calibrations/rhic/vertexSeed into mVx/mVy/mVdxdz/mVdydz
+and already uses them in getLorentzVector().  They were simply private with no
+getters.  So this PR adds four one-line getters and the call that hands the line
+to the tracker; it introduces no new DB table, no new read, and no new schema.
+mUseBeamlineFromDB (default true) turns it off, which restores the nominal line
+along z -- the MC convention and the behaviour before this PR.
+
+WHAT IS NOT HERE
+----------------
+The FCS-constrained track type (5).  It consumes this step's output and needs
+its own plumbing (an FcsCluster type, the cluster vector, a setter, and a fill
+in StFwdTrackMaker), and its justification is a separate conversation: our own
+FCS residuals are 2-5 cm against 0.35 cm of theory, and centroid weighting is a
+stated prerequisite for FCSTRK being useful at all.  Bundled, a reasonable doubt
+about FCSTRK would hold the BLC vertex hostage.  It is the next PR, stacked on
+this one.
+
+WHAT VALIDATES IT
+-----------------
+Builds: cons +StFcsDbMaker and +StFwdTrackMaker clean.
+
+Defaults: the new step is on (doBLCVertexFitting, default true) because the type
+is useless if nothing produces it, but it adds tracks rather than changing any
+existing one.  Globals, beamline, primary and secondary tracks are bit-identical
+to #58's behaviour -- the only code touched outside the new function is the DCA
+whitelist (one new type), the EventStats block (new counters), and branch 1's
+three fixes, which DO change the beamline and primary refits deliberately.
+
+NOT measured yet, and worth saying in the PR: the effect of branch 1 on the
+existing beamline/primary track yield and momentum resolution.  The blind
+regression test (script/fwdBlindRegress.C, baseline 27.4 sigma / 8-of-8 /
+dx +0.047 +- 0.020 on 417 events) is sensitive to it, since the seed charge and
+momentum feed hit pickup.  Offer that run if a reviewer asks for a number.
