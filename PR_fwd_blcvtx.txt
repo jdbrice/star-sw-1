@@ -8,7 +8,7 @@ TWO BRANCHES, in this order.  Both in ~/fcstrk13/star-sw.
      2 files, +35/-12.  Independent of everything (0 conflicts against main and
      all five open tracker PRs).  Fixes main TODAY -- see below.
 
-  2. fwd-tracker-blcvtx             677423d430   base: fwd-tracker-dca-target (#58)
+  2. fwd-tracker-blcvtx             31821a7586   base: fwd-tracker-dca-target (#58)
      "FWDTRK: beamline-constrained vertex, and tracks fitted to it (track type 4)"
      6 files, +315/-22 over its base, of which branch 1 is the first commit.
 
@@ -114,8 +114,26 @@ to #58's behaviour -- the only code touched outside the new function is the DCA
 whitelist (one new type), the EventStats block (new counters), and branch 1's
 three fixes, which DO change the beamline and primary refits deliberately.
 
-NOT measured yet, and worth saying in the PR: the effect of branch 1 on the
-existing beamline/primary track yield and momentum resolution.  The blind
-regression test (script/fwdBlindRegress.C, baseline 27.4 sigma / 8-of-8 /
-dx +0.047 +- 0.020 on 417 events) is sensitive to it, since the seed charge and
-momentum feed hit pickup.  Offer that run if a reviewer asks for a number.
+MEASURED 2026-11-16 for branch 1 / #63, and worth putting in the PR body: how
+often the seeder's charge actually disagrees with the converged parent's.  25
+events of Run 22 pp500 (st_fwd_23081001_raw_0000002), 949 vertex-constrained
+refits with a converged parent:
+
+    agree     576
+    DISAGREE  373   ->  39.3 +- 1.6 %
+
+nearly symmetric -- 201 cases of seeder=+1 against the fit's -1, 172 the other
+way -- so it is noise rather than a sign bias in the seeder, which is what the
+mechanism predicts.  At 39% against a coin flip's 50%, the seeder's sign on a
+vertex-including seed carries little information.
+
+STATE PLAINLY what that number is not.  It is a SEED-level rate: how often the
+seed charge changes, not how often the final FITTED charge changes.  A good fit
+can recover from a wrong seed charge, and the fork's debug#19 put the
+output-level effect at ~20% of events on its own sample.  Our own output-level
+number needs an A/B with the reuse disabled; not done.
+
+The blind regression test CANNOT settle this one, and it is worth knowing why:
+the blind diagnostic (fttNoAdd and the records it fills) lives only in our tree,
+not in main, so a main-based build has nothing to compare.  That is the gap #62
+starts to close.
