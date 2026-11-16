@@ -1643,7 +1643,17 @@ class ForwardTrackMaker {
      * @param dr : search distance in r
      * @return Seed_t : compatible FST hits
      */
-    Seed_t findFstHitsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double dphi = 0.004 * 20.5, double dr = 2.75 * 2) {
+    /**
+     * @brief Find FST hits near a projected track state.
+     *
+     * \param dphi half-width of the azimuthal window, rad
+     * \param dr half-width of the radial window, cm. Defaults to two r-strip
+     *        pitches, taken from kFstStripPitchR rather than written out: the
+     *        2.75 that used to stand here is not the pitch, which is 2.875 cm
+     *        ((28 - 16.5)/4, see StFstConsts.h), so the window was 4% narrow and
+     *        would not follow a change in the segmentation.
+     */
+    Seed_t findFstHitsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double dphi = 0.004 * 20.5, double dr = 2.0 * kFstStripPitchR) {
         double probe_phi = TMath::ATan2(msp.getPos().Y(), msp.getPos().X());
         double probe_r = sqrt(pow(msp.getPos().X(), 2) + pow(msp.getPos().Y(), 2));
 
@@ -1652,9 +1662,14 @@ class ForwardTrackMaker {
         for (auto h : available_hits) {
             double h_phi = TMath::ATan2(h->getY(), h->getX());
             double h_r = sqrt(pow(h->getX(), 2) + pow(h->getY(), 2));
+            // Fold the azimuthal difference into [0, pi]. The test used to be
+            // "> 2*pi", which fabs() of a difference of two atan2 results can
+            // never satisfy, so the fold never fired and a hit on the far side of
+            // phi = 0 from the projection was never matched: |dphi| came out near
+            // 2*pi and failed the window below.
             double mdphi = fabs(h_phi - probe_phi);
-            if (mdphi > 2*3.1415926)
-                mdphi = mdphi - 2*3.1415926;
+            if (mdphi > TMath::Pi())
+                mdphi = TMath::TwoPi() - mdphi;
 
             if ( mdphi < dphi && fabs( h_r - probe_r ) < dr) { // handle 2pi edge
                 found_hits.push_back(h);
