@@ -272,7 +272,8 @@ public:
                 // vertex-constrained track reported a transverse-only distance to
                 // its own vertex -- the z part of the offset silently dropped.
                 TVector3 beamDirection = TVector3(0,0,1);
-                if ( mTrackType == StFwdTrack::kBLCVertexConstrained ||
+                if ( mTrackType == StFwdTrack::kFCSConstrained ||
+                     mTrackType == StFwdTrack::kBLCVertexConstrained ||
                      mTrackType == StFwdTrack::kPrimaryVertexConstrained ||
                      mTrackType == StFwdTrack::kForwardVertexConstrained ) {
                     mTrack->getCardinalRep()->extrapolateToPoint( dcaState, mPV );

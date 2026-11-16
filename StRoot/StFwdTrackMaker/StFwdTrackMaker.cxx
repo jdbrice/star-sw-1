@@ -585,6 +585,31 @@ int StFwdTrackMaker::Make() {
     /**********************************************************************/
     
     /**********************************************************************/
+    // ECAL clusters for the FCS-constrained track type, which is off by default.
+    // Positions come from StFcsDb so that the tracker never sees column/row.
+    {
+        std::vector<ForwardTrackMaker::FcsCluster> fcsClusters;
+        StFcsCollection* fcsColl = stEvent->fcsCollection();
+        if (fcsColl && mFcsDb) {
+            for (int det = 0; det <= 1; det++) {  // ECAL north = 0, south = 1
+                StSPtrVecFcsCluster& cls = fcsColl->clusters(det);
+                for (size_t ic = 0; ic < cls.size(); ic++) {
+                    StFcsCluster* clu = cls[ic];
+                    if (!clu || clu->energy() <= 0) continue;
+                    StThreeVectorD xyz = mFcsDb->getStarXYZfromColumnRow(det, clu->x(), clu->y());
+                    ForwardTrackMaker::FcsCluster fc;
+                    fc.x = xyz.x(); fc.y = xyz.y(); fc.z = xyz.z();
+                    fc.e = clu->energy(); fc.det = det;
+                    fcsClusters.push_back(fc);
+                }
+            }
+        }
+        LOG_DEBUG << "Loaded " << fcsClusters.size() << " ECAL clusters for FCS-constrained fitting" << endm;
+        mForwardTracker->setFcsClusters(fcsClusters);
+    }
+    /**********************************************************************/
+
+    /**********************************************************************/
     // Run Track fitting on the seeds we found
     LOG_INFO << "\tFitting FWD Track Seeds" << endm;
     mForwardTracker->doTrackFitting( mForwardTracker->getTrackSeeds() );
