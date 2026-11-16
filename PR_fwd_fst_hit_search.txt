@@ -1,0 +1,58 @@
+PR text -- FST hit search: the phi fold and the radial window
+=============================================================
+branch: fwd-fst-hit-search   head 0e1611df40   (1 commit, 1 file, +18/-3)
+base:   main (up to date, behind 0)
+builds: cons +StFwdTrackMaker clean
+
+
+TITLE
+-----
+FWDTRK: the FST hit search never folds phi, and its radial window is not the pitch
+
+
+BODY
+----
+`ForwardTrackMaker::findFstHitsNearProjectedState()` picks up FST hits near a
+projected track state for the vertex-constrained refits. Two defects, both in
+the default path.
+
+**1. The 2pi fold can never fire.**
+
+```cpp
+double mdphi = fabs(h_phi - probe_phi);
+if (mdphi > 2*3.1415926)
+    mdphi = mdphi - 2*3.1415926;
+```
+
+Both angles come from `TMath::ATan2`, so each is in `(-pi, pi]` and the absolute
+difference is in `[0, 2pi]` -- it is never *greater* than `2pi`, so the branch is
+dead and nothing is ever folded. The comment on the window below it says "handle
+2pi edge", which is exactly what does not happen: a hit on the other side of the
+branch cut from the projection gets `|dphi|` near `2pi` and fails the window.
+
+The fold has to be to `[0, pi]`:
+
+```cpp
+if (mdphi > TMath::Pi())
+    mdphi = TMath::TwoPi() - mdphi;
+```
+
+Cost of the bug: the window is `0.004 * 20.5 = 0.082 rad` (4.7 degrees), and the
+loss applies where the projection lands within that window of the cut at
+`phi = +-pi`, falling off linearly across it -- about **1.3% of FST pickups**, all
+of them in one place on the detector, the -x axis. Small, but it is a hole with a
+preferred direction, which is the kind that shows up later as a fake asymmetry.
+
+**2. The radial window is written out as a number that is not the pitch.**
+
+The signature default was `double dr = 2.75 * 2`, i.e. "two r-strip pitches" --
+but the FST r pitch is `2.875` cm, not 2.75 (`kFstStripPitchR`,
+`StEvent/StFstConsts.h:44`, documented there as `(28-16.5)/4`). So the window was
+5.5 cm where two pitches are 5.75 cm, 4% narrow, and it would not follow a change
+in the segmentation. Now `dr = 2.0 * kFstStripPitchR`.
+
+No behaviour change for callers that pass their own windows; both are defaults.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ja7z3XUfUqiVzkNQkoczor

@@ -1,0 +1,84 @@
+PR text -- EPD hit search: four cuts on four different hits, and invented errors
+=================================================================================
+branch: fwd-epd-hit-search   head 2d6f13a63e   (1 commit, 2 files, +76/-26)
+base:   main (up to date, behind 0)
+builds: cons +StFwdTrackMaker clean
+note:   merges cleanly with fwd-fst-hit-search -- both touch FwdTracker.h, in
+        different functions, tested with git merge. Either can go first.
+
+
+TITLE
+-----
+FWDTRK: the EPD hit search accepts on four different hits, and invents its errors
+
+
+BODY
+----
+Two parts, in `ForwardTrackMaker::findEpdHitsNearProjectedState()` and in the
+EPD branch of `StFwdHitLoader`. They are in one PR because the first cannot be
+set sensibly without the second: the window has to be commensurate with the hit
+error, and the hit error was a constant.
+
+**1. The four cuts were applied to four different hits.**
+
+The loop tracked four independent minima over the hit list -- smallest `|dx|`,
+smallest `|dy|`, smallest `|dr|`, smallest `|dphi|` -- and then tested the four
+against their windows *together*:
+
+```cpp
+if ( fabs(mindp) < dphi && fabs(mindr) < dr && fabs(mindx) < dx && fabs(mindy) < dy ) {
+    found_hits.push_back(closest);
+```
+
+So four different hits could each supply one passing quantity, the conjunction
+would pass although no single hit satisfied it, and the hit actually appended was
+a fifth choice: `closest`, the one with the smallest `|dphi|`, which need not
+pass `dx`/`dy`/`dr` at all. It also fails the other way, rejecting an event where
+one good hit passes everything but some other hit has a smaller `|dx|` that
+fails.
+
+Now each hit is tested on its own and the best survivor is returned.
+
+Also dropped an unconditional `LOG_INFO` ("Closest EPD hit to state") that ran on
+every call -- once per track per track type -- and said nothing useful when no hit
+was added. The replacement is `LOG_DEBUG` on the hit that was actually appended,
+and it prints all four residuals instead of two.
+
+**2. The covariance was a hardcoded 4 cm, next to the four corners it needed.**
+
+```cpp
+const double sigXY = 4; //cm TODO: get good
+```
+
+The four tile corners are already in hand three lines above -- they are what the
+hit position is the mean of. A hit is uniform over its tile, so `w/sqrt(12)` per
+axis from the corner extent is the honest error, and the tiles are neither square
+nor all the same size. Measured over all 372 tiles with `StEpdGeom`:
+
+| quantity | range over the 372 tiles | the old constant |
+|---|---|---|
+| bounding-box width | 3.34 - 23.26 cm | - |
+| sigma = w/sqrt(12) | **0.96 - 6.71 cm** | 4.00 cm, isotropic |
+
+So the one number was 4x too large for the smallest tiles and 1.7x too small for
+the largest, and it could not express the anisotropy at all: pp=1 tt=31 has
+sigma_x = 6.71 cm against sigma_y = 2.42 cm, a factor 2.8. Floored at 0.5 cm so a
+degenerate corner set cannot produce a zero-width, i.e. infinitely weighted,
+measurement.
+
+Caveat stated plainly: `(max-min)/sqrt(12)` is the *bounding box* of a trapezoid,
+so for a rotated tile it overestimates the width along one axis. It is
+conservative in the right direction and strictly better than a constant.
+
+**3. Which is why the window moved.** `dx = dy = 1.5` cm was smaller than the
+hit's own sigma for essentially every tile in the detector -- a window tighter
+than the error rejects hits the fitter would happily have used. The default is now
+6.0 cm, widened per hit to `max(dx, 2*sigma_hit)` from the covariance the loader
+supplies, so a big tile is allowed its size and a small one is not.
+
+Not in here: whether the EPD should be appended to these track types at all. That
+switch is PR #62.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ja7z3XUfUqiVzkNQkoczor
