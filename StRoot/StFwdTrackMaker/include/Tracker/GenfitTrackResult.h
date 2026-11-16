@@ -68,6 +68,12 @@ class EventStats {
         mFailedPrimaryRefits = 0;
         mGoodPrimaryRefits = 0;
 
+        mAttemptedBLCVtxFits = 0;
+        mGoodBLCVtxFits = 0;
+        mFailedBLCVtxFits = 0;
+        mFailedBLCVtxRefits = 0;
+        mGoodBLCVtxRefits = 0;
+
         mAttemptedBeamlineFits = 0;
         mGoodBeamlineFits = 0;
         mFailedBeamlineFits = 0;
@@ -97,6 +103,7 @@ class EventStats {
         mSeedFindingDuration.clear();
         mGlobalFitDuration.clear();
         mBeamlineFitDuration.clear();
+        mBLCVtxFitDuration.clear();
         mPrimaryFitDuration.clear();
         mSecondaryFitDuration.clear();
     }
@@ -120,6 +127,12 @@ class EventStats {
     int mFailedPrimaryFits = 0;
     int mFailedPrimaryRefits = 0;
     int mGoodPrimaryRefits = 0;
+
+    int mAttemptedBLCVtxFits = 0;
+    int mGoodBLCVtxFits = 0;
+    int mFailedBLCVtxFits = 0;
+    int mFailedBLCVtxRefits = 0;
+    int mGoodBLCVtxRefits = 0;
 
     int mAttemptedBeamlineFits = 0;
     int mGoodBeamlineFits = 0;
@@ -150,6 +163,7 @@ class EventStats {
     vector<float> mStep4Duration;
     vector<float> mGlobalFitDuration;
     vector<float> mBeamlineFitDuration;
+    vector<float> mBLCVtxFitDuration;
     vector<float> mPrimaryFitDuration;
     vector<float> mSecondaryFitDuration;
 };
@@ -258,7 +272,8 @@ public:
                 // vertex-constrained track reported a transverse-only distance to
                 // its own vertex -- the z part of the offset silently dropped.
                 TVector3 beamDirection = TVector3(0,0,1);
-                if ( mTrackType == StFwdTrack::kPrimaryVertexConstrained ||
+                if ( mTrackType == StFwdTrack::kBLCVertexConstrained ||
+                     mTrackType == StFwdTrack::kPrimaryVertexConstrained ||
                      mTrackType == StFwdTrack::kForwardVertexConstrained ) {
                     mTrack->getCardinalRep()->extrapolateToPoint( dcaState, mPV );
                 } else {

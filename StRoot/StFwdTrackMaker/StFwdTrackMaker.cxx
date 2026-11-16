@@ -495,6 +495,19 @@ int StFwdTrackMaker::Make() {
         LOG_WARN << "No FCS DB found, cannot load FCS hits" << endm;
     }
 
+    // The measured beamline, for the beamline constraint and the BLC vertex.
+    // StFcsDb reads Calibrations/rhic/vertexSeed; without it the tracker keeps its
+    // nominal (0,0) line along z, which is also the MC convention. Set per event
+    // because that is where the DB pointer is available; the value changes per run.
+    if ( mFcsDb && mUseBeamlineFromDB ) {
+        mForwardTracker->setBeamline( mFcsDb->getBeamlineX(),    mFcsDb->getBeamlineY(),
+                                      mFcsDb->getBeamlineDxDz(), mFcsDb->getBeamlineDyDz() );
+        LOG_DEBUG << "DB beamline: x0=" << mFcsDb->getBeamlineX()
+                  << " y0=" << mFcsDb->getBeamlineY()
+                  << " dxdz=" << mFcsDb->getBeamlineDxDz()
+                  << " dydz=" << mFcsDb->getBeamlineDyDz() << endm;
+    }
+
     /**********************************************************************/
     // get the primary vertex for use with FWD tracking
     mFwdVertexSource = StFwdTrackMaker::kFwdVertexSourceUnknown;
