@@ -493,7 +493,12 @@ class TrackFitter {
      * @param seedPos : seed position
      * @param Vertex : primary vertex
      */
-    bool setupTrack(Seed_t trackSeed, TVector3 *externalSeedMom = nullptr ) {
+    /// \param externalCharge if non-zero, the seed charge to use INSTEAD of the one
+    /// GenericFitSeeder derives from the seed geometry. A caller that already has a
+    /// converged fit knows the charge better than a curvature estimate over the same
+    /// hits plus a vertex: the vertex hit sits far from the detector planes and
+    /// pulls the three-point curvature toward zero, where its sign is noise.
+    bool setupTrack(Seed_t trackSeed, TVector3 *externalSeedMom = nullptr, int externalCharge = 0 ) {
         
         mCurrentTrackSeed = trackSeed;
         // setup the track fit seed parameters
@@ -507,6 +512,12 @@ class TrackFitter {
         if ( mCurrentSeedMomentum.Perp() > 1000 ) {
             LOG_WARN << "Seed momentum is too high, setting to (0,0,1)" << endm;
             mCurrentSeedMomentum.SetXYZ(0, 0, 1);
+        }
+
+        if ( externalCharge != 0 ) {
+            LOG_DEBUG << "Note: Using externally provided seed charge " << externalCharge
+                      << " in place of the seeder's " << mCurrentSeedCharge << endm;
+            mCurrentSeedCharge = externalCharge;
         }
 
         if ( externalSeedMom != nullptr ) {
@@ -732,7 +743,7 @@ class TrackFitter {
      * @param seedMomentum : seed momentum (can be from MC)
      * @return void : the results can be accessed via the getTrack() method
      */
-    long long fitTrack(Seed_t trackSeed, TVector3 *seedMomentum = 0) {
+    long long fitTrack(Seed_t trackSeed, TVector3 *seedMomentum = 0, int seedCharge = 0) {
         long long itStart = FwdTrackerUtils::nowNanoSecond();
         LOG_DEBUG << "Fitting track with " << trackSeed.size() << " FWD Measurements" << endm;
 
@@ -747,7 +758,7 @@ class TrackFitter {
         /******************************************************************************************************************
 		 * Setup the track fit seed parameters and objects
 		 ******************************************************************************************************************/
-        bool valid = setupTrack(trackSeed, seedMomentum);
+        bool valid = setupTrack(trackSeed, seedMomentum, seedCharge);
         if ( !valid ){
             LOG_ERROR << "Failed to setup track for fit" << endm;
             return -1;
