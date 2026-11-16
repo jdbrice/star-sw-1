@@ -1,0 +1,81 @@
+PR: FWDTRK -- FCS-constrained tracks, track type 5, OFF by default
+akio + Claude, 2026-11-16.  Wave 5's plan-#18 second half; the first half is #64.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-tracker-fcstrk      # c0ebf29439
+    git push star fwd-tracker-fcstrk
+    # open against fwd-tracker-blcvtx (#64), NOT against main
+
+3 files, +200/-1 over #64.  Title:
+
+    FWDTRK: FCS-constrained tracks, OFF by default (track type 5)
+
+STACK DEPTH -- READ THIS BEFORE OPENING
+----------------------------------------
+This is the THIRD level: main <- #58 <- #64 <- this.  That is one level deeper
+than anything we have run before, and the cost is known and multiplies: if #58
+squash-merges, #64 needs `git merge main`, and then THIS needs it too.  Two
+recoveries, in order, each trivial on its own (#41 is the proof) but neither
+automatic.
+
+So there is a real argument for holding this branch locally until #58 or #64
+merges, and opening it then against whatever is left.  The branch is ready
+either way; nothing about it decays while it waits.  akio's call.
+
+WHY IT IS DEFAULT OFF, AND WHY THAT IS NOT A HEDGE
+---------------------------------------------------
+TrackFitter:doFCSConstrainedFitting defaults to FALSE.  The reason is ours and
+measured: what an ECAL constraint can buy is bounded by how well a single
+shower's position is known, and our own ECAL residuals are 2-5 cm against about
+0.35 cm of theory (see project_fcstrk_study), with cluster centroid weighting a
+prerequisite for improving that.  Our own production path does not use FCSTRK
+and is not proposed to.
+
+What the PR buys is that the path exists in the chain where it can be studied,
+switched on by a config key, instead of living in a private tree and drifting
+away from main.  Nothing changes for a job that does not ask for it.
+
+THE TWO THINGS A REVIEWER SHOULD LOOK AT
+-----------------------------------------
+1. The looper fallback.  A low-pT track loops in the solenoid and
+   projectToPlane(z=725) throws.  Rather than drop it: project to z = 500 cm,
+   which is past the return yoke where the fringe field is 10-20% of peak, then
+   straight-line the remaining 225 cm.  Such tracks get a deliberately WIDER
+   match window (20 cm) precisely because the straight line ignores that field,
+   and the three cases are counted and logged per event:
+
+       FCSTRK: N FCS-constrained tracks from M BLCVtx tracks
+               | looper(to725)=.. fallback(via500)=.. no_cluster=..
+
+   If a reviewer dislikes the fallback, deleting it costs only the loopers; the
+   counters say how many that is on any sample.
+
+2. The dynamic match window, from the track's own covariance propagated to the
+   FCS plane:
+
+       dr_match = 4 * sqrt( cov(3,3) + cov(4,4) + sigmaPos^2 ),  clamped [5,50] cm
+
+   cov(3,3) and cov(4,4) are the in-plane position variances of the genfit state
+   (q/p, u', v', u, v).  A fixed window cannot work across the forward pT range:
+   it would be far too tight for a 0.3 GeV/c track and far too loose for 10.
+
+WHAT IT REUSES RATHER THAN ADDS
+--------------------------------
+  * the track type and its 3-bit packing: landed with #17/#18/#19, merged
+  * StFcsDb::getStarXYZfromColumnRow for cluster positions, so the tracker never
+    sees column/row: already in main
+  * TrackFitter::projectToPlane: already in main
+  * setDCA()'s point extrapolation: #58's, extended here by one type, as #64
+    also does. An FCS-constrained track is still constrained to the BLC vertex,
+    which is where its DCA is taken.
+No new DB table, no new schema, no new external dependency.
+
+HELD BACK DELIBERATELY
+-----------------------
+  * The E/p cut exists (TrackFitter:fcsMatchEoP) but defaults to 0 = off.  It
+    needs an energy calibration argument we have not made here.
+  * No HCAL, no preshower: ECAL clusters only (det 0 and 1).
+  * No attempt to use the FCS to SEED tracking, which is a different idea
+    (see project_ftt_xu_yv_spacepoint_idea for the sTGC analogue).
