@@ -383,8 +383,13 @@ void fwd_afterburner_db(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:10
 			}
 		}
 
-		const int kNAlignTypes = 1;
-		int alignTypesToRun[kNAlignTypes] = {4}; // BLCVtx only -- this is what the current
+		const int kNAlignTypes = 2;
+		int alignTypesToRun[kNAlignTypes] = {0, 4}; // Global + BLCVtx. Global is the clean
+		                                          // baseline the FTT error-model measurement
+		                                          // needs (no vertex-constraint leakage);
+		                                          // BLCVtx is what the alignment campaign
+		                                          // tests. 2x the alignment wall time.
+		                                          // WAS {4}: BLCVtx only -- this is what the current
 		                                          // production campaign is testing (the FST1/FST2
 		                                          // translation lead found in data/BLCVtx). Add 0
 		                                          // (Global) back to this array for a clean-baseline
