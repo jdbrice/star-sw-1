@@ -86,8 +86,7 @@ void StFttHitCalibMaker::WriteCalibrationToPlainText() {
     ofstream outf( "fttRawHitTime.dat" );
     for ( int uuid = 0; uuid <= 400; uuid++ ){
         Short_t anchor = mHelper->anchor( uuid );
-        auto hist = mHelper->histFor( uuid );
-        size_t counts = hist.size(); 
+        size_t counts = mHelper->distinctDbcids( uuid );
         size_t samples = mHelper->samples( uuid );
         outf << TString::Format( "%d\t%d\t%lu\t%lu", uuid, (int) anchor, counts, samples ) << endl;
     }
@@ -133,7 +132,12 @@ Int_t StFttHitCalibMaker::Make()
             continue;
         }
 
-        // Otherwise derive the anchor on the fly (legacy behaviour).
+        // Otherwise fall back to the COLD-START path: derive the anchor from the
+        // data itself. This is a walk-around for a run whose offsets have not
+        // been produced yet, and the way to reproduce historical results -- it
+        // is not the production path. See the block comment at the top of
+        // HitCalibHelper.h. A run being brought into production should get its
+        // offsets into Calibrations/ftt/fttDataWindowsB instead.
         UShort_t fob = (UShort_t)mFttDb->fob( rawHit );
         UShort_t uuid = rawHit->vmm() + ( StFttDb::nVMMPerFob * fob );
 
