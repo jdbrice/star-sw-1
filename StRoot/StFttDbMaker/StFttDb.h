@@ -144,6 +144,13 @@ public:
     UChar_t orientation( StFttRawHit * hit );
     UChar_t getOrientation( int rob, int feb, int vmm, int row ) const;
     bool hardwareMap( int rob, int feb, int vmm, int ch, int &row, int &strip, UChar_t &orientation ) const;
+    // Fills the raw hit's mapping and, from the strip tables, its centre, edges
+    // and length -- all in mm, for every orientation. The edges are the PAD
+    // bounds, half a dead gap outside the copper, so neighbouring pads tile
+    // without overlap: the diagonal rows take them from the measured table,
+    // the horizontal and vertical rows from centre -+ stripPitch/2, which is
+    // the same quantity (the two agree exactly on all 152 diagonal strips).
+    // A value of -1 means the strip is not in the map at all.
     bool hardwareMap( StFttRawHit * rawHit ) const;
 
     // ---- geometry offsets: from the DB (default) or the original hardcoded numbers ----
@@ -199,10 +206,36 @@ public:
     /// Effective z position of a quadrant, in cm. \param quad 0..3 \param plane 0..3
     double zLoc  ( int quad, int plane ) const { return mZLoc  [quad][plane]; }
 
+    // ---- quadrant-local -> global: UNITS ARE MIXED, and deliberately so ------
+    // Both functions return a translation (dx,dy,dz) and a reflection (sx,sy,sz),
+    // with sx,sy,sz in {+1,-1}. The translation is NOT in one unit:
+    //
+    //     dx, dy : MILLIMETRES, from X_shift_Quad* / Y_shift_Quad*
+    //     dz     : CENTIMETRES, from idealPlaneZLocations_Quad*
+    //
+    // That is not a choice we made here: every quadrant-local x/y in the FTT
+    // chain is in mm (StFttDb's strip map, StFttCluster::x(), StFttPoint::x()/y())
+    // while every z in STAR is in cm, so dx,dy match what they are added to and
+    // dz matches what it is added to. The mix only becomes a trap at the point
+    // where the three are packed into one global vector, because
+    // StFttPoint::xyz() is documented as cm.
+    //
+    // A CALLER MUST THEREFORE SCALE x AND y, NOT z:
+    //
+    //     global.set( ((x*sx)+dx)/10.0, ((y*sy)+dy)/10.0, z+dz );   // cm
+    //
+    // and must scale any covariance built from mm lengths by 1/100, since
+    // variance goes as length squared.
     void getGloablOffset( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
     void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
+    // The inverse of hardwareMap(): which channel reads a given strip. Note that
+    // (row,strip) is AMBIGUOUS on its own -- the same pair exists once per
+    // orientation in the real map (H and V, or DiagonalH and DiagonalV on rows
+    // 3,4) -- so rob is needed to resolve it, and orientation is in/out: pre-set
+    // it to pick a specific one, or leave it kFttUnknownOrientation to take
+    // whichever comes first. A caller that gets this wrong puts charge on the
+    // wrong strip, which is why there is no overload that drops rob.
     bool reverseHardwareMap(int &rob, int &feb, int &vmm, int &ch, int plane, int quad, int row, int strip, UChar_t &orientation) const;
-    bool reverseHardwareMap( int &feb, int &vmm, int &ch, int row, int strip ) const;
 
     enum TimeCutMode {
       CalibratedBunchCrossingMode = 0,
@@ -293,7 +326,7 @@ public:
   std :: map< int , Float_t > seMapDiagLeft; // strip left edge map, just for the diagonal strips 
   std :: map< int , Float_t > seMapDiagRight; // strip right edge map, just for the diagonal strips
 
-  ClassDef(StFttDb,0)   //StAF chain virtual base class for Makers        
+  ClassDef(StFttDb,1)   //StAF chain virtual base class for Makers        
 };
 
 #endif

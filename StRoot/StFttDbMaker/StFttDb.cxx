@@ -308,13 +308,16 @@ void StFttDb::loadHardwareMapFromFile( std::string fn ){
     std::ifstream inf;
     inf.open( fn.c_str() );
 
+    // Both maps, and before the early return: the file-not-found path used to
+    // empty mMap and leave rMap holding the previous load, so a failed reload
+    // left the forward and reverse maps disagreeing with each other.
     mMap.clear();
+    rMap.clear();
     if ( !inf ) {
         LOG_WARN << "sTGC Hardware map file not found" << endm;
         return;
     }
 
-    rMap.clear();
     string hs0, hs1, hs2, hs3, hs4;
     // HEADER:
     // Row_num    FEB_num    VMM_num    VMM_ch         strip_ch
@@ -659,14 +662,27 @@ bool StFttDb::hardwareMap( StFttRawHit * hit ) const{
         UChar_t orientation = getOrientation( rob, hit->feb()+1, hit->vmm()+1, row );
         hit->setMapping( iPlane, iQuad, row, strip, orientation );
 
-        // set strip info
+        // Strip geometry, all in mm. -1 means "not set", and is outside the
+        // quadrant, so a missing value can never be read as a position.
         Float_t stripCenter = -1;
         Float_t stripLeftEdge = -1;
         Float_t stripRightEdge = -1;
         Float_t stripLength = -1;
         if (orientation == kFttHorizontal || orientation == kFttVertical){
-            if ( scMapXY.count( strip ) > 0 )
+            if ( scMapXY.count( strip ) > 0 ) {
                 stripCenter = scMapXY.at(strip);
+                // Pad bounds, by the same rule the diagonal rows use below: the
+                // copper is stripWidth across and the dead gap to the neighbour is
+                // gapPitch, so the boundary sits half a gap outside the copper,
+                // which is exactly stripPitch/2 from the centre (1.35 + 0.25 = 1.6).
+                // Checked against the tables rather than assumed -- all 152
+                // diagonal strips in Row4_edge.txt have copper width 2.700 and
+                // left/right = centre -+ 1.6 with no exception, and the 167 H/V
+                // centres in Row1.txt are a uniform 3.200 apart from 15.95 to
+                // 547.15, so the identical rule applies here.
+                stripLeftEdge  = stripCenter - stripPitch/2.;
+                stripRightEdge = stripCenter + stripPitch/2.;
+            }
             else {
                 LOG_ERROR << "Cannot find StripCenter for " << strip << endm;
             }
@@ -742,22 +758,6 @@ bool StFttDb::reverseHardwareMap( int &rob, int &feb, int &vmm, int &ch, int pla
     }
     return false;
 }
-//used to reversve the map, from the hardware to electronic map
-// plane, quad, row and strip can be calculated from the simulation maker
-// the key issue if to figure out which feb, row, and strip is for the selected channel
-bool StFttDb::reverseHardwareMap( int &feb, int &vmm, int &ch, int row, int strip ) const{
-    // No rob/orientation available here to disambiguate which of the (row,strip)
-    // channels (H vs V, or DiagonalH vs DiagonalV) is wanted -- returns the first
-    // one on record. Prefer the 9-arg overload when orientation matters.
-    uint16_t val = packVal( row, strip );
-    if ( rMap.count( val ) && !rMap.at( val ).empty() ){
-        uint16_t key = rMap.at( val ).front();
-        unpackKey( key, feb, vmm, ch );//get the feb, vmm and channel information
-        return true;
-    }
-    return false;
-}
-
 UChar_t StFttDb::plane( StFttRawHit * hit ){
     if ( hit->plane() < nPlane )
         return hit->plane();
@@ -876,6 +876,17 @@ int StFttDb::loadGeometryFromDb( St_Survey *stgcOnTpc, St_Survey *stationOnStgc,
     // so placeholder + table reproduces the true position exactly, and it is the same
     // quantity AGML itself computes -- the geometry and the hit positions then come
     // from one source instead of two that have to be kept in step by hand.
+    // stgcOnTpc and stationOnStgc are additive corrections on top of
+    // pentOnStation, so a missing one is survivable -- but it must not be
+    // SILENT. Warned once here rather than inside fttSurveyRow, which is called
+    // per row and would repeat itself four times for stationOnStgc.
+    if ( !stgcOnTpc )
+        LOG_WARN << "StFttDb: no Geometry/ftt/stgcOnTpc table; the global "
+                 << "sTGC-on-TPC term is IDENTITY" << endm;
+    if ( !stationOnStgc )
+        LOG_WARN << "StFttDb: no Geometry/ftt/stationOnStgc table; the "
+                 << "per-station terms are IDENTITY" << endm;
+
     Survey_st *glob = fttSurveyRow( stgcOnTpc, 0, "stgcOnTpc" );
     const int quad2pent[4] = { 0, 3, 2, 1 };   // StFttDb A,B,C,D -> AGML pent order A,D,C,B
 
@@ -896,7 +907,13 @@ int StFttDb::loadGeometryFromDb( St_Survey *stgcOnTpc, St_Survey *stationOnStgc,
     mGeoFromDb = true;
 
     const char *qn[4] = { "A", "B", "C", "D" };
-    LOG_INFO << "StFttDb: quadrant offsets built from AGML placeholder + DB survey tables"
+    // Name which tables actually contributed. This line used to say "built from
+    // ... DB survey tables" whatever happened, which was untrue the moment one
+    // of the three was missing and identity was used in its place.
+    LOG_INFO << "StFttDb: quadrant offsets built from AGML placeholder + DB survey"
+             << " (stgcOnTpc " << ( stgcOnTpc ? "used" : "IDENTITY" )
+             << ", stationOnStgc " << ( stationOnStgc ? "used" : "IDENTITY" )
+             << ", pentOnStation used)"
              << " (hardcoded origins NOT used)" << endm;
     for ( size_t jq = 0; jq < nQuadPerPlane; jq++ )
         LOG_INFO << "  quad " << qn[jq]
@@ -929,9 +946,13 @@ void StFttDb::getGloablOffset( UChar_t plane, UChar_t quad,
 
     if ( plane < 4 )
     {
-        // upper quadrants are not displace
-        // there have a issue, for the xy shift, the unit is mm, but for the z, the unit is cm 
-        // for Z location, suppose that z at the center of the chamber
+        // upper quadrants are not displaced.
+        // UNITS, and they are mixed on purpose: dx,dy are mm (they are added to a
+        // quadrant-local x,y, which is mm everywhere in the FTT chain) while dz is
+        // cm (it is added to a STAR z). The caller packing all three into one
+        // global vector must scale x,y by 1/10 and leave z alone -- see the block
+        // over the declaration in StFttDb.h.
+        // For z, take the centre of the chamber.
         if ( quad < nQuadPerPlane ) {
             dx = mXShift[quad][plane];
             dy = mYShift[quad][plane];
@@ -973,8 +994,8 @@ void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad,
     if ( plane < 4 )
         dz = StFttDb::idealPlaneZLocations[plane];
 
-    // upper quadrants are not displace
-    // there have a issue, for the xy shift, the unit is mm, but for the z, the unit is cm 
+    // upper quadrants are not displaced.
+    // Mixed units, as above: dx,dy in mm, dz in cm. See StFttDb.h.
     if ( quad < nQuadPerPlane && plane < nPlane ) {
         dx = mXShift[quad][plane];
         dy = mYShift[quad][plane];
