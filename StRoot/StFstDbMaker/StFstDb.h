@@ -65,6 +65,77 @@ public:
    /// where a sensor IS, see sensorPlacement() below.
    static const TGeoHMatrix *getSurveyDeltaSensorOnGlobal(int wedge, int sensor);
 
+   // ---- writing a Geometry/fst Survey table as a StarDb .C file -------------
+   //
+   // These exist so an alignment result can be turned into a loadable table
+   // WITHOUT hand-editing a .C file, and without anyone having to rediscover
+   // the three conventions that silently scramble a table if guessed wrong.
+   // See StRoot/StFstDbMaker/macro/writeFstAlignment.C for a worked call and
+   // fst_alignment_input_spec.txt for the spec handed to the person producing
+   // the numbers.
+   //
+   // THE INPUT, per element, is the six small misalignment parameters in the
+   // element's LOCAL frame -- the same (du, dv, dw, alpha, beta, gamma) that
+   // Xihe Han's alignment fits (FST Zero Field Alignment QA, 2026-09-22):
+   //
+   //     delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
+   //     delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
+   //
+   // so alpha and beta tilt the plane out of w and gamma rotates it in plane.
+   // To first order that is exactly the Survey table's own convention,
+   //
+   //     R ~ (    1   -gamma   beta  )
+   //         ( gamma      1   -alpha )
+   //         ( -beta  alpha      1   )
+   //
+   // which is why the mapping is direct. writeSurveyTableC writes the EXACT
+   // orthonormal Rz(gamma)Ry(beta)Rx(alpha) rather than that approximation;
+   // the two agree to O(angle^2), i.e. ~1e-6 for the mrad-scale angles seen
+   // here, and the exact form keeps TGeoHMatrix happy.
+   //
+   // UNITS: translations in CENTIMETRES, angles in RADIANS. Both are what the
+   // Survey table stores; neither is checked anywhere downstream, so a table
+   // in mm or mrad loads cleanly and is simply wrong by 10x or 1000x.
+   //
+   // ROW ORDER vs Id -- these two tables do NOT work the same way:
+   //   fstWedgeOnHss     read by ROW POSITION, not by Id. StFstDb takes
+   //                     wedgeOnHss[iw] for wedge iw, and FstmGeoSM.xml uses
+   //                     row="iwedgem+12*idisk". So row = 12*disk + wedge,
+   //                     disk 0-2, wedge 0-11, and Id is decorative. A table
+   //                     in the wrong order is applied silently to the wrong
+   //                     wedges.
+   //   fstSensorOnWedge  read by Id, decoded as Id = 1000 + 3*(wedge-1) +
+   //                     sensor, wedge 1-36, sensor 0-2. Order does not matter.
+
+   /// Write one Geometry/fst Survey table as a StarDb .C file.
+   /// par  : FLAT, 6*nRows doubles, row-major, each row
+   ///        { du, dv, dw, alpha, beta, gamma } in { cm, cm, cm, rad, rad, rad }
+   /// sig  : FLAT, 6*nRows in the SAME order, the 1-sigma uncertainties
+   ///        { sigTrX, sigTrY, sigTrZ, sigRotX, sigRotY, sigRotZ }; 0 means
+   ///        "not supplied", which writes zeros and says so in the file.
+   /// ids  : nRows Survey Id values, or 0 to use this table's default rule.
+   /// Returns false and writes nothing if the parameters fail checkSurveyPars.
+   static Bool_t writeSurveyTableC(const Char_t *fileName,
+                                   const Char_t *tableName,
+                                   Int_t nRows,
+                                   const Double_t *par,
+                                   const Double_t *sig = 0,
+                                   const Int_t *ids = 0,
+                                   const Char_t *provenance = "");
+
+   /// STAR StarDb file name: <dir>/<table>.<yyyymmdd>.<hhmmss>.C
+   /// The timestamp IS the table's beginTime, so it selects the run year AND
+   /// the lane. Per Gene's rule the seconds field is the lane: -15 baseline,
+   /// -16 the ALIGNMENT lane, -20 spare. Pass beginTime = 0 to get -16.
+   static TString surveyFileName(const Char_t *dir, const Char_t *tableName,
+                                 Int_t beginDate, Int_t beginTime = 0);
+
+   /// Sanity-check parameters before writing: finite, angles small enough for
+   /// the first-order picture to mean anything, translations not absurd.
+   /// Prints every offending row. Returns false if any row fails.
+   static Bool_t checkSurveyPars(const Char_t *tableName, Int_t nRows,
+                                 const Double_t *par);
+
    // ---- nominal disk z, and where the silicon actually sits ------------------
    // A wedge is mounted on the FRONT or the BACK of its disk, alternating with
    // wedge parity, and the silicon is offset from the disk's nominal z by a

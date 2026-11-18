@@ -1,0 +1,155 @@
+FST ALIGNMENT -> DB TABLE: what we need from the alignment, and in what units
+                                                            drafted 2026-11-18
+
+Purpose: turn an FST alignment result into a loadable Geometry/fst Survey table
+without anyone hand-editing a .C file. The generator is
+
+    StFstDb::writeSurveyTableC()        StRoot/StFstDbMaker/StFstDb.{h,cxx}
+    StRoot/StFstDbMaker/macro/writeFstAlignment.C     (driver + input format)
+
+=============================================================================
+1. THE SIX NUMBERS, PER ELEMENT
+=============================================================================
+
+Exactly the parameters the zero-field alignment already fits (Xihe Han, "FST
+Zero Field Alignment QA", 2026-09-22, slide "Findings"):
+
+    du dv dw            translation in the element's LOCAL frame
+    alpha beta gamma    small Euler angles about local u, v, w
+
+in the same sense as that slide:
+
+    delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
+    delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
+
+so alpha and beta tilt the plane out of w, and gamma rotates it in plane.
+
+To first order that IS the Survey table's own convention,
+
+    R ~ (    1   -gamma   beta  )
+        ( gamma      1   -alpha )
+        ( -beta  alpha      1   )
+
+so the mapping is direct and no sign juggling is needed. The generator writes
+the exact orthonormal Rz(gamma)Ry(beta)Rx(alpha) instead of that approximation;
+the two agree to O(angle^2) ~ 1e-6 at mrad scale, and the exact form keeps the
+rotation determinant at 1 (verified: 1.000000000000).
+
+=============================================================================
+2. UNITS -- THE MOST LIKELY WAY TO GET THIS WRONG
+=============================================================================
+
+    translations   CENTIMETRES
+    angles         RADIANS
+
+NOTHING DOWNSTREAM CHECKS THIS. A table in millimetres or milliradians loads
+perfectly cleanly and is simply wrong by 10x or 1000x, with no warning at any
+stage. StFstDb::checkSurveyPars() is the only guard and it is deliberately
+loose -- it rejects |translation| > 5 cm and |angle| > 0.05 rad, which catches
+a unit slip but not a factor of 2.
+
+Please state the units explicitly alongside the numbers even though they are
+specified here.
+
+=============================================================================
+3. WHICH TABLE, AND THE Id / ROW-ORDER TRAP
+=============================================================================
+
+The FST survey is a CHAIN of four tables:
+
+    Geometry/fst/fstOnTpc          FST in the TPC frame      1 row
+    Geometry/fst/hssOnFst          half-support on FST       1 row per half
+    Geometry/fst/fstWedgeOnHss     wedge on its half        36 rows
+    Geometry/fst/fstSensorOnWedge  sensor on its wedge     108 rows
+
+A per-wedge alignment belongs in fstWedgeOnHss. Per-sensor goes in
+fstSensorOnWedge. Say which level the numbers are for -- they are NOT
+interchangeable, and a wedge-level result loaded as sensor-level is silently
+applied three times over.
+
+The two tables are read DIFFERENTLY, which is the trap:
+
+  fstWedgeOnHss      read by ROW POSITION. StFstDb takes wedgeOnHss[iw] for
+                     wedge iw, and FstmGeoSM.xml uses row="iwedgem+12*idisk".
+                     So  row = 12*disk + wedge,  disk 0-2, wedge 0-11,
+                     and the Id field is decorative. A permuted table is
+                     applied to the WRONG WEDGES with no warning anywhere.
+
+  fstSensorOnWedge   read by Id, decoded as Id = 1000 + 3*(wedge-1) + sensor,
+                     wedge 1-36, sensor 0-2. Row order does not matter.
+
+So for the wedge table we need the numbers IN ROW ORDER, and we need to know
+which (disk, wedge) numbering was used to produce them. Note the reco wedge
+index 1-36 and the within-disk index 0-11 are not the same thing.
+
+=============================================================================
+4. UNCERTAINTIES -- PLEASE SUPPLY THEM
+=============================================================================
+
+Survey_st has six more fields that every existing FST table leaves at zero:
+
+    sigmaTrX sigmaTrY sigmaTrZ      [cm]
+    sigmaRotX sigmaRotY sigmaRotZ   [rad]
+
+Zero in this table means UNKNOWN, not "perfectly known". Supply all six per
+element if the fit produces them; the generator writes them and notes in the
+file header when they were omitted.
+
+=============================================================================
+5. WHICH FRAME IS "LOCAL" -- THE ONE THING WE HAVE NOT PINNED
+=============================================================================
+
+The alignment's (u,v,w) must be the same local frame the Survey table expects
+at that level of the chain. For fstWedgeOnHss that is the wedge frame as
+FstmGeoSM.xml places it, which carries a 180 deg alphax rotation on the BACK
+wedges (kFstzDirct = {1,-1,1,-1,...}, parity INVERTED on disk 2).
+
+If the alignment works in a frame that does not flip with wedge parity, then
+half the wedges will come back with the sign of v and w reversed relative to
+the table. That is invisible in any check that averages over wedges, and it is
+exactly the front/back question still open on our side.
+
+ACTION: please confirm whether the fitted (u,v,w) follows the AGML wedge frame
+including the back-wedge flip, or a single global convention. If the latter we
+apply the flip on our side before writing -- but we must be told which.
+
+=============================================================================
+6. BEGIN TIME: THE SECONDS FIELD IS THE LANE
+=============================================================================
+
+File name is <table>.<yyyymmdd>.<hhmmss>.C and the timestamp IS the table's
+beginTime, so it picks both the run year and the lane. Per Gene's rule the
+seconds field is the lane: -15 baseline, -16 the ALIGNMENT lane, -20 spare.
+StFstDb::surveyFileName() defaults to -16.
+
+=============================================================================
+7. HOW IT GETS TESTED, AND WHEN IT GETS PUSHED
+=============================================================================
+
+Testing needs NO database write. StarDb/Geometry/fst/ already carries local
+overrides (fstOnTpc, hssOnFst, fstWedgeOnHss, fstSensorOnWedge for three
+timestamps), and a file dropped there is read by StFstDbMaker exactly as the
+real DB entry would be. So the full path -- matrices, sensorPlacement(),
+residuals -- can be exercised with nothing irreversible.
+
+Only after that should anything go to MySQL, and that push is effectively
+permanent: INSERT only, no DELETE privilege, replicating to eight read servers.
+
+=============================================================================
+8. EXAMPLE
+=============================================================================
+
+Input file, one line per element in row order, '#' comments ignored:
+
+    # du[cm] dv[cm] dw[cm] alpha[rad] beta[rad] gamma[rad]  [+6 sigmas]
+    0.0100  -0.0200  0.0000   1.0e-4  -2.0e-4  -7.271e-3
+    0.0000   0.0000  0.0000   0.0      0.0      1.096e-3
+    ...
+
+Then:
+
+    root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C("align.txt",20211112)'
+
+writes fstWedgeOnHss.20211112.000016.C. Verified round-trip on the above:
+36 rows load, r01 = +0.0072709159 against -gamma = +0.007271, t0/t1 exact,
+rotation determinant 1.000000000000, comments intact.
