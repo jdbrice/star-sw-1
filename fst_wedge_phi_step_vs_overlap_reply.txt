@@ -1,0 +1,298 @@
+Reply to fst_wedge_phi_step_vs_overlap.txt            2026-11-18
+Short version: there is NO gap at sensor centre, and the "contradiction" is not
+one -- the averaged overlap is mathematically blind to phi shift. The phi-shift
+pattern is still sitting in the overlap data you already took.
+
+=============================================================================
+1. THE GDS QUESTION: no centre gap, in either sensor
+=============================================================================
+
+Re-read both masks with script/fstGdsCheck.py (same script as 11-11):
+
+  INNER  drawn 75.11719 .. 89.88281 deg,  64 distinct angles for 128 strips
+  OUTER  drawn 82.61719 .. 89.88281 deg,  32 distinct angles for  64 strips
+
+Two things follow and they answer the question directly.
+
+(a) Only HALF the fan is in the file, mirrored about the 90 deg bisector --
+    64 angles for 128 inner strips, 32 for 64 outer. The innermost DRAWN strip
+    sits at 89.88281 deg, i.e.
+
+        90 - 89.88281 = 0.11719 deg = 1.00002 x (pitch/2)
+
+    exactly half a pitch from the bisector. Mirror it and the two central
+    strips are 0.234380 deg apart = 1.00002 pitch -- the SAME spacing as every
+    other neighbouring pair (the script measures 0.234370..0.234380 across all
+    64/32 drawn angles).
+
+    So what you see at the centre in kLayout is the mirror seam, and it is one
+    ordinary strip pitch wide. It is not a dead gap. Same number for inner and
+    outer, to 2 parts in 1e5.
+
+(b) The OUTER file is ONE sensor, not the pair: its full span measures
+    14.999995 deg. A pair with 1 deg between them would span 31 deg. So the
+    1 deg dead region is NOT in the sensor file at all -- it is a PLACEMENT
+    fact, from AGML:
+
+        outersilicon  phi {-15.5,-0.5} and {0.5,15.5}
+
+    If kLayout shows you a centre feature when you open the outer gds, that is
+    the mirror seam of a single 15 deg sensor, not the inter-sensor gap.
+
+Conclusion: the mask still allows neither a pitch error nor a centre gap. The
+R-independent part of the overlap excess has to come from how strip index is
+MAPPED to phi in our code, or from mounting -- not from the silicon.
+
+=============================================================================
+2. WHY THE AVERAGED OVERLAP CANNOT SEE PHI SHIFT  (the algebra)
+=============================================================================
+
+Let wedge w span [c_w - a, c_w + a] with c_w = 30w deg, and let it be rotated
+by d_w. The junction between w and w+1 measures
+
+    O_w = (upper edge of w) - (lower edge of w+1)
+        = (c_w + a + d_w) - (c_w + 30 - a + d_{w+1})
+        = (2a - 30)  +  d_w - d_{w+1}
+           ^^^^^^^^^     ^^^^^^^^^^^^^
+           design       FIRST DIFFERENCE of the rotation pattern
+
+With a = 15.5 deg (outer) the design term is 1.0 deg, as expected.
+
+The ring is closed (12 wedges per disk, 30 deg pitch), so
+
+    sum_w O_w = 12*(2a-30) + sum_w (d_w - d_{w+1}) = 12*(2a-30) + 0
+
+The rotation part TELESCOPES TO ZERO. Averaging the overlap around the ring is
+guaranteed, identically and for any rotation pattern whatsoever, to show no
+phi shift. This is the same statement as the "rigid rotation about z -> exactly
+0" row already in the seated-1mm note, but now you can see it is not an
+accident of magnitude: it is an exact cancellation.
+
+So: "we saw excess at both ends of a wedge, thus it cannot be phi shift" is
+CORRECT, and "we see a phi shift in the residuals" is also correct, and they do
+not contradict. They are orthogonal components of the same edge-offset vector:
+
+    even part  (both edges out together)  = seating + mapping   <- the excess
+    odd  part  (one edge out, other in)   = rigid rotation      <- the shift
+
+The averaged overlap measures the first and is blind to the second by
+construction. The per-wedge residual measures the second. Nothing is in
+conflict; one observable was discarded.
+
+=============================================================================
+3. THE TOOL YOU ASKED FOR -- it is in the data already taken
+=============================================================================
+
+"Then we averaged. Did we miss any wedge/side dependent overlap width?"
+
+Yes, and it is exactly the component that connects to the phi shift. From
+section 2, per disk you have 12 junction measurements O_w and
+
+    O_w - mean(O) = d_w - d_{w+1}
+
+so a CUMULATIVE SUM around the ring recovers the whole per-wedge rotation
+pattern, up to one global constant -- and a global rotation of all 12 wedges is
+unobservable anyway, so nothing real is lost. 12 measurements, 11 independent
+rotations plus 1 common mode: exactly determined, no fitting freedom.
+
+That gives you a measurement of per-wedge phi shift FROM THE OVERLAP, fully
+independent of the residual-based one. Then:
+
+  - the two agree  -> both effects are real and now separated, and you have the
+                      rotation pattern without touching the alignment program
+  - cumsum is flat
+    while residuals
+    show a shift    -> the residual "phi shift" is NOT a rigid wedge rotation.
+                      Given it was "mostly inner sensor", the next suspect is
+                      an inner-sensor strip->phi mapping error, which a rigid
+                      rotation fit would have absorbed and mislabelled.
+
+Full separation is available because the three effects have distinct signatures
+in (junction, r):
+
+    effect                  junction dependence   r dependence
+    ---------------------   -------------------   ---------------
+    mapping / gap error     none                  NONE
+    radial seating          none                  1/r
+    per-wedge rotation      d_w - d_{w+1}         none
+
+So bin the overlap three ways -- per junction (12), per disk (3), per r ring
+(4 inner + 4 outer radii) -- and do not average over the first before looking.
+No new data needed.
+
+=============================================================================
+4. WHERE I WOULD LOOK FIRST FOR THE R-INDEPENDENT EXCESS
+=============================================================================
+
+The fitted constants were +0.147 deg outer (= 0.63 strips) and +0.370 deg inner
+(= 1.58 strips), against designs of 1.0 deg and exactly 0.
+
+Two observations that point somewhere specific:
+
+  - INNER sensors share NOTHING by design (30 deg of silicon on a 30 deg
+    pitch). So the entire inner overlap is excess. The inner is a single sensor
+    with no modelled gap, so a gap-mapping error cannot widen it -- for inner,
+    seating or a seam/phase error are the only candidates left.
+
+  - OUTER has a modelled 1 deg gap AND a known sign bug on kFstStripGapPhi in
+    StFstHitMaker (see the gap-investigation note, "1 deg gap is a sign error",
+    with its own recorded "open tension with the residual data"). A gap sign or
+    half-application error is precisely an R-INDEPENDENT, both-edges,
+    outer-only effect -- the exact signature of the outer constant.
+
+    0.147 deg is ~15% of 1 deg, so it is not a clean full sign flip; but a gap
+    applied to the wrong half, or once instead of twice, lands in that range.
+    This is a CODE test, not a data test: correct the sign, re-measure the
+    constant, see if it collapses.
+
+Also worth remembering before anyone over-reads the split: the A + B/r
+decomposition is weakly determined. At the honest systematic (sigma ~ 0.05
+strips, from the 0.10-strip spread between estimator variants) the same data
+gives chi2/dof = 0.55 -- it can neither reject nor confirm A + B/r. Removing a
+mapping error first SHRINKS A and lets the 1/r seating term be measured
+cleanly. Doing it in the other order fits a seating number to a code bug.
+
+=============================================================================
+5. YOUR ALIGNMENT QUESTION -- agreed, do it here, and here is the reason
+=============================================================================
+
+"we may need to figure out this here, not in alignment program"
+
+Agreed, and the reason is sharper than washing-out. Three points:
+
+(a) You do not need the alignment program for the rotation at all. Section 3
+    gives d_w from the overlap directly, exactly determined.
+
+(b) Feeding both overlapped hits into a residual minimiser without an explicit
+    even-mode (radial/fan-vertex) parameter does not fail loudly -- it
+    SUCCEEDS numerically and puts the even part into whichever free parameter
+    is closest, most likely a spurious rotation or x/y shift. You would get a
+    converged, wrong geometry with a good chi2. The overlap's sensitivity to
+    radial seating is K*delta/r through the FAN VERTEX (K = 130.66 outer,
+    126.54 inner), which a plain x/y-translation parametrisation only
+    approximates locally.
+
+(c) The two observables are blind to different things -- the overlap is blind
+    to rotation (section 2), to tilt (2e-4 strips at 10 mrad) and to z; the
+    residuals are not. That makes them complementary CONSTRAINTS to fit
+    jointly, but it also means neither can validate the other's parameters.
+
+So the order I would take: fix the strip->phi mapping (gap sign, and check our
+code reproduces the mask's half-fan-mirrored convention including the half-pitch
+seam offset) -> re-measure the overlap constant -> take d_w from the overlap
+cumsum -> only then let the alignment fit what is left. Do not ask an alignment
+program to absorb a known mapping error; it will oblige.
+
+=============================================================================
+6. THE ONE THING I DID NOT CHECK
+=============================================================================
+
+Whether our code's strip->phi mapping actually reproduces the mask's convention
+at the seam. The mask stores half the fan with its innermost strip half a pitch
+off the bisector; the full span closes to 30.000000 only as
+2*(90-first) + pitch, NOT 2*half. A mapping that assumed 2*half would be one
+full pitch (0.234 deg = 1 strip) narrow -- and "one strip" is the size of both
+the phi shift you originally saw and the overlap excess. That coincidence may
+be nothing, but it is cheap to rule out and it is the first thing I would read
+in StFstHitMaker.
+
+=============================================================================
+7. THE BINNING, WORKED OUT  (akio's 3 x 12 x 2 x 1/2, and r 0..7 x8)
+=============================================================================
+
+Your x1/2 instinct is right and here is the exact bookkeeping. Per disk there
+are 12 wedges x 2 sides = 24 edge offsets, but only 12 JUNCTIONS, and each
+junction measures the SUM of two of them:
+
+    O_w = e_w^+ + e_{w+1}^-
+
+12 equations, 24 unknowns. So label cells by JUNCTION, not by wedge-side, and
+do not fit 24 free parameters to 12 numbers. Store both participating wedge
+ids per cell so the sums can be unfolded later.
+
+MODEL.  With rotation d_w, radial seating rho_w, mapping constant m:
+
+    e_w^{+/-} = +/- d_w  +  K rho_w / r  +  m
+
+    O_w(r) = (d_w - d_{w+1})  +  K (rho_w + rho_{w+1}) / r  +  2m
+             ^^^^^^^^^^^^^^^      ^^^^^^^^^^^^^^^^^^^^^^^      ^^^
+             odd, r-independent   even, 1/r                   even, flat
+
+YES TO r 0..7 (x8) -- and it buys more than 8 points on a line. The 8 r-strips
+are 4 inner (r = 5.000 7.875 10.750 13.625) + 4 outer (16.500 19.375 22.250
+25.125), so 1/r runs 0.200 -> 0.036, a factor 5.6 of leverage on the slope.
+Crucially inner and outer sensors sit on the SAME wedge, so they share rho_w
+and d_w, while their MAPPING constants are different (outer carries the
+modelled 1 deg gap and its sign bug, inner carries none). So fit all 8
+together as
+
+    O_w(r) = (d_w - d_{w+1}) + K_s (rho_w + rho_{w+1})/r + 2 m_s
+    s = inner for r-strip 0..3   (K = 126.54, design pedestal 0.0 deg)
+      = outer for r-strip 4..7   (K = 130.66, design pedestal 1.0 deg)
+
+shared d and rho, separate m. That is identifiable: the 1/r term is common to
+all 8, the constants differ by sensor type. It is strictly stronger than the
+old "outer free split / inner two end radii" fits done separately.
+
+Bonus the inner bins give for free: inner design overlap is EXACTLY ZERO
+(30 deg of silicon on a 30 deg pitch), so W_inner IS the excess, with no design
+term to subtract and no dependence on alpha being exactly 15.000 deg. The outer
+pedestal of 1.0 deg depends on the AGML placement being right. So the inner
+bins are the cleaner ABSOLUTE measurement of the excess, at ~3x less data.
+
+GRID: 3 disks x 12 junctions x 8 r-strips = 288 cells.
+
+STATISTICS are fine. The global average carried a 0.001-strip statistical
+error, so 288 cells give 0.001*sqrt(288) ~ 0.017 strips per cell -- under the
+0.05-strip estimator systematic. And better than that: the 0.05 is a METHOD
+bias, common across cells, so it largely CANCELS in d_w - d_{w+1}, which is a
+difference. The rotation pattern is therefore in better shape than the old
+A + B/r fit ever was: expected signal ~1 strip against ~0.017, S/N ~ 50.
+
+=============================================================================
+8. ONE OF THE TWO INVERSIONS FAILS, AND IT IS THE ONE YOU CARE ABOUT
+=============================================================================
+
+Both unfoldings are cyclic systems on a 12-ring. They do not behave the same.
+
+ROTATIONS, from the r-independent part: cyclic FIRST DIFFERENCE, eigenvalues
+1 - exp(2 pi i k/12), zero only at k = 0.
+
+    rank 11 of 12 -- only the GLOBAL rotation is lost, and that is
+    unobservable anyway. Cumulative sum around the ring recovers every d_w.
+    THIS WORKS.
+
+SEATING, from the 1/r slopes: cyclic ADJACENT-PAIR SUM, eigenvalues
+1 + exp(2 pi i k/12), zero at k = 6 because 12 is EVEN.
+
+    rank 11 of 12, null vector = (+1,-1,+1,-1,+1,-1,+1,-1,+1,-1,+1,-1)
+
+    An ALTERNATING radial seating pattern is exactly invisible. Not
+    statistics-limited -- rank-deficient. No amount of data fixes it.
+
+And that null vector is sitting in StFstConsts.h:
+
+    const int kFstzDirct[kFstNumWedgePerDisk] = {1,-1,1,-1,1,-1,1,-1,1,-1,1,-1};
+
+The wedges alternate front/back with period 2 around the 12-ring, which is
+IDENTICAL to the invisible mode. So if the radial mounting error tracks which
+face a wedge is mounted on -- the natural way such an error behaves, and
+exactly the open front/back hinge -- the overlap cannot see it at all.
+
+Related consequence: because the wedges alternate, EVERY junction pairs a
+front wedge with a back wedge. The z difference between the two members is
+therefore the same at every junction, so it enters as common mode and is
+absorbed into m. Clean for d_w, but it also means front-vs-back can never be
+isolated by comparing junctions.
+
+WHAT BREAKS IT: nothing inside the overlap data. Not inner-vs-outer (same
+rho_w, same pairing). Not more statistics. It needs an EXTERNAL radial
+reference for a single wedge -- FTT/FCS-constrained tracks giving absolute r,
+or survey. Worth booking as its own measurement rather than hoping this one
+delivers it.
+
+So the realistic expectation from the 288-cell measurement: the per-wedge
+ROTATION pattern cleanly and independently of the residuals (which is the
+closure test that resolves the original contradiction), the mapping constants
+m_inner and m_outer separated, and the seating pattern with one mode missing --
+the one mode you most suspect.

@@ -1,0 +1,32 @@
+We observed clear FST wedge to wegde "phi shift" easrlier (./residual/index.html).
+But this was "phi shift" for wholle wedge of size about a strip, not "sensor pitch" nor "R shift".
+That was before FST wedge reversal which moved inner sensor by ~3cm, but we did not think "z shift" can cause "phi shift"
+It was mostly inner sensor, and outer sensor looked to have different "phi steps".
+We did not check R dependences
+
+We now observed more than exapected phi overlap at edge of wedges.
+Mostly outer sensors, but some evidence from inner too.
+We saw this at both end of wedge, thus this cannot be "phi shift".
+We considered mixture of "phi pitch" and "R shift".
+Wafer design file said it is NOT "phi pitch".
+But observed R dependence (slope) is much smaller than pure "R shift"
+
+We concluded that Wafer design file said it is NOT "phi pitch".
+But looking at the file in kLayout software, isn't there a phi gap at center of an outer sensor (and not 1 degree gap between 2 outer sonsors)?
+Also isn't there a gap at center of inner sensor as well? Can you re-check gds files at ./www/surveySTAR-FST-*.gds?
+
+At early stage we checked overlaps wedge by wedge, and we did not see wedge/side dependences and all ~5 strips overlap (sum of strip#=4, not 3) everywehre.
+Then we averaged. Did we miss any wedge/side dependent overlap width?
+
+Why don't we see "phi shift" in overlapped hits? 
+Isn't it cotraditing each other?
+Can we make sense all of those?
+Do we have enough hints, or at least tools, to figure out both "phi shift" and "too many overlaps" together?
+
+In principle Xihe's alignmemt has a way to move wedge in R (by moving both x and y).
+We talked about adding both "overlapped" hits in a track so that Alignment program to see both..
+But it has to move in R direction by looking at phi shifts, which will be washed out of one add one edge and another edge.
+So we may need to figure out this here, not in alignment program. What do you think?
+
+
+

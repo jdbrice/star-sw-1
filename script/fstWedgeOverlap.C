@@ -256,6 +256,58 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
    }
 
    // diagnostics that must be checked before believing any of it
+   // ---------------------------------------------------------------------
+   // PER-JUNCTION pair maps: 3 disks x 12 junctions x 8 r-strips = 288 cells.
+   //
+   // A "junction" is a boundary between two adjacent wedges, labelled by the
+   // wedge on its HIGHER-phi side: junction j sits between wedge j and wedge
+   // j+1 (mod 12), and wedge index increases as phi DECREASES. There are 12
+   // junctions per disk, NOT 24 wedge-sides: each junction is measured once,
+   // as the SUM of the two wedges' edge offsets, so labelling by junction is
+   // what keeps the bookkeeping honest (12 numbers, not 24).
+   //
+   // r index is GLOBAL 0-7: 0-3 inner (r = 5.000 7.875 10.750 13.625 cm),
+   // 4-7 outer (16.500 19.375 22.250 25.125). Inner and outer sit on the SAME
+   // wedge, so they share its rotation and radial seating while having
+   // DIFFERENT mapping constants -- which is why all 8 belong in one fit.
+   // See fst_wedge_phi_step_vs_overlap_reply.txt sections 7-8.
+   //
+   // THE ARRAYS ARE FLAT ON PURPOSE. CINT bails silently on a 3D array of
+   // pointers here -- the macro loaded, set up the chain, and exited with no
+   // message and no output file. Index as ((disk)*12 + junction)*8 + rstrip.
+   TH2F *hPairJ[288];
+   TH1F *hSumJ[288];
+   for (int ja = 0; ja < 3; ja++) {
+      for (int jb = 0; jb < 12; jb++) {
+         for (int jc = 0; jc < 8; jc++) {
+            int jx = (ja * 12 + jb) * 8 + jc;
+            hPairJ[jx] = new TH2F(Form("hPairJ_D%d_J%02d_R%d", ja + 1, jb + 1, jc),
+               Form("pair map disk %d junction %d r-strip %d;my distance from the wedge edge;partner distance",
+                    ja + 1, jb + 1, jc), 12, -0.5, 11.5, 12, -0.5, 11.5);
+            hSumJ[jx] = new TH1F(Form("hSumJ_D%d_J%02d_R%d", ja + 1, jb + 1, jc),
+               Form("s = strip_me + strip_neighbour, disk %d junction %d r-strip %d;s;pairs",
+                    ja + 1, jb + 1, jc), 24, -0.5, 23.5);
+         }
+      }
+   }
+
+   // Per-WEDGE phiStrip occupancy, inner and outer separately. This is NOT a
+   // nicety: W per junction is corrected by eff(i)*eff(j), and if one wedge's
+   // edge strips are less efficient than another's, a GLOBAL efficiency curve
+   // charges that difference to the junction -- indistinguishable from the
+   // per-wedge ROTATION this measurement exists to extract. Index disk*12+w.
+   TH1F *hPSWO[36];
+   TH1F *hPSWI[36];
+   for (int ka = 0; ka < 3; ka++) {
+      for (int kb = 0; kb < 12; kb++) {
+         int kx = ka * 12 + kb;
+         hPSWO[kx] = new TH1F(Form("hPSWO_D%d_W%02d", ka + 1, kb + 1),
+            Form("OUTER phiStrip occupancy, disk %d wedge %d;meanPhiStrip;hits", ka + 1, kb + 1), 128, 0, 128);
+         hPSWI[kx] = new TH1F(Form("hPSWI_D%d_W%02d", ka + 1, kb + 1),
+            Form("INNER phiStrip occupancy, disk %d wedge %d;meanPhiStrip;hits", ka + 1, kb + 1), 128, 0, 128);
+      }
+   }
+
    TH2F *hPS = new TH2F("hPhiStripPerSensor", "phiStrip by sensor;meanPhiStrip;sensor", 132, -2, 130, 4, -1, 3);
    TH2F *hRS = new TH2F("hRStripPerSensor",   "rStrip by sensor;meanRStrip;sensor",      12, -2,  10, 4, -1, 3);
    TH1F *hNH = new TH1F("hNHits", "FST hits per event;hits;events", 100, 0, 100);
@@ -324,6 +376,12 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
          float fp = hp->getMeanPhiStrip();
          hPS->Fill(fp, sp);
          hRS->Fill(hp->getMeanRStrip(), sp);
+         if (dp >= 1 && dp <= 3 && wp >= 1 && wp <= 36) {   // per-wedge occupancy, for per-wedge eff
+            int mwOcc = 1 + (wp - 1) % 12;
+            int ixOcc = (dp - 1) * 12 + (mwOcc - 1);
+            if (sp == 0) hPSWI[ixOcc]->Fill(fp);
+            else         hPSWO[ixOcc]->Fill(fp);
+         }
          hAPV->Fill(fp, hp->getApv());
          {   // cluster shape against distance from the wedge edge, both ends folded.
              // Names are unique across the whole macro on purpose: CINT shares
@@ -425,6 +483,12 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
                   if (gFwoOcc[((dq - 1) * 12 + (nbrP - 1)) * 128 + nstrip]) {
                      hPair->Fill(dMe, dNb);
                      if (rsP >= 0 && rsP < 4) hPairR[rsP]->Fill(dMe, dNb);
+                     if (rsP >= 0 && rsP < 4) {   // per-junction, global r index 4-7
+                        int junO = (cq <= 11) ? mPrev : mq;
+                        int ixO  = ((dq - 1) * 12 + (junO - 1)) * 8 + (rsP + 4);
+                        hPairJ[ixO]->Fill(dMe, dNb);
+                        hSumJ[ixO]->Fill(dMe + dNb);
+                     }
                   }
                }
             }
@@ -494,6 +558,12 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
                   if (gFwoOccI[((dq2 - 1) * 12 + (nbrPI - 1)) * 128 + nstripI]) {
                      hPairI->Fill(dMeI, dNbI);
                      if (rsPI >= 0 && rsPI < 4) hPairIR[rsPI]->Fill(dMeI, dNbI);
+                     if (rsPI >= 0 && rsPI < 4) {   // per-junction, global r index 0-3
+                        int junI = (cq2 <= 11) ? mP2 : mq2;
+                        int ixI  = ((dq2 - 1) * 12 + (junI - 1)) * 8 + rsPI;
+                        hPairJ[ixI]->Fill(dMeI, dNbI);
+                        hSumJ[ixI]->Fill(dMeI + dNbI);
+                     }
                   }
                }
             }
@@ -701,6 +771,8 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
    for (int i3 = 0; i3 < 3; i3++) hDisk[i3]->Write();
    hFine->Write(); hFineI->Write(); hPair->Write(); hPairI->Write(); hClPhi->Write(); hClPhiI->Write(); hClQ->Write(); hClQI->Write();
    for (int iw = 0; iw < 4; iw++) { hPairR[iw]->Write(); hPairIR[iw]->Write(); } hPS->Write(); hRS->Write(); hNH->Write();
+   for (int wx = 0; wx < 36; wx++) { hPSWO[wx]->Write(); hPSWI[wx]->Write(); }
+   for (int wy = 0; wy < 288; wy++) { hPairJ[wy]->Write(); hSumJ[wy]->Write(); }
 
    // ---- the counters, as histograms, so hadd can sum them ----
    // Everything above this point is a TH2F and merges for free. The coincidence

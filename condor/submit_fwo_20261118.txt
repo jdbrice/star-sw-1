@@ -1,0 +1,361 @@
+# FST SENSOR OVERLAP, PER-JUNCTION -- the campaign that separates rotation
+# from seating from mapping.
+#
+# Same 1433 files, same 48x30 splitting, same sublists as 2026-11-05 and
+# 2026-11-10b (reused on purpose so every campaign is directly comparable).
+# Only the code differs.
+#
+# WHY THIS RUN EXISTS
+#
+#   The averaged overlap width is MATHEMATICALLY BLIND to a per-wedge phi
+#   rotation. With wedge w rotated by d_w the junction between w and w+1
+#   measures O_w = design + (d_w - d_{w+1}) + K_s (rho_w + rho_{w+1})/r + 2 m_s,
+#   and summing round a closed 12-ring telescopes the rotation term to exactly
+#   zero. That is why "excess at both ends of a wedge, so it cannot be a phi
+#   shift" and "the residuals show a phi shift" are both true and do not
+#   contradict: they are the EVEN and ODD parts of the same edge-offset vector.
+#   Every campaign so far averaged, and so kept the even part and discarded the
+#   odd one. This one keeps both.
+#
+# WHAT IS NEW
+#
+#   hPairJ_D<d>_J<jj>_R<r>  288 pair maps, 3 disks x 12 junctions x 8 r-strips.
+#   hSumJ_D<d>_J<jj>_R<r>   288 raw s = strip_me + strip_neighbour spectra, the
+#                           low-level plot per cell, for eyeballing structure
+#                           before any correction is applied.
+#   hPSWO/hPSWI_D<d>_W<ww>  72 per-WEDGE strip occupancies. NOT a nicety: W is
+#                           corrected by eff(i)*eff(j), and a per-wedge edge
+#                           efficiency difference charged to a junction by a
+#                           GLOBAL efficiency curve is indistinguishable from
+#                           the rotation this campaign exists to measure.
+#
+#   r index is GLOBAL 0-7: 0-3 inner, 4-7 outer. Inner and outer sit on the
+#   SAME wedge, so they share rotation and seating while having different
+#   mapping constants -- which is why all 8 belong in one fit.
+#
+# STATISTICS. The merged 11-10b sample gave a 0.001-strip statistical error on
+# the global average. Split 288 ways that is 0.001*sqrt(288) ~ 0.017 strips per
+# cell, under the 0.05-strip estimator systematic. And the systematic is a
+# METHOD bias, common across cells, so it largely CANCELS in d_w - d_{w+1},
+# which is a difference. Expected rotation signal ~1 strip: S/N ~ 50.
+#
+# WHAT IT CAN AND CANNOT DELIVER
+#   rotations  cyclic FIRST DIFFERENCE, rank 11 of 12, only the global
+#              rotation lost (unobservable anyway). RECOVERED by cumsum.
+#   seating    cyclic ADJACENT-PAIR SUM, rank 11 of 12 because 12 is EVEN; the
+#              (+1,-1,+1,-1,...) mode is INVISIBLE -- and that is exactly
+#              kFstzDirct, the front/back mounting pattern. Rank-deficient, so
+#              no amount of statistics fixes it. Needs an external radial
+#              reference (FTT/FCS-constrained tracks, or survey).
+#
+# The job needs no DB and no fGeom.root -- MuDst strip indices only, which is
+# what makes the measurement independent of the conventions it tests.
+# script/runfwo copies fstWedgeOverlap.C from the submit-time directory, so the
+# current macro is picked up with NO change to the wrapper.
+#
+# TIMING: ~11 hours for all 48, from the 11-05 and 11-10b campaigns.
+#
+# Before submitting:
+#   mkdir -p /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log
+#
+# Merge and read with:
+#   hadd -f /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/fwo_merged.root /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/fwo_0*.root
+#   root -l -b -q 'script/fwoJunction.C("/gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/fwo_merged.root","fwoJunction.pdf")'
+# and with the third argument 1 to dump all 288 raw s spectra page by page:
+#   root -l -b -q 'script/fwoJunction.C("...fwo_merged.root","fwoJunctionAll.pdf",1)'
+# The old averaged read still works on the same file:
+#   root -l -b -q 'script/fwoPairRead.C("...fwo_merged.root")'
+
+Executable   = /bin/env
+Universe     = vanilla
+notification = never
+getenv       = True
+Initialdir   = /star/u/akio/fcstrk11/star-sw-fwd
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_000.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 000"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_000.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_000.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_000.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_001.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 001"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_001.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_001.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_001.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_002.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 002"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_002.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_002.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_002.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_003.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 003"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_003.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_003.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_003.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_004.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 004"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_004.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_004.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_004.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_005.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 005"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_005.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_005.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_005.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_006.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 006"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_006.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_006.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_006.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_007.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 007"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_007.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_007.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_007.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_008.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 008"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_008.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_008.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_008.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_009.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 009"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_009.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_009.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_009.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_010.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 010"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_010.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_010.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_010.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_011.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 011"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_011.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_011.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_011.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_012.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 012"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_012.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_012.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_012.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_013.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 013"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_013.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_013.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_013.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_014.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 014"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_014.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_014.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_014.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_015.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 015"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_015.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_015.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_015.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_016.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 016"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_016.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_016.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_016.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_017.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 017"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_017.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_017.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_017.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_018.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 018"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_018.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_018.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_018.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_019.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 019"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_019.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_019.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_019.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_020.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 020"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_020.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_020.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_020.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_021.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 021"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_021.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_021.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_021.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_022.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 022"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_022.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_022.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_022.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_023.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 023"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_023.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_023.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_023.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_024.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 024"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_024.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_024.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_024.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_025.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 025"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_025.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_025.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_025.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_026.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 026"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_026.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_026.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_026.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_027.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 027"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_027.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_027.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_027.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_028.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 028"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_028.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_028.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_028.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_029.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 029"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_029.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_029.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_029.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_030.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 030"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_030.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_030.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_030.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_031.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 031"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_031.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_031.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_031.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_032.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 032"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_032.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_032.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_032.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_033.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 033"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_033.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_033.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_033.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_034.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 034"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_034.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_034.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_034.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_035.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 035"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_035.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_035.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_035.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_036.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 036"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_036.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_036.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_036.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_037.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 037"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_037.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_037.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_037.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_038.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 038"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_038.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_038.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_038.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_039.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 039"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_039.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_039.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_039.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_040.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 040"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_040.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_040.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_040.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_041.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 041"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_041.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_041.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_041.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_042.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 042"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_042.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_042.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_042.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_043.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 043"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_043.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_043.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_043.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_044.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 044"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_044.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_044.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_044.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_045.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 045"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_045.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_045.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_045.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_046.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 046"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_046.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_046.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_046.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runfwo /star/u/akio/fcstrk11/star-sw-fwd/condor/fwo_lists_20261105/fwo_047.lis /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118 047"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_047.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_047.log
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/log/fwo_047.log
+Queue
