@@ -41,6 +41,11 @@ const double kPPitch  = 30.0/128.0;
 const double kPRad[8] = {6.4375, 9.3125, 12.1875, 15.0625,
                          17.9375, 20.8125, 23.6875, 26.5625};   // band centres, cm
 const double kPDesOut = 4.2667;    // design outer overlap: 1.0 deg = 4.267 strips
+// A wedge whose fan vertex sits delta INWARD of the beam axis looks angularly
+// wider at radius r by 2 sin(alpha) delta / r, alpha = 15.5 deg for the outer
+// silhouette. In strips that is kPKout * delta / r, with
+// kPKout = 2 sin(15.5 deg) / (pitch in radians) = 130.66.
+const double kPKout   = 130.66;    // strips of apparent widening per (cm / cm)
 const double kPMinEnt = 50;
 const double kPMinSig = 2.0;       // the ridge must stand this many x above its pedestal
 
@@ -282,6 +287,73 @@ void fwoPeak(const char *inFile = "", const char *outSum = "", int useEff = 1)
              fa, kPRad[fa], wm2 / wn2, wn2, sm2 / sn2, sn2, df, df * kPPitch);
    }
 
+   // ---- the closure sum: the one ABSOLUTE number here ---------------------
+   // Each junction measures a width, not a difference, so the twelve of them
+   // are tied to the ring:
+   //
+   //     sum_j W_j(r) = sum_w A_w(r) - 360 deg
+   //
+   // with A_w the angular extent of wedge w's outer silhouette at radius r.
+   // Everything else on this page is a difference between junctions and is
+   // blind to this; this is the only place it is visible. The design value is
+   // 12 x 1.0 deg, so any wexcess says the twelve silhouettes together look
+   // wider than 12 x 31 deg -- and HOW it behaves with radius says why:
+   // a wedge seated radially inward looks wider like 1/r, while an error in
+   // where the analysis puts the wedge edge is a constant number of strips.
+   printf("\n\n======== THE CLOSURE SUM: sum of the 12 overlaps vs the design 12 x 4.267\n");
+   printf("   a missing seam is filled from the other seam of the same disk\n");
+   printf("\n   band   r[cm] disk |  sum W   excess  per wedge | excess*r | delta[mm] if radial\n");
+   double CLO[12]; double CFIT[5];
+   for (int na = 0; na < 12; na++) CLO[na] = -999;
+   for (int nk = 0; nk < 5; nk++) CFIT[nk] = 0;
+   for (int nb = 4; nb < 8; nb++)
+      for (int nc = 0; nc < 3; nc++) {
+         double wjv[12]; int nbad = 0;
+         for (int nd = 0; nd < 12; nd++) wjv[nd] = P0[(nc * 12 + nd) * 8 + nb];
+         if (wjv[5] < 0 && wjv[11] > 0)      wjv[5]  = wjv[11];
+         else if (wjv[11] < 0 && wjv[5] > 0) wjv[11] = wjv[5];
+         double wtot = 0;
+         for (int ne = 0; ne < 12; ne++) { if (wjv[ne] < 0) nbad = 1; else wtot += wjv[ne]; }
+         if (nbad) { printf("    r%d   %6.2f %4d |  (a junction is missing in this band)\n", nb, kPRad[nb], nc + 1); continue; }
+         double wexc = wtot - 12 * kPDesOut;
+         double wper = wexc / 12;
+         CLO[nc * 4 + nb - 4] = wper;
+         printf("    r%d   %6.2f %4d | %6.2f %+8.3f %+10.3f | %8.3f | %8.3f\n",
+                nb, kPRad[nb], nc + 1, wtot, wexc, wper, wper * kPRad[nb],
+                wper * kPRad[nb] / kPKout * 10.0);
+      }
+
+   // which of the two shapes describes it: constant in strips, or C/r?
+   printf("\n   averaged over the disks that have the band, and the two hypotheses:\n");
+   printf("   band   r[cm]  per wedge [strips]\n");
+   double ybar[4]; double rbar[4]; int ny = 0;
+   for (int nf = 4; nf < 8; nf++) {
+      double sm = 0; int sn = 0;
+      for (int ng = 0; ng < 3; ng++) if (CLO[ng * 4 + nf - 4] > -900) { sm += CLO[ng * 4 + nf - 4]; sn++; }
+      if (!sn) continue;
+      ybar[ny] = sm / sn; rbar[ny] = kPRad[nf]; ny++;
+      printf("    r%d   %6.2f  %+8.3f   (%d disk%s)\n", nf, kPRad[nf], sm / sn, sn, (sn == 1) ? "" : "s");
+   }
+   if (ny > 2) {
+      double mflat = 0;
+      for (int nh = 0; nh < ny; nh++) mflat += ybar[nh];
+      mflat /= ny;
+      double cfit = 0, csum = 0;
+      for (int ni = 0; ni < ny; ni++) { cfit += ybar[ni] / rbar[ni]; csum += 1.0 / (rbar[ni] * rbar[ni]); }
+      cfit /= csum;
+      double qflat = 0, qrad = 0;
+      for (int nj = 0; nj < ny; nj++) {
+         qflat += (ybar[nj] - mflat) * (ybar[nj] - mflat);
+         qrad += (ybar[nj] - cfit / rbar[nj]) * (ybar[nj] - cfit / rbar[nj]);
+      }
+      printf("\n   flat in strips : %+.3f strips            residual rms %.4f\n", mflat, sqrt(qflat / ny));
+      printf("   C / r          : C = %.2f                 residual rms %.4f\n", cfit, sqrt(qrad / ny));
+      printf("   the C/r reading means every wedge seated %.2f mm INWARD of nominal.\n", cfit / kPKout * 10.0);
+      CFIT[0] = mflat;  CFIT[1] = sqrt(qflat / ny);
+      CFIT[2] = cfit;   CFIT[3] = sqrt(qrad / ny);
+      CFIT[4] = cfit / kPKout * 10.0;
+   }
+
    // ---- the alternating mode, under four readings of the same ridge -------
    // Junction j joins wedge j and wedge j+1, so EVERY junction pairs one
    // odd-numbered wedge with one even-numbered one. An alternating per-wedge
@@ -442,6 +514,12 @@ void fwoPeak(const char *inFile = "", const char *outSum = "", int useEff = 1)
       }
       // 1 for a junction whose width was filled from the other seam of the same
       // disk rather than measured, so a figure or table can say so.
+      TH1F *hcl = new TH1F("hPClose", "silhouette excess per wedge [strips], bin = disk*4 + (band-4)",
+                           12, -0.5, 11.5);
+      for (int mi = 0; mi < 12; mi++) hcl->SetBinContent(mi + 1, (CLO[mi] > -900) ? CLO[mi] : 0);
+      // 0 best flat value, 1 its rms, 2 best C of C/r, 3 its rms, 4 delta in mm
+      TH1F *hcf = new TH1F("hPCloseFit", "closure-sum hypotheses", 5, -0.5, 4.5);
+      for (int mj = 0; mj < 5; mj++) hcf->SetBinContent(mj + 1, CFIT[mj]);
       TH1F *hra = new TH1F("hPRotAlt", "d_w [strips] with the missing junction left at zero", 36, -0.5, 35.5);
       for (int mh = 0; mh < 36; mh++) hra->SetBinContent(mh + 1, ROTA[mh]);
       TH1F *hfl = new TH1F("hPFill", "junction width filled, not measured", 36, -0.5, 35.5);

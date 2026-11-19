@@ -80,6 +80,8 @@ void fwoV3Plots(const char *inFile = "", const char *sumFile = "",
    TH1F *hRt = (TH1F *) fs->Get("hPRot0");
    TH1F *hRa = (TH1F *) fs->Get("hPRotAlt");
    TH1F *hFl = (TH1F *) fs->Get("hPFill");
+   TH1F *hCl = (TH1F *) fs->Get("hPClose");
+   TH1F *hCf = (TH1F *) fs->Get("hPCloseFit");
    if (!hW || !hB0) { printf("summary file is missing histograms\n"); return; }
 
    // statistical error per junction, from eight independent subsamples
@@ -505,6 +507,46 @@ void fwoV3Plots(const char *inFile = "", const char *sumFile = "",
       }
    }
    c9->Print(Form("%s/no_ridge.png", outDir));
+
+   // ====================================================================
+   // FIG 10  the closure sum, the only absolute number, and what shape it has
+   // ====================================================================
+   if (hCl && hCf) {
+      TCanvas *cb = new TCanvas("cb", "closure", 1000, 560);
+      cb->SetGridy(); cb->SetGridx();
+      TH1F *hFb = new TH1F("fb", "silhouette excess per wedge, from the sum of the 12 overlaps;"
+                                 "r [cm];(sum of the 12 W) / 12 - design [strips]", 100, 15, 29);
+      hFb->SetMinimum(0); hFb->SetMaximum(0.72);
+      hFb->Draw();
+      for (int ua = 0; ua < 3; ua++) {
+         TGraph *gb = new TGraph(); int nb2 = 0;
+         for (int ub = 0; ub < 4; ub++) {
+            double v = hCl->GetBinContent(ua * 4 + ub + 1);
+            if (v > 0) gb->SetPoint(nb2++, kV3R[ub + 4], v);
+         }
+         if (!nb2) continue;
+         int cu = (ua == 0) ? kBlue + 1 : ((ua == 1) ? kGreen + 3 : kMagenta + 2);
+         gb->SetMarkerStyle(20 + ua); gb->SetMarkerColor(cu); gb->SetMarkerSize(1.6);
+         gb->SetLineColor(cu); gb->Draw("P");
+      }
+      double mfl = hCf->GetBinContent(1), efl = hCf->GetBinContent(2);
+      double cra = hCf->GetBinContent(3), era = hCf->GetBinContent(4);
+      double dmm = hCf->GetBinContent(5);
+      // "lflat", not "lb": lb is an int loop variable earlier in this macro
+      TLine *lflat = new TLine(15, mfl, 29, mfl);
+      lflat->SetLineColor(kAzure + 2); lflat->SetLineWidth(2); lflat->Draw();
+      TF1 *fb2 = new TF1("fb2", "[0]/x", 15, 29);
+      fb2->SetParameter(0, cra);
+      fb2->SetLineColor(kRed + 1); fb2->SetLineStyle(2); fb2->SetLineWidth(2);
+      fb2->Draw("same");
+      TLegend *lgb = new TLegend(0.33, 0.68, 0.93, 0.89);
+      lgb->SetBorderSize(1); lgb->SetFillColor(kWhite); lgb->SetTextSize(0.031);
+      lgb->AddEntry((TObject *) 0, "disk 1 blue, disk 2 green, disk 3 magenta", "");
+      lgb->AddEntry(lflat, Form("flat in strips: an edge-definition offset  (rms %.3f)", efl), "l");
+      lgb->AddEntry(fb2, Form("C/r: wedges seated %.2f mm inward  (rms %.3f)", dmm, era), "l");
+      lgb->Draw();
+      cb->Print(Form("%s/closure.png", outDir));
+   }
 
    // ====================================================================
    // the 36 raw pair maps, one fixed radial band, for the raw-data section

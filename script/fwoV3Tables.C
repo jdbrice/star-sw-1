@@ -39,6 +39,8 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
    TH1F *hRt = (TH1F *) fs->Get("hPRot0");
    TH1F *hRa = (TH1F *) fs->Get("hPRotAlt");
    TH1F *hFl = (TH1F *) fs->Get("hPFill");
+   TH1F *hCl = (TH1F *) fs->Get("hPClose");
+   TH1F *hCf = (TH1F *) fs->Get("hPCloseFit");
    if (!hW || !hB0) { printf("summary file is missing histograms\n"); return; }
 
    // statistical error per junction from the eight subsamples
@@ -325,6 +327,46 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
       }
    fprintf(f6, "</TABLE>\n");
    fclose(f6);
+
+   // =====================================================================
+   // TABLE 7: the closure sum
+   // =====================================================================
+   if (hCl && hCf) {
+      FILE *f7 = fopen(Form("%s/tab_closure.html", outDir), "w");
+      fprintf(f7, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
+      fprintf(f7, "<TR BGCOLOR=\"#ccccee\"><TH>radial band</TH><TH>r [cm]</TH>"
+                  "<TH>disk 1</TH><TH>disk 2</TH><TH>disk 3</TH>"
+                  "<TH>mean<br>[strips]</TH><TH>mean<br>[deg]</TH>"
+                  "<TH>seating it implies<br>[mm inward]</TH></TR>\n");
+      for (int ja = 0; ja < 4; ja++) {
+         fprintf(f7, "<TR><TD align=center>r%d</TD><TD align=center>%.1f</TD>", ja + 4, kT3R[ja + 4]);
+         double sm = 0; int sn = 0;
+         for (int jb = 0; jb < 3; jb++) {
+            double v = hCl->GetBinContent(jb * 4 + ja + 1);
+            if (v > 0) { fprintf(f7, "<TD align=right>%+.3f</TD>", v); sm += v; sn++; }
+            else         fprintf(f7, "<TD align=center>&mdash;</TD>");
+         }
+         if (!sn) { fprintf(f7, "<TD colspan=3 align=center>&mdash;</TD></TR>\n"); continue; }
+         fprintf(f7, "<TD align=right><b>%+.3f</b></TD><TD align=right>%+.4f</TD>"
+                     "<TD align=right>%.2f</TD></TR>\n",
+                 sm / sn, sm / sn * kT3Pitch, sm / sn * kT3R[ja + 4] / 130.66 * 10.0);
+      }
+      fprintf(f7, "</TABLE>\n<P>\n");
+      fprintf(f7, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
+      fprintf(f7, "<TR BGCOLOR=\"#ccccee\"><TH>shape</TH><TH>what it would mean</TH>"
+                  "<TH>best value</TH><TH>residual rms<br>[strips]</TH></TR>\n");
+      fprintf(f7, "<TR><TD>flat in strips</TD><TD>a constant offset in where the analysis "
+                  "puts the wedge edge</TD><TD align=right>%+.3f strips</TD>"
+                  "<TD align=right>%.4f</TD></TR>\n",
+              hCf->GetBinContent(1), hCf->GetBinContent(2));
+      fprintf(f7, "<TR BGCOLOR=\"#eeeeff\"><TD><b>C / r</b></TD><TD>every wedge seated radially "
+                  "inward, which widens its silhouette like 1/r</TD>"
+                  "<TD align=right><b>%.2f mm inward</b></TD>"
+                  "<TD align=right><b>%.4f</b></TD></TR>\n",
+              hCf->GetBinContent(5), hCf->GetBinContent(4));
+      fprintf(f7, "</TABLE>\n");
+      fclose(f7);
+   }
 
    printf("\ntables written to %s\n", outDir);
 }

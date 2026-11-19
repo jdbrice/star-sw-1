@@ -61,7 +61,7 @@ Switching the per-wedge efficiency correction off entirely moves no junction by 
   <li><a href="#seam">5. Result 1: the half-support seams</a></li>
   <li><a href="#alt">6. Result 2: wedges alternate</a></li>
   <li><a href="#rot">7. Per-wedge rotations</a></li>
-  <li><a href="#radial">8. What else is in the number: the radial trend and the pedestal</a></li>
+  <li><a href="#radial">8. The closure sum: the one absolute number</a></li>
   <li><a href="#notmeasured">9. What is <i>not</i> measured</a></li>
   <li><a href="#tables">10. Data tables</a></li>
   <li><a href="#conclusion">11. Conclusions, and what to do next</a></li>
@@ -562,29 +562,88 @@ the residual as mounting rather than as a common artefact.</p>
 
 <HR>
 <a name="radial"></a>
-<H1>8. What else is in the number: the radial trend and the pedestal</H1>
+<H1>8. The closure sum: the one absolute number</H1>
+
+<p>Every result above is a <i>difference</i> between junctions. But a junction does not
+measure a difference &mdash; it measures a width, an absolute angle &mdash; and the twelve
+widths of a disk are tied to the ring by an identity:</p>
+
+<p align=center style="font-size:115%"><b>&Sigma;<sub>j</sub> W<sub>j</sub>(r)
+&nbsp;=&nbsp; &Sigma;<sub>w</sub> A<sub>w</sub>(r) &nbsp;&minus;&nbsp; 360&deg;</b></p>
+
+<p>with A<sub>w</sub>(r) the angular extent of wedge w's outer silhouette at radius&nbsp;r.
+Twelve silhouettes of 31&deg; on a 30&deg; pitch give
+&Sigma;W&nbsp;=&nbsp;12&deg;&nbsp;=&nbsp;51.2&nbsp;strips. <b>Measured, the sum is about
+4&nbsp;strips larger</b>: 54.9, 55.3 and 55.5&nbsp;strips on the three disks. Divided over
+twelve wedges, each outer silhouette looks <b>0.38&nbsp;strips&nbsp;=&nbsp;0.089&deg;
+wider than 31&deg;</b>.</p>
+
+<p style="background-color:#ffffdd; padding:8px; border:1px solid #993;">
+<b>This is exactly what &sect;7 throws away, and it has to.</b> Step&nbsp;1 of the
+inversion subtracts the common level because rotations telescope: round a closed ring
+&Sigma;(d<sub>j</sub>&minus;d<sub>j+1</sub>) is identically zero, so <i>no</i> set of
+per-wedge rotations can produce a non-zero sum. The "sum&nbsp;=&nbsp;0" of &sect;7 is the
+gauge, not a result. The sum that is actually measured is this one, and it is a different
+quantity about different physics.</p>
+
+<H2>8a. What makes a silhouette look wider, and how to tell</H2>
+
+<p>Two mechanisms, and they are distinguishable because they behave differently with
+radius:</p>
+
+<ul>
+<li><b>Radial seating.</b> A wedge whose fan vertex sits &delta; inward of the beam axis
+has edges that no longer point at the origin, and at radius&nbsp;r its silhouette is wider
+by 2&nbsp;sin&alpha;&nbsp;&delta;/r with &alpha;&nbsp;=&nbsp;15.5&deg;. In strips that is
+130.66&nbsp;&delta;/r, so it <b>falls like 1/r</b>.</li>
+<li><b>An edge-definition offset.</b> If the analysis puts the wedge edge half a strip off,
+every junction gains a fixed number of strips at every radius: <b>flat in strips</b>.</li>
+</ul>
+
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR><TD><a href="plots/closure.png"><img src="plots/closure.png" height="250"></a></TD></TR>
+<TR><TD>The silhouette excess per wedge against radius, one marker per disk, with the two
+shapes drawn through it. The excess <b>falls</b> from 0.50&nbsp;strips at
+r&nbsp;=&nbsp;17.9&nbsp;cm to 0.26 at 26.6&nbsp;cm.</TD></TR>
+</TABLE>
+
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH>radial band</TH><TH>r [cm]</TH><TH>disk 1</TH><TH>disk 2</TH><TH>disk 3</TH><TH>mean<br>[strips]</TH><TH>mean<br>[deg]</TH><TH>seating it implies<br>[mm inward]</TH></TR>
+<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=right>+0.500</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right><b>+0.500</b></TD><TD align=right>+0.1172</TD><TD align=right>0.69</TD></TR>
+<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=right>+0.323</TD><TD align=right>+0.444</TD><TD align=right>+0.345</TD><TD align=right><b>+0.371</b></TD><TD align=right>+0.0869</TD><TD align=right>0.59</TD></TR>
+<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=right>+0.373</TD><TD align=right>+0.352</TD><TD align=right>+0.414</TD><TD align=right><b>+0.380</b></TD><TD align=right>+0.0890</TD><TD align=right>0.69</TD></TR>
+<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=right>+0.237</TD><TD align=right>+0.216</TD><TD align=right>+0.312</TD><TD align=right><b>+0.255</b></TD><TD align=right>+0.0598</TD><TD align=right>0.52</TD></TR>
+</TABLE>
+<P>
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH>shape</TH><TH>what it would mean</TH><TH>best value</TH><TH>residual rms<br>[strips]</TH></TR>
+<TR><TD>flat in strips</TD><TD>a constant offset in where the analysis puts the wedge edge</TD><TD align=right>+0.376 strips</TD><TD align=right>0.0868</TD></TR>
+<TR BGCOLOR="#eeeeff"><TD><b>C / r</b></TD><TD>every wedge seated radially inward, which widens its silhouette like 1/r</TD><TD align=right><b>0.63 mm inward</b></TD><TD align=right><b>0.0398</b></TD></TR>
+</TABLE>
+
+
+<p>The 1/r shape fits better &mdash; residual rms 0.040&nbsp;strips against 0.087 for a
+constant &mdash; and reads as <b>every wedge seated about 0.63&nbsp;mm inward of
+nominal</b>. That is the preferred reading, and it is deliberately not promoted to a
+result: four radial bands, of which the innermost is measured on one disk only, and a
+point-to-point scatter between disks of up to 0.12&nbsp;strips. It is an indication with
+the right sign and a plausible size, not a measurement. A fifth and sixth radial band, or
+a simulation with a known seating, would settle it.</p>
+
+<p style="background-color:#eeeeff; padding:8px; border:1px solid #99a;">
+<b>Either way the two results above are untouched.</b> Both mechanisms are common to all
+twelve junctions of a disk, and &sect;5 and &sect;6 are junction-to-junction differences
+taken in the same radial bands, where a common term cancels exactly.</p>
+
+<H2>8b. The radial trend of a single junction</H2>
 
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR><TD><a href="plots/w_vs_r.png"><img src="plots/w_vs_r.png" height="210"></a></TD></TR>
 <TR><TD>Overlap width against radius for all twelve junctions of each disk, seams in red.
 Blue line: design. The width falls with radius by about 0.27&nbsp;strips from
-r&nbsp;=&nbsp;17.9 to 26.6&nbsp;cm, the same way at every junction.</TD></TR>
+r&nbsp;=&nbsp;17.9 to 26.6&nbsp;cm, the same way at every junction &mdash; which is the
+same falling trend as the closure sum above, seen junction by junction.</TD></TR>
 </TABLE>
-
-<p>Two things sit on top of the geometry and are deliberately not interpreted here:</p>
-
-<ul>
-<li><b>A common pedestal.</b> Every junction measures more overlap than the design
-4.267&nbsp;strips: the within-half means are 4.931, 4.952 and 4.961&nbsp;strips, so the
-common excess is +0.68&nbsp;strips&nbsp;=&nbsp;+0.16&deg;, about 0.08&deg; per wedge edge.
-That is a statement about where the analysis takes the wedge edge to be, and it cancels
-exactly in every junction-to-junction comparison on this page. Both results above are
-differences.</li>
-<li><b>A common radial trend.</b> W falls with r at every junction. A wedge seated at a
-slightly wrong radius changes the overlap like 1/r through the strip fan, so a trend is
-expected; what is measured here is common to all twelve junctions of a disk and so again
-cancels in the comparisons, which always use the same three bands.</li>
-</ul>
 
 <HR>
 <a name="notmeasured"></a>
@@ -598,8 +657,9 @@ cancels in the comparisons, which always use the same three bands.</li>
 &rho;<sub>w</sub>&nbsp;+&nbsp;&rho;<sub>w+1</sub>. On an even ring the alternating mode of
 an adjacent-pair sum has eigenvalue zero, so it is invisible by construction &mdash; which
 is also what makes &sect;6 unambiguous.</TD></TR>
-<TR><TD>The absolute overlap</TD><TD>Degenerate with the edge-definition pedestal of
-&sect;8. Only differences between junctions are used.</TD></TR>
+<TR><TD>Whether the common excess is radial seating or an edge-definition offset</TD>
+<TD>&sect;8 shows the two apart in principle and mildly favours seating, but four radial
+bands do not settle it. Only differences between junctions are used anywhere else.</TD></TR>
 <TR><TD>The <i>absolute</i> angular size of a half</TD><TD>The seam design constant and a
 common tightening of the six wedges of a half produce the same measurement. &sect;5a reads
 the result one way; a survey or tracks would be needed to separate them.</TD></TR>
@@ -747,6 +807,12 @@ uncorrelated between disks, as independently mounted wedges should be.</li>
 
 <li><b>The inner sensors show no overlap anywhere</b>, which is their design value, and
 they are the method's null test.</li>
+
+<li><b>The twelve overlaps of a disk sum to about 4&nbsp;strips more than design</b>, so
+each outer silhouette looks 0.089&deg; wider than 31&deg;. This is the one absolute number
+here &mdash; no set of rotations can produce it &mdash; and it falls with radius, which
+points to every wedge sitting about 0.63&nbsp;mm inward of nominal rather than to an
+offset in the analysis. Indicative only; see &sect;8.</li>
 </ol>
 
 <p><b>Next.</b></p>
@@ -758,8 +824,11 @@ by wedge, rather than only in aggregate: the sign of &delta; per wedge should fo
 <tt>kFstzDirct</tt>.</li>
 <li>Pin down the 30% scale on &delta; by calibrating the ridge reading against a simulated
 overlap of known width, which is the one thing data alone cannot provide.</li>
-<li>Both results are <i>azimuthal and relative</i>. Nothing here constrains z, tilt or the
-global orientation of a disk; those still need tracks or survey.</li>
+<li>Settle the closure sum of &sect;8 by extending the radial binning, or by running a
+simulation with a known radial seating through the same macro: the two shapes separate
+cleanly with two more bands.</li>
+<li>Results 1 and 2 are <i>azimuthal and relative</i>. Nothing here constrains z, tilt or
+the global orientation of a disk; those still need tracks or survey.</li>
 </ul>
 
 <HR>
