@@ -172,9 +172,9 @@ void fwoV3Plots(const char *inFile = "", const char *sumFile = "",
       lg2->AddEntry(h2o, "outer band, r = 23.7 cm: design overlap 4.27 strips", "l");
       lg2->AddEntry(h2d, "inner band, r = 9.3 cm: design overlap ZERO", "l");
       lg2->Draw();
-      TLatex *t2 = new TLatex(0.40, 0.45, "the inner band has no ridge anywhere:");
+      TLatex *t2 = new TLatex(0.44, 0.56, "the inner band has no ridge anywhere:");
       t2->SetNDC(); t2->SetTextSize(0.034); t2->Draw();
-      TLatex *t2b = new TLatex(0.40, 0.40, "a falling pedestal and nothing else");
+      TLatex *t2b = new TLatex(0.44, 0.51, "a falling pedestal and nothing else");
       t2b->SetNDC(); t2b->SetTextSize(0.034); t2b->Draw();
    }
    c2->Print(Form("%s/inner_outer.png", outDir));

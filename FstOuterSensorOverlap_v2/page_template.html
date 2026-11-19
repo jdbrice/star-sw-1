@@ -134,7 +134,10 @@ In the density a flat map is flat, and the overlap is the spike.</TD></TR>
 <TR><TD>An inner band and an outer band of the <b>same junction</b>, both as densities,
 scaled to the same pedestal. The outer band has a ridge standing a factor 20 above its
 pedestal. The inner band has a falling pedestal and nothing else. The design says 4.27
-strips and 0, and that is what the raw data says.</TD></TR>
+strips and 0, and that is what the raw data says. The single tall bin at
+s&nbsp;=&nbsp;0 on both curves is the one cell where a cluster straddles the physical
+boundary and fires the edge strip of both wedges; it is present whether or not there is
+an overlap, which is why the ridge search starts at s&nbsp;=&nbsp;1.</TD></TR>
 </TABLE>
 
 <p>This is the method's own null test, and it is passed on data rather than argued: the
@@ -237,9 +240,11 @@ shape is a property of the data; the <b>overall scale carries about 30%</b>.</TD
 
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR><TD><a href="plots/interpolations.png"><img src="plots/interpolations.png" height="210"></a></TD></TR>
-<TR><TD>The per-junction deviation under all four readings of the ridge. Four deliberately
-different functions of the same three numbers, tracking each other junction by junction on
-all three disks.</TD></TR>
+<TR><TD>The per-junction deviation under all four readings of the ridge: four
+deliberately different functions of the same three numbers, tracking each other junction
+by junction on all three disks. The black 3-bin and blue 5-bin points sit on top of each
+other almost everywhere. The two seam junctions are left out here &mdash; they are ten
+times further down and would flatten the scale.</TD></TR>
 </TABLE>
 
 <HR>
