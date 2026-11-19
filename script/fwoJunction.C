@@ -148,7 +148,8 @@ double fwoJCell(TH2F *h, double *effA, double *effB, int dropEdge, double *wOut,
 
 void fwoJunction(const char *inFile = "fwo_juntest.root",
                  const char *outPdf = "fwoJunction.pdf",
-                 int dumpAllRaw = 0)
+                 int dumpAllRaw = 0,
+                 const char *outSum = "")
 {
    TFile *f = TFile::Open(inFile);
    if (!f || f->IsZombie()) { printf("cannot open %s\n", inFile); return; }
@@ -220,7 +221,10 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
    // rotations agree. If they do, the pattern survives the method; if they do
    // not, the pattern IS the method and must not be used as an alignment.
    double rotAll[72];
-   for (int rza = 0; rza < 72; rza++) rotAll[rza] = 0;
+   double AinAll[72]; double AoutAll[72]; double PAll[72]; double NokAll[72];
+   for (int rza = 0; rza < 72; rza++) {
+      rotAll[rza] = 0; AinAll[rza] = 0; AoutAll[rza] = 0; PAll[rza] = 0; NokAll[rza] = 0;
+   }
 
    for (int routeA = 0; routeA < 2; routeA++) {
 
@@ -273,6 +277,10 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
          printf(" %d %2d | %10.4f  %10.4f  %8.4f  | %d%s\n",
                 va + 1, vb + 1, Ain[jx], Aout[jx], Pfit[jx], npt,
                 (vb == 5 || vb == 11) ? "   SEAM" : "");
+         AinAll[routeA*36 + jx]  = Ain[jx];
+         AoutAll[routeA*36 + jx] = Aout[jx];
+         PAll[routeA*36 + jx]    = Pfit[jx];
+         NokAll[routeA*36 + jx]  = npt;
       }
    }
 
@@ -404,6 +412,46 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
    printf("  Compare against the statistical error per cell, printed above.\n");
    printf("  The rotation is a DIFFERENCE of junctions, so a common method bias\n");
    printf("  largely cancels in it -- it hurts the absolute A, not the pattern.\n");
+
+   // ---- derived quantities out to a file, so NOTHING downstream refits ----
+   // The web page and its plots must show the same numbers this printout
+   // shows. The only way to guarantee that is for the fit to live in exactly
+   // one place and be written out, rather than re-implemented in a plotting
+   // macro where it can drift. Histograms, not text: CINT's sscanf caps at 12
+   // arguments and TString parsing of 288 rows is its own source of bugs.
+   if (outSum && outSum[0]) {
+      TFile *fo = new TFile(outSum, "RECREATE");
+      TH1F *hSW0 = new TH1F("hSW0", "W route 0 [strips], bin = (disk*12+jun)*8+r", 288, -0.5, 287.5);
+      TH1F *hSW1 = new TH1F("hSW1", "W route 1 [strips], bin = (disk*12+jun)*8+r", 288, -0.5, 287.5);
+      TH1F *hSWE = new TH1F("hSWE", "stat error on W route 0 [strips]", 288, -0.5, 287.5);
+      TH1F *hSNE = new TH1F("hSNE", "entries per cell", 288, -0.5, 287.5);
+      for (int oa = 0; oa < 288; oa++) {
+         hSW0->SetBinContent(oa + 1, W[oa]);
+         hSW1->SetBinContent(oa + 1, Wdrop[oa]);
+         hSWE->SetBinContent(oa + 1, Werr[oa]);
+         hSNE->SetBinContent(oa + 1, Nent[oa]);
+      }
+      const char *rnm[2];
+      rnm[0] = "0"; rnm[1] = "1";
+      for (int ob = 0; ob < 2; ob++) {
+         TH1F *hAI = new TH1F(Form("hSAin%s", rnm[ob]), "A_in [deg], bin = disk*12+jun", 36, -0.5, 35.5);
+         TH1F *hAO = new TH1F(Form("hSAout%s", rnm[ob]), "A_out [deg], bin = disk*12+jun", 36, -0.5, 35.5);
+         TH1F *hPP = new TH1F(Form("hSP%s", rnm[ob]), "P [cm], bin = disk*12+jun", 36, -0.5, 35.5);
+         TH1F *hRR = new TH1F(Form("hSRot%s", rnm[ob]), "d_w [deg], bin = disk*12+wedge", 36, -0.5, 35.5);
+         TH1F *hNN = new TH1F(Form("hSNok%s", rnm[ob]), "npts in the fit", 36, -0.5, 35.5);
+         for (int oc = 0; oc < 36; oc++) {
+            hAI->SetBinContent(oc + 1, AinAll[ob*36 + oc]);
+            hAO->SetBinContent(oc + 1, AoutAll[ob*36 + oc]);
+            hPP->SetBinContent(oc + 1, PAll[ob*36 + oc]);
+            hRR->SetBinContent(oc + 1, rotAll[ob*36 + oc]);
+            hNN->SetBinContent(oc + 1, NokAll[ob*36 + oc]);
+         }
+      }
+      fo->Write();
+      fo->Close();
+      printf("\nwrote summary %s\n", outSum);
+      f->cd();
+   }
 
    // ---- plots -------------------------------------------------------------
    gStyle->SetOptStat(0);
