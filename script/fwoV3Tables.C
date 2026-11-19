@@ -20,6 +20,7 @@ double fwoT3NCell(int s)
    return (s <= 11) ? (s + 1) : (23 - s);
 }
 
+
 void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
                  const char *jackDir = "", const char *outDir = ".")
 {
@@ -367,6 +368,81 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
       fprintf(f7, "</TABLE>\n");
       fclose(f7);
    }
+
+   // =====================================================================
+   // TABLE 7b: is the seam an ANGLE or a LENGTH?
+   // =====================================================================
+   // Half 0 is wedges 1-6 and half 1 is wedges 7-12, and with kFstphiStart
+   // that puts half 0 at x > 0, half 1 at x < 0, and the two seams on the +y
+   // and -y axes. Two different things open both seams by the SAME amount:
+   //
+   //   * the six wedges of each half packed tighter than 30 deg -- an ANGLE,
+   //     the same at every radius;
+   //   * the two halves pulled apart along x -- a LENGTH. At the +y seam a
+   //     displacement delta of each half along +-x moves the edge in phi by
+   //     delta/r, and the same at the -y seam, so the deficit is 2 delta / r
+   //     at BOTH seams and falls like 1/r.
+   //
+   // A relative ROTATION of the halves is excluded either way: it would widen
+   // one seam and narrow the other.
+   FILE *f7b = fopen(Form("%s/tab_seamshape.html", outDir), "w");
+   fprintf(f7b, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
+   fprintf(f7b, "<TR BGCOLOR=\"#ccccee\"><TH>radial band</TH><TH>r [cm]</TH>"
+                "<TH>seams<br>measured</TH><TH>deficit<br>[strips]</TH><TH>deficit<br>[deg]</TH>"
+                "<TH>as an arc<br>r&middot;d&phi; [mm]</TH>"
+                "<TH>x separation<br>per half [mm]</TH></TR>\n");
+   double sy[4]; double sr[4]; int sn4[4]; int nsb = 0;
+   for (int la = 4; la < 8; la++) {
+      double wm = 0; int wn = 0; double sm = 0; int sn = 0;
+      for (int lb = 0; lb < 36; lb++) {
+         double v = hW->GetBinContent(lb * 8 + la + 1);
+         if (v <= 0) continue;
+         if (fwoT3Seam(lb % 12)) { sm += v; sn++; } else { wm += v; wn++; }
+      }
+      if (!wn || !sn) continue;
+      double df = sm / sn - wm / wn;
+      double dg = df * kT3Pitch;
+      double arc = dg * 3.14159265358979 / 180.0 * kT3R[la] * 10.0;
+      sy[nsb] = -dg; sr[nsb] = kT3R[la]; sn4[nsb] = sn; nsb++;
+      fprintf(f7b, "<TR%s><TD align=center>r%d</TD><TD align=center>%.1f</TD>"
+                   "<TD align=center>%d of 5</TD><TD align=right>%+.3f</TD>"
+                   "<TD align=right>%+.4f</TD><TD align=right>%+.2f</TD>"
+                   "<TD align=right>%.3f</TD></TR>\n",
+              (sn < 5) ? " BGCOLOR=\"#ffeecc\"" : "", la, kT3R[la], sn, df, dg, arc, -arc / 2.0);
+   }
+   fprintf(f7b, "</TABLE>\n<P>\n");
+   // the two shapes, fitted over the bands where all five seams are measured
+   fprintf(f7b, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
+   fprintf(f7b, "<TR BGCOLOR=\"#ccccee\"><TH>shape</TH><TH>what it would mean</TH>"
+                "<TH>best value</TH><TH>residual rms<br>[deg]</TH></TR>\n");
+   double gy[4]; double gr[4]; int ng = 0;
+   for (int lc = 0; lc < nsb; lc++) if (sn4[lc] == 5) { gy[ng] = sy[lc]; gr[ng] = sr[lc]; ng++; }
+   if (ng > 1) {
+      double mang = 0;
+      for (int ld = 0; ld < ng; ld++) mang += gy[ld];
+      mang /= ng;
+      double cl = 0, c2l = 0;
+      for (int le = 0; le < ng; le++) { cl += gy[le] / gr[le]; c2l += 1.0 / (gr[le] * gr[le]); }
+      cl /= c2l;
+      double qa = 0, qb = 0;
+      for (int lf = 0; lf < ng; lf++) {
+         qa += (gy[lf] - mang) * (gy[lf] - mang);
+         qb += (gy[lf] - cl / gr[lf]) * (gy[lf] - cl / gr[lf]);
+      }
+      fprintf(f7b, "<TR><TD>constant ANGLE</TD>"
+                   "<TD>the six wedges of each half packed tighter than 30&deg;</TD>"
+                   "<TD align=right>%.4f&deg; per seam<br>each half spans %.2f&deg;</TD>"
+                   "<TD align=right>%.4f</TD></TR>\n",
+              mang, 180.0 - mang, sqrt(qa / ng));
+      fprintf(f7b, "<TR BGCOLOR=\"#eeeeff\"><TD><b>constant LENGTH (C/r)</b></TD>"
+                   "<TD>the two halves pulled apart along <b>x</b></TD>"
+                   "<TD align=right><b>%.2f mm per half</b><br>%.2f mm total</TD>"
+                   "<TD align=right><b>%.4f</b></TD></TR>\n",
+              cl * 3.14159265358979 / 180.0 * 10.0 / 2.0,
+              cl * 3.14159265358979 / 180.0 * 10.0, sqrt(qb / ng));
+   }
+   fprintf(f7b, "</TABLE>\n");
+   fclose(f7b);
 
    printf("\ntables written to %s\n", outDir);
 }

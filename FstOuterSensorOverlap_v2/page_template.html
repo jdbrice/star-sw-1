@@ -27,12 +27,13 @@ the average threw away. No tracking: hits only, zero field.</p>
 <b>Result 1 &mdash; the half-support seams.</b> The two junctions where the two half
 support structures meet, junction&nbsp;6 (wedges&nbsp;6|7) and junction&nbsp;12
 (wedges&nbsp;12|1), have <b>2.09&nbsp;strips = 0.490&deg; less outer overlap</b> than the
-ten joints inside a half: 2.86 strips against 4.95. Read as geometry, <b>each half spans
-179.51&deg; rather than 180&deg;</b>, and the 0.49&deg; shortfall appears as a wider gap at
-each of the two seams &mdash; 1.9&nbsp;mm at r&nbsp;=&nbsp;22&nbsp;cm. The two seams are
-wide by the <i>same</i> amount (2.78 and 2.85 on disk&nbsp;1, 2.89 and 2.84 on
-disk&nbsp;2), so this is <b>not</b> one half rotated against the other, which would widen
-one seam and narrow the other.</p>
+ten joints inside a half: 2.86 strips against 4.95, about 1.9&nbsp;mm at
+r&nbsp;=&nbsp;22&nbsp;cm. The two seams are wide by the <i>same</i> amount (2.78 and 2.85
+on disk&nbsp;1, 2.89 and 2.84 on disk&nbsp;2), which <b>excludes a relative rotation</b> of
+one half against the other &mdash; that would widen one seam and narrow the other. What is
+left is either the six wedges of each half packed tighter than 30&deg;, or <b>the two
+halves pulled apart along x by about 1&nbsp;mm each</b>. The two differ only in their
+radial behaviour, and the radial behaviour favours the x offset (&sect;5a).</p>
 
 <p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
 <b>Result 2 &mdash; wedges alternate.</b> Odd-numbered junctions carry
@@ -62,10 +63,11 @@ Switching the per-wedge efficiency correction off entirely moves no junction by 
   <li><a href="#alt">6. Result 2: wedges alternate</a></li>
   <li><a href="#rot">7. Per-wedge rotations</a></li>
   <li><a href="#radial">8. The closure sum: the one absolute number</a></li>
-  <li><a href="#notmeasured">9. What is <i>not</i> measured</a></li>
-  <li><a href="#tables">10. Data tables</a></li>
-  <li><a href="#conclusion">11. Conclusions, and what to do next</a></li>
-  <li><a href="#repro">12. Reproducing this</a></li>
+  <li><a href="#recon">9. Cross-check against the track residuals</a></li>
+  <li><a href="#notmeasured">10. What is <i>not</i> measured</a></li>
+  <li><a href="#tables">11. Data tables</a></li>
+  <li><a href="#conclusion">12. Conclusions, and what to do next</a></li>
+  <li><a href="#repro">13. Reproducing this</a></li>
 </ul>
 
 <HR>
@@ -161,7 +163,7 @@ are that half's own wedge-to-wedge joints and the sixth is the seam that closes 
 <b>the last column holds both seams</b> &mdash; junction&nbsp;6 for half&nbsp;0 and
 junction&nbsp;12 for half&nbsp;1. The anti-diagonal line in that column is visibly shorter
 than in the five to its left, in every one of the six rows. Disk&nbsp;3 junction&nbsp;6 has
-no line at all; see &sect;10c.</p>
+no line at all; see &sect;11c.</p>
 
 <TABLE BORDER="1" CELLPADDING="2" CELLSPACING="0">
 @@PAIRMAPS@@
@@ -279,35 +281,64 @@ looked at.</TD></TR>
 and on every disk, and it is larger than the full spread of the thirty within-half
 junctions by a factor of about ten.</p>
 
-<H2>5a. As geometry</H2>
+<H2>5a. Is it an angle, or an offset in x?</H2>
 
-<p>Within a half, consecutive wedges are spaced by S&nbsp;&minus;&nbsp;W<sub>within</sub>,
-where S is the outer silhouette; across a seam, by
-S&nbsp;&minus;&nbsp;W<sub>seam</sub>. The ring must close at 360&deg;, so with ten
-within-half steps and two seam steps and &Delta;&nbsp;=&nbsp;0.490&deg; the measured
-difference:</p>
+<p>First, where the seams are. Half&nbsp;0 is wedges&nbsp;1&ndash;6 and half&nbsp;1 is
+wedges&nbsp;7&ndash;12, and with <tt>kFstphiStart</tt> that places <b>half&nbsp;0 at
+x&nbsp;&gt;&nbsp;0 and half&nbsp;1 at x&nbsp;&lt;&nbsp;0</b>. The two halves meet on the
+x&nbsp;=&nbsp;0 plane, so <b>the two seams sit on the +y and &minus;y axes</b>,
+at &phi;&nbsp;=&nbsp;+90&deg; and &minus;90&deg;.</p>
+
+<p>Three things could open a seam, and they have different signatures:</p>
 
 <TABLE BORDER="1" CELLPADDING="5" CELLSPACING="0">
-<TR BGCOLOR="#ccccee"><TH>step</TH><TH>how many</TH><TH>angle</TH><TH>vs 30&deg;</TH><TH>r&middot;d&phi; at r = 22 cm</TH></TR>
-<TR><TD>wedge to wedge inside a half</TD><TD align=center>10</TD><TD align=right>29.918&deg;</TD>
-<TD align=right>&minus;0.082&deg;</TD><TD align=right>&minus;0.31 mm</TD></TR>
-<TR><TD>across a half-support seam</TD><TD align=center>2</TD><TD align=right>30.408&deg;</TD>
-<TD align=right>+0.408&deg;</TD><TD align=right>+1.57 mm</TD></TR>
-<TR BGCOLOR="#eeeeff"><TD colspan=3><b>six wedges of a half therefore span</b></TD>
-<TD align=right><b>179.51&deg;</b></TD><TD align=right>0.49&deg; short of 180&deg;</TD></TR>
+<TR BGCOLOR="#ccccee"><TH>mechanism</TH><TH>effect on the two seams</TH><TH>radial behaviour</TH></TR>
+<TR BGCOLOR="#ffdddd"><TD>the halves <b>rotated</b> relative to each other</TD>
+<TD>widens one, narrows the other</TD><TD>flat in angle</TD></TR>
+<TR><TD>the six wedges of each half <b>packed tighter</b> than 30&deg;</TD>
+<TD>widens both, equally</TD><TD><b>flat in angle</b></TD></TR>
+<TR><TD>the two halves <b>pulled apart along x</b> by &delta; each</TD>
+<TD>widens both, equally, by 2&delta;/r</TD><TD><b>falls like 1/r</b></TD></TR>
 </TABLE>
 
-<p>Each half is packed slightly tighter than nominal and the accumulated shortfall appears
-as a wider gap at each of the two seams. This is the same statement as
-&Delta;&nbsp;=&nbsp;0.490&deg;, rewritten; it adds no evidence, only a reading.</p>
+<p><b>The first is excluded by the data</b>: the two seams are wide by the same amount,
+2.78 and 2.85&nbsp;strips on disk&nbsp;1, 2.89 and 2.84 on disk&nbsp;2. The other two are
+not distinguished by the size of the effect at all &mdash; only by how it behaves with
+radius.</p>
+
+<p style="background-color:#eeeeff; padding:8px; border:1px solid #99a;">
+<b>Why an x offset widens <i>both</i> seams.</b> At the +y seam a point sits at
+(0,&nbsp;r). Moving it by &delta; along x changes its azimuth by
+d&phi;&nbsp;=&nbsp;&minus;&delta;/r; at the &minus;y seam, at (0,&nbsp;&minus;r), the same
+displacement gives +&delta;/r. The two halves move in opposite directions along x, so at
+<i>each</i> seam the two edges separate by 2&delta;/r. It is the geometry of two
+half-circles pulled apart, and it is symmetric by construction. A displacement along
+<b>y</b>, on the other hand, is purely radial at both seams and changes no azimuth at all
+&mdash; this measurement is blind to it.</p>
+
+@@TAB_SEAMSHAPE@@
+
+<p>Over the three bands where all five seams are measured, <b>the length reading fits
+2.2&times; better</b> than the angle reading (residual rms 0.041&deg; against 0.090&deg;),
+and gives <b>1.01&nbsp;mm per half, 2.02&nbsp;mm total, along x</b>. Including the
+r&nbsp;=&nbsp;17.9&nbsp;cm band flips the verdict the other way &mdash; but that band has
+only one of the five seams measured, and that one seam is the highest of the five
+(3.57&nbsp;strips against 2.4&ndash;3.3 elsewhere). <b>So: an x offset is favoured, by
+three well-measured bands against one poorly-measured one.</b> It is not settled, and the
+fix is the same as for &sect;8: more radial bands.</p>
+
+<p>On the angular reading the same number says each wedge-to-wedge step inside a half is
+29.918&deg; and each seam step is 30.408&deg;, so the six wedges of a half span
+179.51&deg; rather than 180&deg;. Both readings describe the identical measurement; they
+differ only in what they say is moving.</p>
 
 <p style="background-color:#ffffdd; padding:8px; border:1px solid #993;">
-<b>It is not one half rotated against the other.</b> A relative rotation of half&nbsp;1
-against half&nbsp;0 would widen one seam and narrow the other by the same amount. The two
-seams are wide by the same amount instead: 2.78 and 2.85&nbsp;strips on disk&nbsp;1, 2.89
-and 2.84 on disk&nbsp;2. A rigid <tt>hssOnFst</tt> transform cannot represent what is seen
-here; it belongs in <tt>fstWedgeOnHss</tt>, as a small common tightening across the six
-wedges of a half.</p>
+<b>Which DB table this belongs in depends on which reading is right.</b> A rigid
+translation of each half along x is exactly what <tt>hssOnFst</tt> is for, and on the
+favoured reading that is where it goes. A common tightening of the six wedges of a half is
+not a rigid motion of the half and would have to go into <tt>fstWedgeOnHss</tt> instead.
+Only the relative <i>rotation</i> of the two halves is excluded outright. Settling the
+radial dependence therefore decides the table as well as the physics.</p>
 
 <HR>
 <a name="alt"></a>
@@ -424,7 +455,7 @@ points are the same data read the other way; see below.</TD></TR>
 
 <H2>7b. Disk 3, where one junction is not measured</H2>
 
-<p>Junction&nbsp;6 of disk&nbsp;3 carries no ridge (&sect;10c), so eleven junctions are
+<p>Junction&nbsp;6 of disk&nbsp;3 carries no ridge (&sect;11c), so eleven junctions are
 measured instead of twelve. Dropping one junction leaves the chain <i>connected</i> &mdash;
 it becomes a path rather than a cycle &mdash; so every wedge is still fixed relative to its
 neighbours. What is lost is one constraint: with twelve junctions the closure identity
@@ -538,8 +569,84 @@ same falling trend as the closure sum above, seen junction by junction.</TD></TR
 </TABLE>
 
 <HR>
+<a name="recon"></a>
+<H1>9. Cross-check against the track residuals</H1>
+
+<p>There is an independent per-wedge &phi; number for the FST: the
+<a href="../residual/data/alignment/wedgecorrection/index.html">per-wedge phi
+correction</a> derived from leave-one-out track residuals over 150 files. It is the obvious
+thing to compare against, and the comparison is worth doing carefully because <b>it fails,
+for a reason that turns out to be structural</b>.</p>
+
+<H2>9a. Numbering and sign</H2>
+
+<p>Two conventions have to be lined up first, and neither is a simple offset.</p>
+
+<p><b>Numbering is a reversal.</b> The residual page bins wedges by &phi; sector running
+upward from &minus;180&deg;. <tt>kFstphiStart</tt>/<tt>kFstphiStop</tt> run the other way:
+our wedge&nbsp;1 is 60&ndash;90&deg;, wedge&nbsp;2 is 30&ndash;60&deg;, wedge&nbsp;3 is
+0&ndash;30&deg;.</p>
+
+<p><b>Sign is opposite too.</b> Our d<sub>w</sub>&nbsp;=&nbsp;&minus;&psi;<sub>w</sub>
+(&sect;7a), and the residual table is quoted as <i>subtracted from</i> hit &phi;, so its
+c<sub>w</sub>&nbsp;=&nbsp;+&psi;<sub>w</sub>. The comparison is
+d<sub>w</sub>&nbsp;=&nbsp;&minus;c<sub>w</sub>.</p>
+
+@@TAB_RECON@@
+
+<H2>9b. Why they cannot see each other</H2>
+
+<p>A leave-one-out residual on disk&nbsp;d is the hit minus a projection built from the
+<i>other</i> disks. A track at azimuth &phi; crosses roughly the same &phi; sector on all
+three disks, so what is measured is not &psi;<sub>d</sub> but</p>
+
+<p align=center style="font-size:115%">
+c<sub>d</sub> &nbsp;=&nbsp; &psi;<sub>d</sub> &minus; mean(the other two)
+&nbsp;=&nbsp; 1.5&nbsp;(&psi;<sub>d</sub> &minus; <span style="text-decoration:overline">&psi;</span>)</p>
+
+<p>which is <b>identically zero for anything the three disks share</b>. The table above
+tests that model on the residual table itself, without reference to our data: the three
+corrections very nearly cancel wedge by wedge, and their mean pairwise correlation is
+&minus;0.455 against the &minus;0.500 that an exact zero-sum forces. The residual page
+reported those anti-correlations and called them "not yet interpreted" &mdash; this is what
+they are.</p>
+
+<p>And our signal lives precisely in that null space: the three disks' d<sub>w</sub> agree
+at r&nbsp;=&nbsp;+0.91, +0.96 and +0.97, with a common-mode rms of 2.38&nbsp;mrad against
+disk-specific parts of only 0.56, 0.52 and 0.30.</p>
+
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR><TD><a href="plots/recon.png"><img src="plots/recon.png" height="240"></a></TD></TR>
+<TR><TD>Left: our d<sub>w</sub>, the three disks drawn on top of each other &mdash; they
+are the same pattern. Right: the residual correction on the same wedge axis; the three
+disks go opposite ways and their sum, the dashed black curve, is small. One is measuring
+what the other throws away.</TD></TR>
+</TABLE>
+
+<H2>9c. Like with like</H2>
+
+<p>The only part the two can both see is the disk-specific part, where the model predicts
+the residual table should equal 1.5&times; ours. The last table in &sect;9a does that
+comparison: the residual table is <b>4&ndash;6&times; larger</b> than the geometry can
+supply and uncorrelated with it. So the per-wedge residual steps are not mostly wedge
+rotations; most of what is in them is something else that enters a hit-minus-projection
+residual. One lead, not pursued here: their alternating component follows wedge parity,
+which is the front/back mounting pattern <tt>kFstzDirct</tt>, with disk&nbsp;2 opposite to
+disks&nbsp;1 and&nbsp;3.</p>
+
+<p style="background-color:#ffffdd; padding:8px; border:1px solid #993;">
+<b>What this means for alignment.</b> FST-only leave-one-out alignment is structurally
+blind to a per-wedge pattern shared by the three disks, and that is 95% of what is measured
+here. It will not converge to this; it will fit zero. So the shared part is a number that
+has to be <i>supplied</i> to the geometry rather than left for alignment to find, while the
+disk-specific part is exactly what alignment does see and should keep. The cancellation is
+exact only for FST-only, three-disk leave-one-out &mdash; FTT hits at a different z, or a
+vertex that is not itself built from FST hits, lift it in part, so what anchors the
+alignment has to be checked before relying on this.</p>
+
+<HR>
 <a name="notmeasured"></a>
-<H1>9. What is <i>not</i> measured</H1>
+<H1>10. What is <i>not</i> measured</H1>
 
 <TABLE BORDER="1" CELLPADDING="5" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>quantity</TH><TH>why not</TH></TR>
@@ -557,22 +664,26 @@ common tightening of the six wedges of a half produce the same measurement. &sec
 the result one way; a survey or tracks would be needed to separate them.</TD></TR>
 <TR><TD>Wedge z, tilt, and any rigid motion of a wedge in its own plane</TD>
 <TD>An azimuthal overlap is blind to all of them to first order.</TD></TR>
+<TR><TD>A separation of the two halves along <b>y</b></TD>
+<TD>The seams sit on the &plusmn;y axes, where a y displacement is purely radial and
+changes no azimuth at all. The seam measures the x separation of the halves and nothing
+else (&sect;5a).</TD></TR>
 <TR><TD>Inner-sensor geometry</TD><TD>Inner sensors have no overlap by design, so they
 carry no ridge and no information (&sect;2a).</TD></TR>
 </TABLE>
 
 <HR>
 <a name="tables"></a>
-<H1>10. Data tables</H1>
+<H1>11. Data tables</H1>
 
-<H2>10a. The result, one row per junction</H2>
+<H2>11a. The result, one row per junction</H2>
 
 <p>W is the mean of the ridge position over the three outer bands r5&ndash;r7. "stat" is
 the measured subsample error. Seam rows are shaded.</p>
 
 @@TAB_JUNCTION@@
 
-<H2>10b. Every cell</H2>
+<H2>11b. Every cell</H2>
 
 <p>All 288 cells, the ridge position in strips. An em-dash means no ridge stood a factor
 2 above its own pedestal in that cell, which is the expected answer everywhere on the
@@ -580,7 +691,7 @@ inner sensors.</p>
 
 @@TAB_CELLS@@
 
-<H2>10c. The one junction with no ridge</H2>
+<H2>11c. The one junction with no ridge</H2>
 
 <p>Disk&nbsp;3 junction&nbsp;6 is excluded from every number on this page, and it excludes
 itself: the criterion in &sect;4 finds no ridge there in any radial band, so no width is
@@ -595,15 +706,17 @@ and then rising, with no ridge anywhere.</TD></TR>
 
 <HR>
 <a name="conclusion"></a>
-<H1>11. Conclusions, and what to do next</H1>
+<H1>12. Conclusions, and what to do next</H1>
 
 <ol>
 <li><b>The two half-support seams open by 0.490&deg;</b> relative to the joints inside a
-half: 2.86 against 4.95&nbsp;strips. Equivalently each half spans 179.51&deg; instead of
-180&deg;, with the shortfall taken up at the two seams, 1.9&nbsp;mm at
-r&nbsp;=&nbsp;22&nbsp;cm. Both seams are wide by the same amount, so this is not a
-relative rotation of one half against the other, and it does not belong in a rigid
-<tt>hssOnFst</tt>.</li>
+half: 2.86 against 4.95&nbsp;strips, 1.9&nbsp;mm at r&nbsp;=&nbsp;22&nbsp;cm. Both seams
+are wide by the same amount, which excludes a relative rotation of one half against the
+other. The half boundary is the x&nbsp;=&nbsp;0 plane and the seams sit on the &plusmn;y
+axes, so an x separation of the halves opens both equally and falls like 1/r, while a
+tighter wedge packing inside each half opens both equally and is flat in angle. Over the
+three well-measured radial bands the <b>x separation fits 2.2&times; better, at
+1.01&nbsp;mm per half</b>; it is favoured, not settled (&sect;5a).</li>
 
 <li><b>Wedges alternate by 0.018&deg; = 0.31&nbsp;mrad</b>, 69&nbsp;&micro;m at
 r&nbsp;=&nbsp;22&nbsp;cm, in phase on all three disks. The period and the phase match the
@@ -643,7 +756,7 @@ the global orientation of a disk; those still need tracks or survey.</li>
 
 <HR>
 <a name="repro"></a>
-<H1>12. Reproducing this</H1>
+<H1>13. Reproducing this</H1>
 
 <pre style="background-color:#eeeeff; padding:8px; border:1px solid #99a;">
 D=/gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118
@@ -669,6 +782,10 @@ done
 # figures and data tables, straight out of the summaries; nothing is re-measured
 root -l -b -q 'script/fwoV3Plots.C("'$D'/fwo_merged.root","'$D'/fwo_peak.root","'$D'/jack","FstOuterSensorOverlap_v2/plots")'
 root -l -b -q 'script/fwoV3Tables.C("'$D'/fwo_merged.root","'$D'/fwo_peak.root","'$D'/jack",$TAB)'
+
+# the comparison against the leave-one-out residual correction. That table is
+# transcribed in fwoRecon.C and nowhere else.
+root -l -b -q 'script/fwoRecon.C("'$D'/fwo_peak.root",$TAB,"FstOuterSensorOverlap_v2/plots")'
 
 # this page: template plus the generated table fragments. The page is never
 # edited by hand, so a number on it cannot drift from the macro behind it.
