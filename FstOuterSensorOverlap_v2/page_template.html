@@ -392,6 +392,19 @@ k&nbsp;=&nbsp;0, so it has rank n&minus;1&nbsp;=&nbsp;11 and its null space is e
 constant vector &mdash; a rotation of all twelve wedges together, which no overlap
 measurement can see.</p>
 
+<p style="background-color:#ffe0e0; padding:8px; border:1px solid #933;">
+<b>Sign: d<sub>w</sub> is minus the physical rotation.</b> The FST wedge index runs
+<i>backwards</i> in &phi; &mdash; <tt>kFstphiStart</tt> puts wedge&nbsp;1 at 60&ndash;90&deg;,
+wedge&nbsp;2 at 30&ndash;60&deg;, wedge&nbsp;3 at 0&ndash;30&deg; &mdash; so wedge&nbsp;j+1
+is the <b>lower</b>-&phi; neighbour of wedge&nbsp;j. Writing &psi;<sub>w</sub> for the
+physical azimuthal rotation of wedge&nbsp;w, positive toward increasing &phi;, the overlap
+at junction&nbsp;j is W<sub>j</sub>&nbsp;=&nbsp;design&nbsp;+&nbsp;&psi;<sub>j+1</sub>&nbsp;&minus;&nbsp;&psi;<sub>j</sub>,
+while the unfold above is defined by
+W<sub>j</sub>&nbsp;&minus;&nbsp;mean&nbsp;=&nbsp;d<sub>j</sub>&nbsp;&minus;&nbsp;d<sub>j+1</sub>.
+Therefore <b>d<sub>w</sub>&nbsp;=&nbsp;&minus;&psi;<sub>w</sub></b> up to the usual
+constant: the table below is the negative of the physical rotation, and anything loading it
+into an alignment table has to flip the sign. One strip is 4.091&nbsp;mrad.</p>
+
 <p style="background-color:#ffffdd; padding:8px; border:1px solid #993;">
 <b>What step 1 assumes.</b> Subtracting the mean puts the whole common part into "design",
 so d<sub>w</sub> is a deviation from whatever the twelve junctions share. The two seam
