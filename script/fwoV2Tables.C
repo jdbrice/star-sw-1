@@ -13,20 +13,24 @@ void fwoT2CellRows(FILE *fp, TH1F *hv, TH1F *hn, const char *what)
    fprintf(fp, "<p><b>%s</b> &mdash; W in STRIPS per cell. r0&ndash;r3 are the inner\n", what);
    fprintf(fp, "sensor (band centres 6.44, 9.31, 12.19, 15.06&nbsp;cm), r4&ndash;r7 the outer\n");
    fprintf(fp, "(17.94, 20.81, 23.69, 26.56&nbsp;cm). A dash is a cell with too few pairs.\n");
-   fprintf(fp, "Seam junctions are shaded.</p>\n");
+   fprintf(fp, "Shading marks the <b>outer</b> cells of the two seam junctions, which is\n");
+   fprintf(fp, "where the effect lives; their inner cells are ordinary and are left plain.</p>\n");
    fprintf(fp, "<TABLE BORDER=\"1\" CELLPADDING=\"3\" CELLSPACING=\"0\" style=\"font-family:monospace;font-size:90%%\">\n");
    fprintf(fp, "<TR BGCOLOR=\"#ccccee\"><TH>disk</TH><TH>junction</TH><TH>wedges</TH>");
    for (int ha = 0; ha < 8; ha++) fprintf(fp, "<TH>r%d</TH>", ha);
    fprintf(fp, "<TH>pairs at r7</TH></TR>\n");
    for (int hb = 0; hb < 3; hb++)
       for (int hc = 0; hc < 12; hc++) {
-         const char *bg = fwoT2Seam(hc) ? " BGCOLOR=\"#ffdddd\"" : "";
-         fprintf(fp, "<TR%s><TD>%d</TD><TD>%d%s</TD><TD>%d|%d</TD>", bg, hb + 1, hc + 1,
+         // Shade the OUTER cells of a seam junction only. The inner sensors show
+         // no seam structure at all (A_in is flat across all 12 junctions), so
+         // colouring r0-r3 would advertise an effect that is not there.
+         fprintf(fp, "<TR><TD>%d</TD><TD>%d%s</TD><TD>%d|%d</TD>", hb + 1, hc + 1,
                  fwoT2Seam(hc) ? " <b>S</b>" : "", hc + 1, (hc + 1) % 12 + 1);
          for (int hd = 0; hd < 8; hd++) {
             double vv = hv->GetBinContent((hb * 12 + hc) * 8 + hd + 1);
-            if (vv < 0) fprintf(fp, "<TD align=right>&ndash;</TD>");
-            else        fprintf(fp, "<TD align=right>%.3f</TD>", vv);
+            const char *cbg = (fwoT2Seam(hc) && hd >= 4) ? " BGCOLOR=\"#ffdddd\"" : "";
+            if (vv < 0) fprintf(fp, "<TD align=right%s>&ndash;</TD>", cbg);
+            else        fprintf(fp, "<TD align=right%s>%.3f</TD>", cbg, vv);
          }
          fprintf(fp, "<TD align=right>%.0f</TD></TR>\n",
                  hn->GetBinContent((hb * 12 + hc) * 8 + 8));
@@ -70,13 +74,16 @@ void fwoV2Tables(const char *inFile = "", const char *sumFile = "", const char *
       for (int jb = 0; jb < 12; jb++) {
          int jx = ja * 12 + jb;
          int np = (int) hN1->GetBinContent(jx + 1);
-         const char *bg = fwoT2Seam(jb) ? " BGCOLOR=\"#ffdddd\"" : (np < 8 ? " BGCOLOR=\"#ffeecc\"" : "");
+         // orange marks an excluded junction, which IS a whole-row property.
+         // pink marks the seam effect, which is an A_out property only.
+         const char *bg = (np < 8) ? " BGCOLOR=\"#ffeecc\"" : "";
+         const char *ao = (fwoT2Seam(jb) && np >= 8) ? " BGCOLOR=\"#ffdddd\"" : "";
          fprintf(f2, "<TR%s><TD>%d</TD><TD>%d</TD><TD align=center>%s</TD><TD align=right>%d</TD>",
                  bg, ja + 1, jb + 1, fwoT2Seam(jb) ? "<b>yes</b>" : "&ndash;", np);
-         fprintf(f2, "<TD align=right>%.4f</TD><TD align=right><b>%+.4f</b></TD><TD align=right>%+.4f</TD>",
-                 hI1->GetBinContent(jx + 1), hA1->GetBinContent(jx + 1), hP1->GetBinContent(jx + 1));
-         fprintf(f2, "<TD align=right>%.4f</TD><TD align=right>%+.4f</TD><TD align=right>%+.4f</TD></TR>\n",
-                 hI0->GetBinContent(jx + 1), hA0->GetBinContent(jx + 1), hP0->GetBinContent(jx + 1));
+         fprintf(f2, "<TD align=right>%.4f</TD><TD align=right%s><b>%+.4f</b></TD><TD align=right>%+.4f</TD>",
+                 hI1->GetBinContent(jx + 1), ao, hA1->GetBinContent(jx + 1), hP1->GetBinContent(jx + 1));
+         fprintf(f2, "<TD align=right>%.4f</TD><TD align=right%s>%+.4f</TD><TD align=right>%+.4f</TD></TR>\n",
+                 hI0->GetBinContent(jx + 1), ao, hA0->GetBinContent(jx + 1), hP0->GetBinContent(jx + 1));
       }
    fprintf(f2, "</TABLE>\n");
    fclose(f2);
@@ -85,8 +92,10 @@ void fwoV2Tables(const char *inFile = "", const char *sumFile = "", const char *
    FILE *f3 = fopen(Form("%s/tab_seam.html", outDir), "w");
    fprintf(f3, "<TABLE BORDER=\"1\" CELLPADDING=\"5\" CELLSPACING=\"0\">\n");
    fprintf(f3, "<TR BGCOLOR=\"#ccccee\"><TH>disk</TH><TH>seam junctions<br>A_out [deg]</TH>");
-   fprintf(f3, "<TH>within-half mean<br>A_out [deg]</TH><TH>deficit<br>[deg]</TH>");
-   fprintf(f3, "<TH>deficit<br>[strips]</TH><TH>deficit at r=22 cm<br>[mm]</TH></TR>\n");
+   fprintf(f3, "<TH>within-half mean<br>A_out [deg]</TH>");
+   fprintf(f3, "<TH>seam &minus; within-half<br>[deg of &phi;]</TH>");
+   fprintf(f3, "<TH>same, in strips<br>[&div; 0.234375&deg;]</TH>");
+   fprintf(f3, "<TH>same, as arc length<br>at r = 22 cm [mm]</TH></TR>\n");
    double gs = 0, gw = 0, gq = 0, gr = 0; int ns = 0, nw = 0;
    for (int ka = 0; ka < 3; ka++) {
       double ss = 0, ws = 0; int sn = 0, wn = 0;

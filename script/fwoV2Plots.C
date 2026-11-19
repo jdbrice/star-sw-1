@@ -94,27 +94,6 @@ void fwoV2Plots(const char *inFile = "", const char *sumFile = "", const char *o
    c1->Print(Form("%s/s_spectra.png", outDir));
 
    // ===================================================================
-   // FIG 2  the same thing as one clean pair, with the peaks marked
-   // ===================================================================
-   TCanvas *c2 = new TCanvas("c2", "one pair", 820, 620);
-   c2->SetLogy(); c2->SetGridx();
-   TH1F *hF2 = new TH1F("f2", "disk 2: one within-half junction vs one seam junction;s = strip_me + strip_neighbour [strips];% of the s=0-3 integral", 24, -0.5, 23.5);
-   hF2->SetMinimum(0.5); hF2->SetMaximum(3000);
-   hF2->Draw();
-   TH1F *hSpA = fwoV2SumSpec(fm, 1, 6, "f2a");    // disk 2, junction 7: within half
-   TH1F *hSpB = fwoV2SumSpec(fm, 1, 11, "f2b");   // disk 2, junction 12: seam
-   if (hSpA) { hSpA->SetLineColor(kBlack); hSpA->SetLineWidth(3); hSpA->Draw("hist same"); }
-   if (hSpB) { hSpB->SetLineColor(kRed);   hSpB->SetLineWidth(3); hSpB->Draw("hist same"); }
-   TLegend *lg2 = new TLegend(0.40, 0.70, 0.89, 0.88);
-   lg2->SetBorderSize(1); lg2->SetFillColor(kWhite);
-   if (hSpA) lg2->AddEntry(hSpA, "junction 7, within half 1: peak at s = 4-5", "l");
-   if (hSpB) lg2->AddEntry(hSpB, "junction 12, HSS seam: peak at s = 2, ends by s = 4", "l");
-   lg2->AddEntry((TObject *) 0, "both are real peaks over their floor:", "");
-   lg2->AddEntry((TObject *) 0, "the seam overlap is NARROWER, not absent", "");
-   lg2->Draw();
-   c2->Print(Form("%s/s_spectra_pair.png", outDir));
-
-   // ===================================================================
    // FIG 3  A_out per junction, both estimator routes
    // ===================================================================
    TCanvas *c3 = new TCanvas("c3", "A_out", 1500, 520);
@@ -127,21 +106,20 @@ void fwoV2Plots(const char *inFile = "", const char *sumFile = "", const char *o
       hF3->SetMinimum(-0.15); hF3->SetMaximum(0.75);
       hF3->GetYaxis()->SetTitleOffset(1.25);
       hF3->Draw();
-      TGraph *g3a = new TGraph(); TGraph *g3b = new TGraph();
+      // route 0 is NOT drawn here: section 3 already compares the two routes,
+      // and this figure is about the seam, which is a route-1 statement.
+      TGraph *g3b = new TGraph();
       TGraph *g3s = new TGraph(); TGraph *g3x = new TGraph();
-      int n3a = 0, n3b = 0, n3s = 0, n3x = 0;
+      int n3b = 0, n3s = 0, n3x = 0;
       double wsum = 0; int wn = 0;
       for (int bb = 0; bb < 12; bb++) {
          int jx = ba * 12 + bb;
-         double v0 = hA0->GetBinContent(jx + 1);
          double v1 = hA1->GetBinContent(jx + 1);
          int    np = (int) hN1->GetBinContent(jx + 1);
-         g3a->SetPoint(n3a++, bb + 1, v0);
          if (np < 8) { g3x->SetPoint(n3x++, bb + 1, v1); continue; }  // low-stat, excluded
          if (fwoV2IsSeam(bb)) { g3s->SetPoint(n3s++, bb + 1, v1); }
          else { g3b->SetPoint(n3b++, bb + 1, v1); wsum += v1; wn++; }
       }
-      g3a->SetMarkerStyle(4); g3a->SetMarkerColor(kAzure + 1); g3a->SetMarkerSize(1.4);
       g3b->SetMarkerStyle(20); g3b->SetMarkerColor(kBlack); g3b->SetMarkerSize(1.5);
       g3s->SetMarkerStyle(21); g3s->SetMarkerColor(kRed); g3s->SetMarkerSize(2.0);
       g3x->SetMarkerStyle(25); g3x->SetMarkerColor(kOrange + 7); g3x->SetMarkerSize(1.8);
@@ -151,104 +129,16 @@ void fwoV2Plots(const char *inFile = "", const char *sumFile = "", const char *o
          TLatex *tx3 = new TLatex(0.8, wsum / wn + 0.03, Form("within-half mean %+.3f", wsum / wn));
          tx3->SetTextSize(0.035); tx3->Draw();
       }
-      g3a->Draw("P"); g3b->Draw("P"); g3s->Draw("P");
+      g3b->Draw("P"); g3s->Draw("P");
       if (n3x) g3x->Draw("P");
-      TLegend *lg3 = new TLegend(0.33, 0.66, 0.90, 0.88);
+      TLegend *lg3 = new TLegend(0.33, 0.70, 0.90, 0.88);
       lg3->SetBorderSize(0); lg3->SetFillStyle(0); lg3->SetTextSize(0.033);
-      lg3->AddEntry(g3a, "route 0: centroid over all d", "p");
-      lg3->AddEntry(g3b, "route 1: edge strip dropped, within half", "p");
-      lg3->AddEntry(g3s, "route 1: HSS seam junction (6, 12)", "p");
-      if (n3x) lg3->AddEntry(g3x, "route 1: < 8 r-points, excluded", "p");
+      lg3->AddEntry(g3b, "within-half junction", "p");
+      lg3->AddEntry(g3s, "HSS seam junction (6, 12)", "p");
+      if (n3x) lg3->AddEntry(g3x, "< 8 r-points, excluded", "p");
       lg3->Draw();
    }
    c3->Print(Form("%s/aout_per_junction.png", outDir));
-
-   // ===================================================================
-   // FIG 4  the separation, which is evidence, next to the ring pattern,
-   //        which is partly bookkeeping. Keeping them in one figure is
-   //        deliberate: the deviations summing to zero is an IDENTITY (a
-   //        deviation from a mean always does), and the -5:1 ratio between
-   //        seam and within-half follows from 2 seams against 10 junctions
-   //        once each group is internally uniform. Neither is a measurement.
-   //        What IS a measurement is the right panel: complete separation of
-   //        the two groups with no overlap, on a label (half boundary, from
-   //        StFstDb::halfId) that owes nothing to this data.
-   // ===================================================================
-   TCanvas *c4 = new TCanvas("c4", "closure", 1500, 620);
-   c4->Divide(2, 1);
-   c4->cd(1); gPad->SetGridy(); gPad->SetGridx();
-   TH1F *hF4 = new TH1F("f4", "A_out minus that disk's usable-junction mean;junction;deviation [deg]", 12, 0.5, 12.5);
-   hF4->SetMinimum(-0.33); hF4->SetMaximum(0.22);
-   hF4->Draw();
-   printf("\n==== FIG 4 closure check, route 1, low-stat junctions dropped\n");
-   for (int ca = 0; ca < 3; ca++) {
-      double sm = 0; int sn = 0;
-      for (int cb = 0; cb < 12; cb++) {
-         int jx = ca * 12 + cb;
-         if ((int) hN1->GetBinContent(jx + 1) < 8) continue;
-         sm += hA1->GetBinContent(jx + 1); sn++;
-      }
-      if (!sn) continue;
-      sm /= sn;
-      TGraph *g4 = new TGraph();
-      int n4 = 0; double seamS = 0; int seamN = 0; double wS = 0; int wN = 0;
-      for (int cc = 0; cc < 12; cc++) {
-         int jx = ca * 12 + cc;
-         if ((int) hN1->GetBinContent(jx + 1) < 8) continue;
-         double dv = hA1->GetBinContent(jx + 1) - sm;
-         g4->SetPoint(n4++, cc + 1 + 0.18 * (ca - 1), dv);
-         if (fwoV2IsSeam(cc)) { seamS += dv; seamN++; } else { wS += dv; wN++; }
-      }
-      int col4 = (ca == 0) ? kBlue + 1 : ((ca == 1) ? kGreen + 2 : kMagenta + 2);
-      g4->SetMarkerStyle(20 + ca); g4->SetMarkerColor(col4); g4->SetMarkerSize(1.7);
-      g4->SetLineColor(col4);
-      g4->Draw("P");
-      printf("  disk %d: mean of %d junctions %+.4f | seams mean %+.4f (n=%d)"
-             " | within-half mean %+.4f (n=%d) | sum %+.4f\n",
-             ca + 1, sn, sm, (seamN ? seamS / seamN : 0), seamN,
-             (wN ? wS / wN : 0), wN, seamS + wS);
-      TLatex *tx4 = new TLatex(0.17, 0.88 - 0.055 * ca, Form("disk %d", ca + 1));
-      tx4->SetNDC(); tx4->SetTextColor(col4); tx4->SetTextSize(0.038); tx4->Draw();
-   }
-   TLatex *tx4b = new TLatex(0.13, 0.16,
-      "Seams (6, 12) sit low, the ten within-half junctions high by 1/5 as much.");
-   tx4b->SetNDC(); tx4b->SetTextSize(0.030); tx4b->Draw();
-   TLatex *tx4c = new TLatex(0.13, 0.12,
-      "That ratio and the sum of zero are IDENTITIES, not evidence -- see the right panel.");
-   tx4c->SetNDC(); tx4c->SetTextSize(0.030); tx4c->Draw();
-
-   // right panel: every usable junction as one point, seams red. The claim
-   // stands or falls on whether the two groups overlap, and they do not.
-   c4->cd(2); gPad->SetGridx();
-   TH1F *hF4b = new TH1F("f4b", "all usable junctions, route 1;A_out [deg];junctions", 26, -0.10, 0.42);
-   hF4b->SetMinimum(0); hF4b->SetMaximum(7.5);
-   hF4b->Draw();
-   TH1F *hH4w = new TH1F("h4w", "within half", 26, -0.10, 0.42);
-   TH1F *hH4s = new TH1F("h4s", "seam", 26, -0.10, 0.42);
-   double lowW = 9, highS = -9;
-   for (int cd = 0; cd < 36; cd++) {
-      if ((int) hN1->GetBinContent(cd + 1) < 8) continue;
-      double vv = hA1->GetBinContent(cd + 1);
-      if (fwoV2IsSeam(cd % 12)) { hH4s->Fill(vv); if (vv > highS) highS = vv; }
-      else                      { hH4w->Fill(vv); if (vv < lowW)  lowW  = vv; }
-   }
-   hH4w->SetFillColor(kGray + 1); hH4w->SetLineColor(kBlack); hH4w->Draw("hist same");
-   hH4s->SetFillColor(kRed);      hH4s->SetLineColor(kRed);   hH4s->Draw("hist same");
-   TLegend *lg4 = new TLegend(0.40, 0.70, 0.90, 0.88);
-   lg4->SetBorderSize(1); lg4->SetFillColor(kWhite); lg4->SetTextSize(0.031);
-   lg4->AddEntry(hH4s, Form("5 HSS seams, all below %+.3f", highS), "f");
-   lg4->AddEntry(hH4w, Form("29 within half, all above %+.3f", lowW), "f");
-   lg4->Draw();
-   TLatex *tx4d = new TLatex(0.14, 0.60, "No overlap between the groups.");
-   tx4d->SetNDC(); tx4d->SetTextSize(0.034); tx4d->Draw();
-   TLatex *tx4e = new TLatex(0.14, 0.55,
-      "The 5 seams are the 5 lowest of 34: 1/C(34,5) = 3.6e-6");
-   tx4e->SetNDC(); tx4e->SetTextSize(0.030); tx4e->Draw();
-   TLatex *tx4f = new TLatex(0.14, 0.50, "if the label were unrelated to A_out.");
-   tx4f->SetNDC(); tx4f->SetTextSize(0.030); tx4f->Draw();
-   printf("\n  separation: highest seam %+.4f, lowest within-half %+.4f, gap %+.4f deg\n",
-          highS, lowW, lowW - highS);
-   c4->Print(Form("%s/closure.png", outDir));
 
    // ===================================================================
    // FIG 5  the negative result: route 0 vs route 1 rotations
@@ -373,6 +263,25 @@ void fwoV2Plots(const char *inFile = "", const char *sumFile = "", const char *o
    if (h8b) { h8b->SetTitle("disk 2, junction 12 (HSS seam), r-strip 6: RAW pair map"); h8b->Draw("colz"); }
    c8->Print(Form("%s/pair_maps.png", outDir));
 
+   // ---- and the same raw map for every one of the 36 disk x junction cells.
+   // One fixed radial band (r-strip 6, r = 23.7 cm, outer) so the 36 panels are
+   // directly comparable. These are RAW COUNTS: no efficiency correction, no
+   // floor subtraction, no fit. The anti-diagonal band is the overlap, and its
+   // length is the width -- which is the entire measurement, visible by eye.
+   TCanvas *c8b = new TCanvas("c8b", "one cell", 420, 400);
+   c8b->SetLogz(); c8b->SetRightMargin(0.145); c8b->SetLeftMargin(0.135);
+   for (int qa = 0; qa < 3; qa++)
+      for (int qb = 0; qb < 12; qb++) {
+         c8b->Clear();
+         TH2F *h8c = (TH2F *) fm->Get(Form("hPairJ_D%d_J%02d_R6", qa + 1, qb + 1));
+         if (!h8c) continue;
+         h8c->SetTitle(Form("disk %d junction %d%s;my distance from the wedge edge;partner distance",
+                            qa + 1, qb + 1, fwoV2IsSeam(qb) ? "  (HSS SEAM)" : ""));
+         h8c->GetXaxis()->SetTitleSize(0.047); h8c->GetYaxis()->SetTitleSize(0.047);
+         h8c->Draw("colz");
+         c8b->Print(Form("%s/pairmap_D%d_J%02d.png", outDir, qa + 1, qb + 1));
+      }
+
    // ===================================================================
    // FIG 9  the dead cell, so nobody has to take its exclusion on trust
    // ===================================================================
@@ -438,6 +347,17 @@ void fwoV2Plots(const char *inFile = "", const char *sumFile = "", const char *o
                 hI1->GetBinContent(jx + 1), hA1->GetBinContent(jx + 1),
                 hP1->GetBinContent(jx + 1), hNE->GetBinContent(jx * 8 + 8));
       }
+
+   printf("\n==== SEPARATION between the two groups, route 1, npts=8 only\n");
+   double hiS = -9, loW = 9;
+   for (int pa = 0; pa < 36; pa++) {
+      if ((int) hN1->GetBinContent(pa + 1) < 8) continue;
+      double vv = hA1->GetBinContent(pa + 1);
+      if (fwoV2IsSeam(pa % 12)) { if (vv > hiS) hiS = vv; }
+      else                      { if (vv < loW) loW = vv; }
+   }
+   printf("  highest seam %+.4f, lowest within-half %+.4f, empty gap %+.4f deg\n",
+          hiS, loW, loW - hiS);
 
    printf("\n==== SEAM vs WITHIN-HALF, route 1, npts=8 only\n");
    double ss1 = 0, sw1 = 0, sq1 = 0, qw1 = 0; int ns1 = 0, nw1 = 0;

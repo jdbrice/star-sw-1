@@ -43,10 +43,10 @@ per-wedge numbers in an alignment table.</b> Only the seam result survives.</p>
 <H2>Contents</H2>
 <ul>
   <li><a href="#run">1. What was run</a></li>
-  <li><a href="#method">2. What one cell measures, and the raw object behind it</a></li>
-  <li><a href="#estimator">3. The estimator, settled first &mdash; and the negative result</a></li>
+  <li><a href="#method">2. What one cell measures, and what the raw data already shows</a></li>
+  <li><a href="#estimator">3. How d<sub>w</sub> is recovered, and why it does not survive</a></li>
   <li><a href="#result">4. The seam result</a></li>
-  <li><a href="#convince">5. Why this is real: five independent checks</a></li>
+  <li><a href="#convince">5. Why this is real: four further checks</a></li>
   <li><a href="#geometry">6. What it means as geometry</a></li>
   <li><a href="#notmeasured">7. What is <i>not</i> measured</a></li>
   <li><a href="#excluded">8. The one excluded cell</a></li>
@@ -83,7 +83,7 @@ the code, not from this data</b> &mdash; which is what makes it usable as a test
 
 <HR>
 <a name="method"></a>
-<H1>2. What one cell measures, and the raw object behind it</H1>
+<H1>2. What one cell measures, and what the raw data already shows</H1>
 
 <p>A track crossing the shared band fires strips near the edge of <i>both</i> wedges. For
 every such coincidence we record a pair: <b>my distance from my wedge edge</b> against
@@ -91,18 +91,59 @@ every such coincidence we record a pair: <b>my distance from my wedge edge</b> a
 distances must sum to less than W, so the pairs fall on an anti-diagonal band, and the
 whole measurement is "where does that band end".</p>
 
-<p>Define <b>s = strip_me + strip_neighbour</b>. It is the projection of the pair map onto
-its anti-diagonal, and it is the rawest quantity on this page &mdash; no fit, no
-efficiency correction, no subtraction.</p>
-
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR><TD><a href="plots/pair_maps.png"><img src="plots/pair_maps.png" height="200"></a></TD></TR>
-<TR><TD><b>The raw pair maps, uncorrected.</b> Left, a normal within-half junction: the
-band runs from (0,&nbsp;4) to (5,&nbsp;0). Right, a half seam at the same disk and the same
-radius: the same band, but it runs only from (0,&nbsp;2) to (2,&nbsp;0). <b>The seam
-overlap is narrower, and it is visible before anything is done to the data.</b> Colour is
-log scale; both panels are the same radial band (r-strip&nbsp;6, r&nbsp;&asymp;&nbsp;23.7&nbsp;cm).</TD></TR>
+<TR><TD><b>How to read these.</b> Left, a normal within-half junction: the band runs from
+(0,&nbsp;4) to (5,&nbsp;0). Right, a half seam at the same disk and the same radius: the
+same band, but it runs only from (0,&nbsp;2) to (2,&nbsp;0). Colour is log scale.</TD></TR>
 </TABLE>
+
+<H2>2a. All 36 junctions, raw</H2>
+
+<p>The same raw map for every disk&nbsp;&times;&nbsp;junction cell, at one fixed radial
+band (r-strip&nbsp;6, r&nbsp;&asymp;&nbsp;23.7&nbsp;cm, outer sensors) so the 36 panels are
+directly comparable. <b>Raw counts: no efficiency correction, no floor subtraction, no
+fit.</b> Click any panel for full resolution. Columns 6 and 12 are the HSS seams &mdash;
+their anti-diagonal band is visibly shorter than every other column, on all three rows.
+Disk&nbsp;3 junction&nbsp;6 is the dead cell discussed in &sect;8; it has no band at all.</p>
+
+<TABLE BORDER="1" CELLPADDING="2" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH></TH><TH>J1</TH><TH>J2</TH><TH>J3</TH><TH>J4</TH><TH>J5</TH><TH style="background-color:#ffdddd">J6<br><small>seam</small></TH><TH>J7</TH><TH>J8</TH><TH>J9</TH><TH>J10</TH><TH>J11</TH><TH style="background-color:#ffdddd">J12<br><small>seam</small></TH></TR>
+<TR><TD BGCOLOR="#ccccee"><b>disk&nbsp;1</b></TD><TD><a href="plots/pairmap_D1_J01.png"><img src="plots/pairmap_D1_J01.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J02.png"><img src="plots/pairmap_D1_J02.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J03.png"><img src="plots/pairmap_D1_J03.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J04.png"><img src="plots/pairmap_D1_J04.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J05.png"><img src="plots/pairmap_D1_J05.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J06.png"><img src="plots/pairmap_D1_J06.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J07.png"><img src="plots/pairmap_D1_J07.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J08.png"><img src="plots/pairmap_D1_J08.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J09.png"><img src="plots/pairmap_D1_J09.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J10.png"><img src="plots/pairmap_D1_J10.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J11.png"><img src="plots/pairmap_D1_J11.png" height="105"></a></TD><TD><a href="plots/pairmap_D1_J12.png"><img src="plots/pairmap_D1_J12.png" height="105"></a></TD></TR>
+<TR><TD BGCOLOR="#ccccee"><b>disk&nbsp;2</b></TD><TD><a href="plots/pairmap_D2_J01.png"><img src="plots/pairmap_D2_J01.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J02.png"><img src="plots/pairmap_D2_J02.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J03.png"><img src="plots/pairmap_D2_J03.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J04.png"><img src="plots/pairmap_D2_J04.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J05.png"><img src="plots/pairmap_D2_J05.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J06.png"><img src="plots/pairmap_D2_J06.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J07.png"><img src="plots/pairmap_D2_J07.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J08.png"><img src="plots/pairmap_D2_J08.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J09.png"><img src="plots/pairmap_D2_J09.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J10.png"><img src="plots/pairmap_D2_J10.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J11.png"><img src="plots/pairmap_D2_J11.png" height="105"></a></TD><TD><a href="plots/pairmap_D2_J12.png"><img src="plots/pairmap_D2_J12.png" height="105"></a></TD></TR>
+<TR><TD BGCOLOR="#ccccee"><b>disk&nbsp;3</b></TD><TD><a href="plots/pairmap_D3_J01.png"><img src="plots/pairmap_D3_J01.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J02.png"><img src="plots/pairmap_D3_J02.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J03.png"><img src="plots/pairmap_D3_J03.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J04.png"><img src="plots/pairmap_D3_J04.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J05.png"><img src="plots/pairmap_D3_J05.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J06.png"><img src="plots/pairmap_D3_J06.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J07.png"><img src="plots/pairmap_D3_J07.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J08.png"><img src="plots/pairmap_D3_J08.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J09.png"><img src="plots/pairmap_D3_J09.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J10.png"><img src="plots/pairmap_D3_J10.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J11.png"><img src="plots/pairmap_D3_J11.png" height="105"></a></TD><TD><a href="plots/pairmap_D3_J12.png"><img src="plots/pairmap_D3_J12.png" height="105"></a></TD></TR>
+</TABLE>
+
+<H2>2b. Projected on the anti-diagonal</H2>
+
+<p>Define <b>s = strip_me + strip_neighbour</b>. It is the projection of the pair map onto
+its anti-diagonal, and it is the rawest one-dimensional quantity on this page.</p>
+
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR><TD><a href="plots/s_spectra.png"><img src="plots/s_spectra.png" height="200"></a></TD></TR>
+<TR><TD><b>Raw s, outer sensors, all four radial bands summed, all 12 junctions of each
+        disk overlaid.</b> Grey: the ten within-half junctions. Red: the two HSS seams.
+        Normalised to each curve's own s&nbsp;=&nbsp;0&ndash;3 integral, because cells
+        differ in occupancy by a factor 20 and the question is the <i>shape</i>. The ten
+        grey curves lie on top of one another with a peak at s&nbsp;=&nbsp;4&ndash;5; the
+        red curves peak at s&nbsp;=&nbsp;2 and are gone by s&nbsp;=&nbsp;4. Same picture on
+        all three disks. The numbers behind this figure are tabulated in &sect;9c.</TD></TR>
+</TABLE>
+
+<p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
+<b>The argument that is hard to escape, and it is already complete at this point.</b> An
+efficiency difference, an occupancy difference, or a normalisation error <i>scales</i> a
+spectrum. It cannot <i>move its edge</i>. The within-half spectra run out of pairs at
+s&nbsp;&asymp;&nbsp;5; the seam spectra run out at s&nbsp;&asymp;&nbsp;3. An overlap of
+width W produces pairs only up to s&nbsp;=&nbsp;W&minus;1, so the edge position <i>is</i>
+the width, measured without any of the machinery that could be biased. Everything after
+this section is quantifying an effect that is already visible in the raw counts.</p>
+
+<p>Note the seam curves are also genuine <i>peaks</i> standing over their own floor &mdash;
+a seam is not a junction where the overlap has been lost and only accidental coincidences
+remain. Its floor is in fact the <i>lower</i> of the two (1.8% against 7.4%).</p>
+
+<H2>2c. Turning that into a number</H2>
 
 <p>From each cell we extract a width <b>W in strips</b> by taking the pair centroid in s,
 correcting for the per-wedge edge-strip efficiency (measured from the per-wedge strip
@@ -115,21 +156,74 @@ W(r) [deg] = A<sub>in</sub> or A<sub>out</sub> &nbsp;+&nbsp; P &middot; K<sub>s<
 
 <ul>
   <li><b>A<sub>out</sub></b> &mdash; the outer-sensor overlap excess over the 1.0&deg;
-      design value. <i>r-independent</i>: this is where a rotation or an angular gap lands.
-      <b>This is the number the whole page is about.</b></li>
+      design value. <b>r-independent</b>: this is where a rotation or an angular gap lands,
+      and it is the number the whole page is about.</li>
   <li><b>A<sub>in</sub></b> &mdash; the same for the inner sensors, whose design overlap is
       exactly zero. Used here only as a <b>control</b>.</li>
-  <li><b>P</b> &mdash; the pair-sum of radial seatings, in cm. A radial shift changes the
-      apparent angle as 1/r, which is what separates it from a rotation.</li>
+  <li><b>P</b> &mdash; the pair-sum of the two wedges' radial seatings
+      (&rho;<sub>w</sub>&nbsp;+&nbsp;&rho;<sub>w+1</sub>), in cm. This is the
+      <b>r-dependent</b> term, and the 1/r is what separates a radial shift from a
+      rotation.</li>
+  <li><b>K<sub>s</sub></b> converts a radial displacement into the extra azimuthal overlap
+      it produces at radius r, in degrees per (cm of displacement / cm of radius). It is
+      not plain 1/r geometry: FST strips radiate from a <i>fan vertex</i>, and seating a
+      wedge inward moves that vertex &mdash; which is the only reason a radial shift shows
+      up as an azimuthal effect at all. From the exact sensor geometry,
+      <b>K<sub>in</sub>&nbsp;=&nbsp;126.54&deg;</b> and
+      <b>K<sub>out</sub>&nbsp;=&nbsp;130.66&deg;</b>; a simpler model that ignores the fan
+      gives 128. Derived on the
+      <a href="../FstOuterSensorOverlap/index.html">part&nbsp;1 page</a>.</li>
 </ul>
 
-<p>Inner and outer sit on the same wedge, so they share its rotation and its radial
-seating while having different mapping constants &mdash; which is why all 8 radial bands
-belong in one fit.</p>
+<p>Inner and outer sit on the same wedge, so they share its rotation and its radial seating
+while having different design pedestals and different K &mdash; which is why all 8 radial
+bands belong in one fit rather than two.</p>
 
 <HR>
 <a name="estimator"></a>
-<H1>3. The estimator, settled first &mdash; and the negative result</H1>
+<H1>3. How d<sub>w</sub> is recovered, and why it does not survive</H1>
+
+<H2>3a. From junction differences to per-wedge rotations</H2>
+
+<p>A junction does not measure a wedge. With wedge&nbsp;w rotated by d<sub>w</sub>, the
+junction between w and w+1 measures the <b>difference</b>
+d<sub>w</sub>&nbsp;&minus;&nbsp;d<sub>w+1</sub>, so 12 junctions give 12 differences and the
+question is how to get 12 rotations back out of them. Three steps:</p>
+
+<ol>
+  <li><b>Remove the pedestal.</b> Subtract the disk's mean A<sub>out</sub> from each
+      junction: &Delta;<sub>j</sub> = A<sub>out,j</sub> &minus;
+      &lang;A<sub>out</sub>&rang;. This is not optional. Going round a closed ring,
+      &Sigma;<sub>j</sub>(d<sub>j</sub>&nbsp;&minus;&nbsp;d<sub>j+1</sub>) = 0
+      <i>identically</i>, so the differences must sum to zero, and subtracting the mean is
+      what imposes it. The price is that any overlap common to all 12 junctions &mdash;
+      a design constant, a mapping offset, a method pedestal &mdash; is removed with it and
+      is simply not measurable here.</li>
+  <li><b>Walk round the ring.</b> Set d<sub>1</sub>&nbsp;=&nbsp;0 and apply
+      d<sub>j+1</sub> = d<sub>j</sub> &minus; &Delta;<sub>j</sub> for j = 1&hellip;11. That
+      is a cumulative sum, and it is the inverse of the first difference.</li>
+  <li><b>Fix the free constant.</b> Subtract the mean of the twelve d<sub>w</sub>, so the
+      answer is zero-mean.</li>
+</ol>
+
+<p style="background-color:#eeeeff; padding:6px; border:1px solid #99a;">
+<b>Why step 3 is needed, and why the inversion is otherwise unique.</b> The cyclic
+first-difference operator on a ring of n has eigenvalues
+1&nbsp;&minus;&nbsp;e<sup>2&pi;ik/n</sup>, which vanish only at k&nbsp;=&nbsp;0. Its rank is
+therefore n&minus;1 = 11 and its null space is exactly the constant vector &mdash; a
+<b>global rotation of all 12 wedges together</b>, which no overlap measurement can see,
+because rotating the whole disk moves no junction. So d<sub>w</sub> is determined uniquely
+up to that one constant, and zero-mean is just a convention for fixing it. The inversion
+itself is exact; there is nothing ill-posed about it.</p>
+
+<p style="background-color:#ffffcc; padding:6px; border:1px solid #999;">
+<b>The assumption it smuggles in.</b> Step 1 assumes all 12 junctions share one design
+overlap, so that what is left after removing the mean is rotation and nothing else. &sect;4
+shows two of them do not. Two equal offsets at j&nbsp;=&nbsp;6 and j&nbsp;=&nbsp;12 cumulative-sum
+into <i>exactly</i> a half-versus-half square wave, which is why the seam effect and a
+half-to-half rotation are the same parameter in this analysis (&sect;7).</p>
+
+<H2>3b. The two estimators</H2>
 
 <p>The centroid of s is contaminated by the edge strip, where
 <a href="../FstOuterSensorOverlap/index.html">part&nbsp;1</a> already found an 80&times;
@@ -144,10 +238,12 @@ excess of wide clusters two strips inside the wedge edge. So everything was comp
 size as the per-wedge rotation signal, so the first question is not "what is the rotation"
 but "does the rotation survive the method".</p>
 
+<H2>3c. The rotations do not survive the change</H2>
+
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR><TD><a href="plots/route_compare.png"><img src="plots/route_compare.png" height="200"></a></TD>
     <TD><a href="plots/method_bias.png"><img src="plots/method_bias.png" height="200"></a></TD></TR>
-<TR><TD width="50%"><b>It does not.</b> Per-wedge rotation from each route. The broad shape
+<TR><TD width="50%"><b>The rotations do not survive.</b> Per-wedge rotation from each route. The broad shape
     survives &mdash; including a visible step at the wedge&nbsp;6&rarr;7 half boundary,
     which is the seam effect leaking in &mdash; but individual wedges move by up to
     0.93&nbsp;strips.</TD>
@@ -167,7 +263,9 @@ the signal. Individual wedges change sign between routes (disk&nbsp;2 wedge&nbsp
 &minus;0.584&nbsp;&rarr;&nbsp;+0.100). <b>These numbers are not alignment constants.</b></TD></TR>
 </TABLE>
 
-<p>Route&nbsp;1 is nevertheless clearly the <i>better</i> estimator, not merely a
+<H2>3d. Route 1 is nevertheless the better estimator</H2>
+
+<p>Route&nbsp;1 is clearly the <i>better</i> estimator, not merely a
 cross-check, and that is an independent finding:</p>
 <ul>
   <li>the junction-to-junction scatter of A<sub>out</sub> within a half falls, by
@@ -189,15 +287,16 @@ route&nbsp;1</b>, with route&nbsp;0 shown alongside in every table.</p>
 
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR><TD><a href="plots/aout_per_junction.png"><img src="plots/aout_per_junction.png" height="200"></a></TD></TR>
-<TR><TD><b>A<sub>out</sub> per junction, all three disks.</b> Filled black: within-half
-        junctions, route&nbsp;1. <b>Filled red: the two HSS seams</b>. Open blue:
-        route&nbsp;0 for comparison. Open orange: junctions with fewer than 8 usable radial
-        bands, excluded everywhere. The seams sit far below the within-half band on every
-        disk, in both routes.</TD></TR>
+<TR><TD><b>A<sub>out</sub> per junction, all three disks, route&nbsp;1.</b> Filled black:
+        within-half junctions. <b>Filled red: the two HSS seams.</b> Open orange: junctions
+        with fewer than 8 usable radial bands, excluded everywhere. The seams sit far below
+        the within-half band on every disk. (Route&nbsp;0 is not drawn here; &sect;3
+        compares the two routes, and the same seam ordering holds in both &mdash;
+        see &sect;5c.)</TD></TR>
 </TABLE>
 
 <TABLE BORDER="1" CELLPADDING="5" CELLSPACING="0">
-<TR BGCOLOR="#ccccee"><TH>disk</TH><TH>seam junctions<br>A_out [deg]</TH><TH>within-half mean<br>A_out [deg]</TH><TH>deficit<br>[deg]</TH><TH>deficit<br>[strips]</TH><TH>deficit at r=22 cm<br>[mm]</TH></TR>
+<TR BGCOLOR="#ccccee"><TH>disk</TH><TH>seam junctions<br>A_out [deg]</TH><TH>within-half mean<br>A_out [deg]</TH><TH>seam &minus; within-half<br>[deg of &phi;]</TH><TH>same, in strips<br>[&div; 0.234375&deg;]</TH><TH>same, as arc length<br>at r = 22 cm [mm]</TH></TR>
 <TR><TD align=center>1</TD><TD align=right>+0.0415  (n=2)</TD><TD align=right>+0.2873  (n=10)</TD><TD align=right><b>-0.2458</b></TD><TD align=right>-1.049</TD><TD align=right>-0.94</TD></TR>
 <TR><TD align=center>2</TD><TD align=right>-0.0057  (n=2)</TD><TD align=right>+0.2781  (n=10)</TD><TD align=right><b>-0.2837</b></TD><TD align=right>-1.211</TD><TD align=right>-1.09</TD></TR>
 <TR><TD align=center>3</TD><TD align=right>+0.0336  (n=1)</TD><TD align=right>+0.2749  (n=9)</TD><TD align=right><b>-0.2413</b></TD><TD align=right>-1.029</TD><TD align=right>-0.93</TD></TR>
@@ -205,48 +304,33 @@ route&nbsp;1</b>, with route&nbsp;0 shown alongside in every table.</p>
 </TABLE>
 
 
-<p>Converted at the outer sensors' mean radius r&nbsp;=&nbsp;22&nbsp;cm. The three disks
-agree to within 0.04&deg; of each other on a 0.26&deg; effect.</p>
+<p style="background-color:#eeeeff; padding:6px; border:1px solid #99a;">
+<b>What the three right-hand columns are, since they are the same number three times.</b>
+All of them are <b>A<sub>out</sub>(seam) &minus; A<sub>out</sub>(within-half)</b>, a
+difference of the <b>r-independent</b> fit term of &sect;2c. The r-dependent part of the
+fit is P, and it does not enter here at all.
+<ul>
+  <li><b>deg of &phi;</b> &mdash; the fitted quantity itself, an azimuthal angle.</li>
+  <li><b>strips</b> &mdash; the same angle divided by the strip pitch, which is itself an
+      angle (30/128 = 0.234375&deg;) and not a length. <b>So this column is also
+      r-independent</b>: one strip means one strip at every radius.</li>
+  <li><b>mm at r = 22 cm</b> &mdash; the same angle as an arc length, purely to give a
+      physical feel for the size. <b>This is the only r-dependent column</b>, and the
+      radius in it is a choice, not a measurement: 22&nbsp;cm is the mean radius of the
+      outer sensors. At the inner edge of the outer silicon (16.5&nbsp;cm) the same angle
+      is 0.75&nbsp;mm; at the outer edge (28&nbsp;cm), 1.27&nbsp;mm.</li>
+</ul>
+The three disks agree to within 0.04&deg; of each other on a 0.26&deg; effect.</p>
 
 <HR>
 <a name="convince"></a>
-<H1>5. Why this is real: five independent checks</H1>
+<H1>5. Why this is real: four further checks</H1>
 
-<H2>5a. The raw spectra, with no fit anywhere near them</H2>
+<p>The main argument is already made in <a href="#method">&sect;2b</a>, in raw counts: an
+efficiency or normalisation difference scales a spectrum but cannot move its edge, and the
+seam spectra end two strips earlier. These four checks are what remains after that.</p>
 
-<p>This is the check that should carry the most weight, because it uses no efficiency
-correction, no floor subtraction and no fit &mdash; just histogrammed counts.</p>
-
-<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
-<TR><TD><a href="plots/s_spectra.png"><img src="plots/s_spectra.png" height="200"></a></TD></TR>
-<TR><TD><b>Raw s = strip_me + strip_neighbour, outer sensors, all four radial bands summed,
-        all 12 junctions of each disk overlaid.</b> Grey: the ten within-half junctions.
-        Red: the two HSS seams. Normalised to each curve's own s&nbsp;=&nbsp;0&ndash;3
-        integral, because cells differ in occupancy by a factor 20 and the question is the
-        <i>shape</i>. The ten grey curves lie on top of one another with a peak at
-        s&nbsp;=&nbsp;4&ndash;5; the red curves peak at s&nbsp;=&nbsp;2 and are gone by
-        s&nbsp;=&nbsp;4. Same picture on all three disks.</TD></TR>
-<TR><TD><a href="plots/s_spectra_pair.png"><img src="plots/s_spectra_pair.png" height="200"></a></TD></TR>
-<TR><TD>The same thing as a single clean pair, disk&nbsp;2. Both curves are genuine peaks
-        standing over their own floor &mdash; the seam is <b>not</b> a junction where the
-        overlap has been lost and only accidentals remain. Its floor is in fact the
-        <i>lower</i> of the two (1.8% against 7.4%).</TD></TR>
-</TABLE>
-
-<p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
-<b>The argument that is hard to escape.</b> An efficiency difference, an occupancy
-difference, or a normalisation error <i>scales</i> a spectrum. It cannot <i>move its
-edge</i>. The within-half spectra run out of pairs at s&nbsp;&asymp;&nbsp;5; the seam
-spectra run out at s&nbsp;&asymp;&nbsp;3. An overlap of width W produces pairs only up to
-s&nbsp;=&nbsp;W&minus;1, so the edge position <i>is</i> the width, measured without any of
-the machinery that could be biased. The seam overlap really is narrower.</p>
-
-<p>The raw edge moves by about 2 strips while the fitted width moves by 1.1. These are
-different statistics &mdash; the fitted W is an efficiency-corrected, floor-subtracted
-centroid and the edge is the extreme of the distribution &mdash; so they are expected to
-agree in sign and order, not exactly. The fitted number is the one quoted.</p>
-
-<H2>5b. It reproduces on three independently mounted disks</H2>
+<H2>5a. It reproduces on three independently mounted disks</H2>
 
 <p>The three FST disks were assembled and installed separately. The seam deficit is
 &minus;0.246, &minus;0.284 and &minus;0.241&deg; on disks 1, 2 and 3. A mistake in the
@@ -254,31 +338,34 @@ analysis would apply to all three identically &mdash; but so would a real featur
 the halves are built, which is the point: <b>this is a statement about the half-support
 structure, and all three disks use the same design of it</b>.</p>
 
-<H2>5c. The two groups do not overlap at all</H2>
+<H2>5b. The two groups do not overlap at all</H2>
 
-<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
-<TR><TD><a href="plots/closure.png"><img src="plots/closure.png" height="200"></a></TD></TR>
-<TR><TD>Left: A<sub>out</sub> minus each disk's mean. Right: every usable junction as one
-        entry. <b>All 5 seam junctions fall below +0.051&deg;; all 29 within-half junctions
-        fall above +0.114&deg;.</b> There is a clear empty gap between the groups. If the
-        half-boundary label were unrelated to A<sub>out</sub>, the chance that the 5 labelled
-        junctions are the 5 lowest of 34 is 1/C(34,5)&nbsp;=&nbsp;<b>3.6&times;10<sup>&minus;6</sup></b>.</TD></TR>
+<p>Taking all 34 usable junctions and splitting them by the half-boundary label, which
+comes from <tt>StFstDb::halfId</tt> and owes nothing to this data:</p>
+
+<TABLE BORDER="1" CELLPADDING="5" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH>group</TH><TH>n</TH><TH>A_out range [deg]</TH></TR>
+<TR BGCOLOR="#ffdddd"><TD>HSS seams</TD><TD align=center>5</TD><TD align=center><b>all below +0.0513</b></TD></TR>
+<TR><TD>within half</TD><TD align=center>29</TD><TD align=center><b>all above +0.1138</b></TD></TR>
+<TR BGCOLOR="#eeeeff"><TD colspan=3>An empty gap of 0.062&deg; separates them, with no
+    member of either group inside it. If the label were unrelated to A<sub>out</sub>, the
+    chance that the 5 labelled junctions are the 5 lowest of 34 is
+    1/C(34,5)&nbsp;=&nbsp;<b>3.6&times;10<sup>&minus;6</sup></b>.</TD></TR>
 </TABLE>
 
 <p style="background-color:#ffffcc; padding:6px; border:1px solid #999;">
-<b>Two things on that figure that are bookkeeping, not evidence.</b> The twelve deviations
-summing to zero is an identity &mdash; a deviation from a mean always does. And the
-&minus;5:1 ratio between the seam deficit and the within-half excess follows automatically
-from 2 seams against 10 junctions once each group is internally uniform. Neither is a
-measurement, and neither is used as one. The evidence is the separation in the right panel
-and the raw spectra in &sect;5a.</p>
+<b>One thing that looks like evidence and is not.</b> The twelve per-disk deviations from
+the mean sum to zero, and the seam deficit is exactly &minus;5&times; the within-half
+excess. Both are <b>identities</b> &mdash; a deviation from a mean always sums to zero, and
+the &minus;5:1 ratio follows from 2 seams against 10 junctions once each group is
+internally uniform. Neither is used as evidence anywhere on this page.</p>
 
-<H2>5d. It survives the estimator change that destroys the rotations</H2>
+<H2>5c. It survives the estimator change that destroys the rotations</H2>
 
 <p>The seam junctions are the lowest A<sub>out</sub> of their disk in <b>both</b> routes.
 The deficit is <b>&minus;0.2592&deg; in route&nbsp;1 and &minus;0.3056&deg; in
 route&nbsp;0</b> &mdash; it moves by 0.046&deg;, about 18%, under an estimator change that
-scrambles the per-wedge rotations by 55&ndash;100% of their own size (&sect;3).</p>
+scrambles the per-wedge rotations by 55&ndash;100% of their own size (&sect;3c).</p>
 
 <p style="background-color:#ffffcc; padding:6px; border:1px solid #999;">
 <b>To be clear about what this does and does not establish.</b> The per-cell method
@@ -287,24 +374,31 @@ deficit. The seam result does not survive because the systematic is small; it su
 because the systematic is <b>common to seam and within-half cells</b> and therefore cancels
 in the difference, which the two routes agreeing to 18% is the direct evidence for. The
 rotations fail precisely because the same systematic is <i>not</i> common from junction to
-junction. This is also why &sect;5a matters so much: the raw edge position carries none of
+junction. This is also why &sect;2b matters so much: the raw edge position carries none of
 this systematic at all.</p>
 
-<H2>5e. The control: the inner sensors show no seam structure</H2>
+<H2>5d. The control: the inner sensors show no seam structure</H2>
 
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR><TD><a href="plots/w_vs_r.png"><img src="plots/w_vs_r.png" height="200"></a></TD></TR>
+<TR><TD>The same point as a width-versus-radius plot, route&nbsp;1, all usable junctions.
+        Red: the HSS seams. <b>Left of the dashed line (inner sensors) the red curves sit
+        inside the grey band; right of it (outer sensors) they drop clean out of the
+        bottom of it.</b> The seam effect switches on exactly where the real overlap
+        does.</TD></TR>
 <TR><TD><a href="plots/ain_control.png"><img src="plots/ain_control.png" height="200"></a></TD></TR>
 <TR><TD>A<sub>in</sub>, the inner-sensor apparent overlap, route&nbsp;1. It sits at
         1.44&deg; essentially everywhere &mdash; including at junctions 6 and 12, which are
         <b>not</b> special here. So the seam effect is confined to the outer sensors, where
-        the real overlap lives, and is not some disk-wide artefact of the seam cells'
-        occupancy or efficiency, which would have hit both sensors.</TD></TR>
+        the real overlap lives, and is not some artefact of the seam cells' occupancy or
+        efficiency, which would have hit both sensors. This is also why the tables in
+        &sect;9 shade only the <i>outer</i> cells of a seam junction.</TD></TR>
 </TABLE>
 
 <p>(The uniform 1.44&deg; itself is <i>not</i> a measured inner overlap: the inner sensors
 are 128 pitches = exactly 30&deg; and cannot overlap at all. It is the method's pedestal
-&mdash; charge sharing and accidentals &mdash; and its being flat to &plusmn;0.05&deg; over
-30 junctions is what makes it a good control. The four low outliers are the same four
+&mdash; charge sharing and accidentals &mdash; and its being flat to &plusmn;0.051&deg;
+over 30 junctions is what makes it a good control. The four low outliers are the same four
 junctions that carry an anomalous P, and are flagged in the tables.)</p>
 
 <HR>
@@ -399,7 +493,8 @@ measurement, not two.</b></p>
 <p><b>ROUTE 1 (edge strip dropped) &mdash; the estimator used for every result on this page</b> &mdash; W in STRIPS per cell. r0&ndash;r3 are the inner
 sensor (band centres 6.44, 9.31, 12.19, 15.06&nbsp;cm), r4&ndash;r7 the outer
 (17.94, 20.81, 23.69, 26.56&nbsp;cm). A dash is a cell with too few pairs.
-Seam junctions are shaded.</p>
+Shading marks the <b>outer</b> cells of the two seam junctions, which is
+where the effect lives; their inner cells are ordinary and are left plain.</p>
 <TABLE BORDER="1" CELLPADDING="3" CELLSPACING="0" style="font-family:monospace;font-size:90%">
 <TR BGCOLOR="#ccccee"><TH>disk</TH><TH>junction</TH><TH>wedges</TH><TH>r0</TH><TH>r1</TH><TH>r2</TH><TH>r3</TH><TH>r4</TH><TH>r5</TH><TH>r6</TH><TH>r7</TH><TH>pairs at r7</TH></TR>
 <TR><TD>1</TD><TD>1</TD><TD>1|2</TD><TD align=right>5.966</TD><TD align=right>5.986</TD><TD align=right>5.917</TD><TD align=right>6.279</TD><TD align=right>5.685</TD><TD align=right>5.592</TD><TD align=right>5.474</TD><TD align=right>5.389</TD><TD align=right>52077</TD></TR>
@@ -407,43 +502,44 @@ Seam junctions are shaded.</p>
 <TR><TD>1</TD><TD>3</TD><TD>3|4</TD><TD align=right>6.150</TD><TD align=right>6.128</TD><TD align=right>6.059</TD><TD align=right>6.077</TD><TD align=right>5.154</TD><TD align=right>5.335</TD><TD align=right>5.401</TD><TD align=right>5.351</TD><TD align=right>56894</TD></TR>
 <TR><TD>1</TD><TD>4</TD><TD>4|5</TD><TD align=right>4.845</TD><TD align=right>4.529</TD><TD align=right>5.065</TD><TD align=right>5.770</TD><TD align=right>5.239</TD><TD align=right>5.167</TD><TD align=right>5.053</TD><TD align=right>4.867</TD><TD align=right>39322</TD></TR>
 <TR><TD>1</TD><TD>5</TD><TD>5|6</TD><TD align=right>6.042</TD><TD align=right>6.143</TD><TD align=right>5.870</TD><TD align=right>5.955</TD><TD align=right>5.482</TD><TD align=right>5.469</TD><TD align=right>5.357</TD><TD align=right>5.297</TD><TD align=right>33612</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>1</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>6.342</TD><TD align=right>6.096</TD><TD align=right>6.080</TD><TD align=right>6.518</TD><TD align=right>4.556</TD><TD align=right>4.512</TD><TD align=right>4.220</TD><TD align=right>4.352</TD><TD align=right>35392</TD></TR>
+<TR><TD>1</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>6.342</TD><TD align=right>6.096</TD><TD align=right>6.080</TD><TD align=right>6.518</TD><TD align=right BGCOLOR="#ffdddd">4.556</TD><TD align=right BGCOLOR="#ffdddd">4.512</TD><TD align=right BGCOLOR="#ffdddd">4.220</TD><TD align=right BGCOLOR="#ffdddd">4.352</TD><TD align=right>35392</TD></TR>
 <TR><TD>1</TD><TD>7</TD><TD>7|8</TD><TD align=right>6.009</TD><TD align=right>6.063</TD><TD align=right>6.086</TD><TD align=right>6.088</TD><TD align=right>5.128</TD><TD align=right>5.315</TD><TD align=right>5.379</TD><TD align=right>5.362</TD><TD align=right>46123</TD></TR>
 <TR><TD>1</TD><TD>8</TD><TD>8|9</TD><TD align=right>4.494</TD><TD align=right>5.241</TD><TD align=right>5.644</TD><TD align=right>5.900</TD><TD align=right>5.472</TD><TD align=right>5.282</TD><TD align=right>5.243</TD><TD align=right>5.122</TD><TD align=right>50737</TD></TR>
 <TR><TD>1</TD><TD>9</TD><TD>9|10</TD><TD align=right>5.947</TD><TD align=right>5.989</TD><TD align=right>5.991</TD><TD align=right>6.229</TD><TD align=right>5.658</TD><TD align=right>5.478</TD><TD align=right>5.451</TD><TD align=right>5.445</TD><TD align=right>52158</TD></TR>
 <TR><TD>1</TD><TD>10</TD><TD>10|11</TD><TD align=right>4.587</TD><TD align=right>5.771</TD><TD align=right>5.783</TD><TD align=right>5.784</TD><TD align=right>5.350</TD><TD align=right>5.248</TD><TD align=right>5.263</TD><TD align=right>5.222</TD><TD align=right>58186</TD></TR>
 <TR><TD>1</TD><TD>11</TD><TD>11|12</TD><TD align=right>5.986</TD><TD align=right>6.014</TD><TD align=right>5.911</TD><TD align=right>6.049</TD><TD align=right>5.445</TD><TD align=right>5.462</TD><TD align=right>5.406</TD><TD align=right>5.350</TD><TD align=right>46959</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>1</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>6.396</TD><TD align=right>6.388</TD><TD align=right>6.234</TD><TD align=right>6.267</TD><TD align=right>5.116</TD><TD align=right>4.502</TD><TD align=right>4.218</TD><TD align=right>4.524</TD><TD align=right>38190</TD></TR>
+<TR><TD>1</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>6.396</TD><TD align=right>6.388</TD><TD align=right>6.234</TD><TD align=right>6.267</TD><TD align=right BGCOLOR="#ffdddd">5.116</TD><TD align=right BGCOLOR="#ffdddd">4.502</TD><TD align=right BGCOLOR="#ffdddd">4.218</TD><TD align=right BGCOLOR="#ffdddd">4.524</TD><TD align=right>38190</TD></TR>
 <TR><TD>2</TD><TD>1</TD><TD>1|2</TD><TD align=right>4.529</TD><TD align=right>5.009</TD><TD align=right>5.007</TD><TD align=right>5.543</TD><TD align=right>5.580</TD><TD align=right>5.425</TD><TD align=right>5.346</TD><TD align=right>5.447</TD><TD align=right>63558</TD></TR>
 <TR><TD>2</TD><TD>2</TD><TD>2|3</TD><TD align=right>5.965</TD><TD align=right>5.993</TD><TD align=right>5.997</TD><TD align=right>6.118</TD><TD align=right>5.505</TD><TD align=right>5.503</TD><TD align=right>5.437</TD><TD align=right>5.143</TD><TD align=right>59065</TD></TR>
 <TR><TD>2</TD><TD>3</TD><TD>3|4</TD><TD align=right>5.401</TD><TD align=right>4.158</TD><TD align=right>4.135</TD><TD align=right>4.684</TD><TD align=right>6.076</TD><TD align=right>5.927</TD><TD align=right>5.566</TD><TD align=right>5.382</TD><TD align=right>66394</TD></TR>
 <TR><TD>2</TD><TD>4</TD><TD>4|5</TD><TD align=right>6.037</TD><TD align=right>6.005</TD><TD align=right>6.150</TD><TD align=right>6.201</TD><TD align=right>5.015</TD><TD align=right>5.204</TD><TD align=right>5.177</TD><TD align=right>4.988</TD><TD align=right>58248</TD></TR>
 <TR><TD>2</TD><TD>5</TD><TD>5|6</TD><TD align=right>5.070</TD><TD align=right>5.616</TD><TD align=right>5.590</TD><TD align=right>5.882</TD><TD align=right>5.628</TD><TD align=right>5.478</TD><TD align=right>5.378</TD><TD align=right>5.326</TD><TD align=right>64289</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>2</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>6.570</TD><TD align=right>6.601</TD><TD align=right>6.419</TD><TD align=right>6.409</TD><TD align=right>4.703</TD><TD align=right>4.603</TD><TD align=right>4.359</TD><TD align=right>4.404</TD><TD align=right>36395</TD></TR>
+<TR><TD>2</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>6.570</TD><TD align=right>6.601</TD><TD align=right>6.419</TD><TD align=right>6.409</TD><TD align=right BGCOLOR="#ffdddd">4.703</TD><TD align=right BGCOLOR="#ffdddd">4.603</TD><TD align=right BGCOLOR="#ffdddd">4.359</TD><TD align=right BGCOLOR="#ffdddd">4.404</TD><TD align=right>36395</TD></TR>
 <TR><TD>2</TD><TD>7</TD><TD>7|8</TD><TD align=right>4.500</TD><TD align=right>5.320</TD><TD align=right>5.541</TD><TD align=right>5.770</TD><TD align=right>5.747</TD><TD align=right>5.736</TD><TD align=right>5.466</TD><TD align=right>5.389</TD><TD align=right>54827</TD></TR>
 <TR><TD>2</TD><TD>8</TD><TD>8|9</TD><TD align=right>6.132</TD><TD align=right>5.951</TD><TD align=right>5.924</TD><TD align=right>6.057</TD><TD align=right>5.336</TD><TD align=right>5.432</TD><TD align=right>5.429</TD><TD align=right>5.271</TD><TD align=right>52268</TD></TR>
 <TR><TD>2</TD><TD>9</TD><TD>9|10</TD><TD align=right>6.076</TD><TD align=right>4.253</TD><TD align=right>4.204</TD><TD align=right>5.233</TD><TD align=right>5.671</TD><TD align=right>5.597</TD><TD align=right>5.395</TD><TD align=right>5.350</TD><TD align=right>56839</TD></TR>
 <TR><TD>2</TD><TD>10</TD><TD>10|11</TD><TD align=right>6.015</TD><TD align=right>5.999</TD><TD align=right>6.041</TD><TD align=right>6.318</TD><TD align=right>4.908</TD><TD align=right>5.075</TD><TD align=right>4.982</TD><TD align=right>4.977</TD><TD align=right>56893</TD></TR>
 <TR><TD>2</TD><TD>11</TD><TD>11|12</TD><TD align=right>4.639</TD><TD align=right>5.727</TD><TD align=right>5.638</TD><TD align=right>5.785</TD><TD align=right>5.629</TD><TD align=right>5.341</TD><TD align=right>5.290</TD><TD align=right>4.938</TD><TD align=right>68310</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>2</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>6.551</TD><TD align=right>6.505</TD><TD align=right>6.499</TD><TD align=right>6.378</TD><TD align=right>3.846</TD><TD align=right>3.977</TD><TD align=right>4.004</TD><TD align=right>4.478</TD><TD align=right>46726</TD></TR>
+<TR><TD>2</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>6.551</TD><TD align=right>6.505</TD><TD align=right>6.499</TD><TD align=right>6.378</TD><TD align=right BGCOLOR="#ffdddd">3.846</TD><TD align=right BGCOLOR="#ffdddd">3.977</TD><TD align=right BGCOLOR="#ffdddd">4.004</TD><TD align=right BGCOLOR="#ffdddd">4.478</TD><TD align=right>46726</TD></TR>
 <TR><TD>3</TD><TD>1</TD><TD>1|2</TD><TD align=right>6.150</TD><TD align=right>6.004</TD><TD align=right>6.114</TD><TD align=right>6.191</TD><TD align=right>5.483</TD><TD align=right>5.416</TD><TD align=right>5.604</TD><TD align=right>5.746</TD><TD align=right>17211</TD></TR>
 <TR><TD>3</TD><TD>2</TD><TD>2|3</TD><TD align=right>6.142</TD><TD align=right>4.434</TD><TD align=right>4.190</TD><TD align=right>4.738</TD><TD align=right>5.440</TD><TD align=right>5.321</TD><TD align=right>5.444</TD><TD align=right>5.420</TD><TD align=right>25058</TD></TR>
 <TR><TD>3</TD><TD>3</TD><TD>3|4</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>7.023</TD><TD align=right>5.939</TD><TD align=right>5.891</TD><TD align=right>5.621</TD><TD align=right>5.513</TD><TD align=right>65360</TD></TR>
 <TR><TD>3</TD><TD>4</TD><TD>4|5</TD><TD align=right>5.165</TD><TD align=right>4.236</TD><TD align=right>4.450</TD><TD align=right>5.085</TD><TD align=right>5.307</TD><TD align=right>5.314</TD><TD align=right>5.291</TD><TD align=right>5.162</TD><TD align=right>71679</TD></TR>
 <TR><TD>3</TD><TD>5</TD><TD>5|6</TD><TD align=right>6.317</TD><TD align=right>6.240</TD><TD align=right>6.155</TD><TD align=right>6.200</TD><TD align=right>5.208</TD><TD align=right>5.459</TD><TD align=right>5.519</TD><TD align=right>5.482</TD><TD align=right>60548</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>3</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>6.630</TD><TD align=right>6.516</TD><TD align=right>6.294</TD><TD align=right>6.394</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>7.087</TD><TD align=right>1782</TD></TR>
+<TR><TD>3</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>6.630</TD><TD align=right>6.516</TD><TD align=right>6.294</TD><TD align=right>6.394</TD><TD align=right BGCOLOR="#ffdddd">&ndash;</TD><TD align=right BGCOLOR="#ffdddd">&ndash;</TD><TD align=right BGCOLOR="#ffdddd">&ndash;</TD><TD align=right BGCOLOR="#ffdddd">7.087</TD><TD align=right>1782</TD></TR>
 <TR><TD>3</TD><TD>7</TD><TD>7|8</TD><TD align=right>6.324</TD><TD align=right>6.137</TD><TD align=right>6.104</TD><TD align=right>6.180</TD><TD align=right>5.098</TD><TD align=right>5.335</TD><TD align=right>5.441</TD><TD align=right>5.446</TD><TD align=right>56012</TD></TR>
 <TR><TD>3</TD><TD>8</TD><TD>8|9</TD><TD align=right>4.870</TD><TD align=right>4.704</TD><TD align=right>5.225</TD><TD align=right>5.773</TD><TD align=right>5.256</TD><TD align=right>5.374</TD><TD align=right>5.301</TD><TD align=right>5.250</TD><TD align=right>57337</TD></TR>
 <TR><TD>3</TD><TD>9</TD><TD>9|10</TD><TD align=right>4.724</TD><TD align=right>4.568</TD><TD align=right>5.634</TD><TD align=right>5.844</TD><TD align=right>5.614</TD><TD align=right>5.547</TD><TD align=right>5.526</TD><TD align=right>5.455</TD><TD align=right>54389</TD></TR>
 <TR><TD>3</TD><TD>10</TD><TD>10|11</TD><TD align=right>4.643</TD><TD align=right>5.152</TD><TD align=right>5.405</TD><TD align=right>5.767</TD><TD align=right>5.425</TD><TD align=right>5.325</TD><TD align=right>5.283</TD><TD align=right>5.107</TD><TD align=right>63482</TD></TR>
 <TR><TD>3</TD><TD>11</TD><TD>11|12</TD><TD align=right>6.110</TD><TD align=right>6.001</TD><TD align=right>5.986</TD><TD align=right>6.146</TD><TD align=right>5.676</TD><TD align=right>5.559</TD><TD align=right>5.555</TD><TD align=right>5.538</TD><TD align=right>63003</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>3</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>6.582</TD><TD align=right>6.641</TD><TD align=right>6.181</TD><TD align=right>6.369</TD><TD align=right>4.066</TD><TD align=right>4.425</TD><TD align=right>4.386</TD><TD align=right>5.040</TD><TD align=right>54139</TD></TR>
+<TR><TD>3</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>6.582</TD><TD align=right>6.641</TD><TD align=right>6.181</TD><TD align=right>6.369</TD><TD align=right BGCOLOR="#ffdddd">4.066</TD><TD align=right BGCOLOR="#ffdddd">4.425</TD><TD align=right BGCOLOR="#ffdddd">4.386</TD><TD align=right BGCOLOR="#ffdddd">5.040</TD><TD align=right>54139</TD></TR>
 </TABLE>
 <p>&nbsp;</p>
 <p><b>ROUTE 0 (centroid over all d) &mdash; shown so the method dependence can be checked by eye</b> &mdash; W in STRIPS per cell. r0&ndash;r3 are the inner
 sensor (band centres 6.44, 9.31, 12.19, 15.06&nbsp;cm), r4&ndash;r7 the outer
 (17.94, 20.81, 23.69, 26.56&nbsp;cm). A dash is a cell with too few pairs.
-Seam junctions are shaded.</p>
+Shading marks the <b>outer</b> cells of the two seam junctions, which is
+where the effect lives; their inner cells are ordinary and are left plain.</p>
 <TABLE BORDER="1" CELLPADDING="3" CELLSPACING="0" style="font-family:monospace;font-size:90%">
 <TR BGCOLOR="#ccccee"><TH>disk</TH><TH>junction</TH><TH>wedges</TH><TH>r0</TH><TH>r1</TH><TH>r2</TH><TH>r3</TH><TH>r4</TH><TH>r5</TH><TH>r6</TH><TH>r7</TH><TH>pairs at r7</TH></TR>
 <TR><TD>1</TD><TD>1</TD><TD>1|2</TD><TD align=right>2.699</TD><TD align=right>2.803</TD><TD align=right>2.583</TD><TD align=right>3.007</TD><TD align=right>5.597</TD><TD align=right>5.486</TD><TD align=right>5.350</TD><TD align=right>5.151</TD><TD align=right>52077</TD></TR>
@@ -451,37 +547,37 @@ Seam junctions are shaded.</p>
 <TR><TD>1</TD><TD>3</TD><TD>3|4</TD><TD align=right>3.786</TD><TD align=right>3.600</TD><TD align=right>3.710</TD><TD align=right>3.901</TD><TD align=right>5.000</TD><TD align=right>5.223</TD><TD align=right>5.274</TD><TD align=right>5.103</TD><TD align=right>56894</TD></TR>
 <TR><TD>1</TD><TD>4</TD><TD>4|5</TD><TD align=right>4.435</TD><TD align=right>3.038</TD><TD align=right>2.769</TD><TD align=right>2.583</TD><TD align=right>5.082</TD><TD align=right>5.007</TD><TD align=right>4.876</TD><TD align=right>4.604</TD><TD align=right>39322</TD></TR>
 <TR><TD>1</TD><TD>5</TD><TD>5|6</TD><TD align=right>4.445</TD><TD align=right>4.369</TD><TD align=right>4.160</TD><TD align=right>4.200</TD><TD align=right>5.358</TD><TD align=right>5.329</TD><TD align=right>5.224</TD><TD align=right>5.062</TD><TD align=right>33612</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>1</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>5.491</TD><TD align=right>5.079</TD><TD align=right>4.824</TD><TD align=right>5.057</TD><TD align=right>3.484</TD><TD align=right>3.362</TD><TD align=right>3.535</TD><TD align=right>3.667</TD><TD align=right>35392</TD></TR>
+<TR><TD>1</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>5.491</TD><TD align=right>5.079</TD><TD align=right>4.824</TD><TD align=right>5.057</TD><TD align=right BGCOLOR="#ffdddd">3.484</TD><TD align=right BGCOLOR="#ffdddd">3.362</TD><TD align=right BGCOLOR="#ffdddd">3.535</TD><TD align=right BGCOLOR="#ffdddd">3.667</TD><TD align=right>35392</TD></TR>
 <TR><TD>1</TD><TD>7</TD><TD>7|8</TD><TD align=right>3.645</TD><TD align=right>2.990</TD><TD align=right>2.744</TD><TD align=right>2.968</TD><TD align=right>4.994</TD><TD align=right>5.200</TD><TD align=right>5.255</TD><TD align=right>5.105</TD><TD align=right>46123</TD></TR>
 <TR><TD>1</TD><TD>8</TD><TD>8|9</TD><TD align=right>3.864</TD><TD align=right>2.773</TD><TD align=right>2.645</TD><TD align=right>2.600</TD><TD align=right>5.387</TD><TD align=right>5.174</TD><TD align=right>5.120</TD><TD align=right>4.870</TD><TD align=right>50737</TD></TR>
 <TR><TD>1</TD><TD>9</TD><TD>9|10</TD><TD align=right>2.726</TD><TD align=right>2.717</TD><TD align=right>2.387</TD><TD align=right>2.736</TD><TD align=right>5.575</TD><TD align=right>5.386</TD><TD align=right>5.334</TD><TD align=right>5.170</TD><TD align=right>52158</TD></TR>
 <TR><TD>1</TD><TD>10</TD><TD>10|11</TD><TD align=right>3.120</TD><TD align=right>2.521</TD><TD align=right>2.455</TD><TD align=right>2.498</TD><TD align=right>5.298</TD><TD align=right>5.164</TD><TD align=right>5.157</TD><TD align=right>4.960</TD><TD align=right>58186</TD></TR>
 <TR><TD>1</TD><TD>11</TD><TD>11|12</TD><TD align=right>2.727</TD><TD align=right>2.784</TD><TD align=right>2.444</TD><TD align=right>2.590</TD><TD align=right>5.364</TD><TD align=right>5.354</TD><TD align=right>5.305</TD><TD align=right>5.119</TD><TD align=right>46959</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>1</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>5.432</TD><TD align=right>5.230</TD><TD align=right>5.365</TD><TD align=right>5.390</TD><TD align=right>3.491</TD><TD align=right>3.433</TD><TD align=right>3.654</TD><TD align=right>3.837</TD><TD align=right>38190</TD></TR>
+<TR><TD>1</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>5.432</TD><TD align=right>5.230</TD><TD align=right>5.365</TD><TD align=right>5.390</TD><TD align=right BGCOLOR="#ffdddd">3.491</TD><TD align=right BGCOLOR="#ffdddd">3.433</TD><TD align=right BGCOLOR="#ffdddd">3.654</TD><TD align=right BGCOLOR="#ffdddd">3.837</TD><TD align=right>38190</TD></TR>
 <TR><TD>2</TD><TD>1</TD><TD>1|2</TD><TD align=right>3.822</TD><TD align=right>2.960</TD><TD align=right>2.863</TD><TD align=right>2.747</TD><TD align=right>5.469</TD><TD align=right>5.311</TD><TD align=right>5.216</TD><TD align=right>5.143</TD><TD align=right>63558</TD></TR>
 <TR><TD>2</TD><TD>2</TD><TD>2|3</TD><TD align=right>2.672</TD><TD align=right>2.765</TD><TD align=right>2.744</TD><TD align=right>3.139</TD><TD align=right>5.410</TD><TD align=right>5.372</TD><TD align=right>5.300</TD><TD align=right>4.888</TD><TD align=right>59065</TD></TR>
 <TR><TD>2</TD><TD>3</TD><TD>3|4</TD><TD align=right>5.116</TD><TD align=right>3.669</TD><TD align=right>3.361</TD><TD align=right>2.982</TD><TD align=right>5.992</TD><TD align=right>5.808</TD><TD align=right>5.425</TD><TD align=right>5.128</TD><TD align=right>66394</TD></TR>
 <TR><TD>2</TD><TD>4</TD><TD>4|5</TD><TD align=right>2.647</TD><TD align=right>2.796</TD><TD align=right>3.329</TD><TD align=right>4.287</TD><TD align=right>4.850</TD><TD align=right>5.064</TD><TD align=right>4.999</TD><TD align=right>4.723</TD><TD align=right>58248</TD></TR>
 <TR><TD>2</TD><TD>5</TD><TD>5|6</TD><TD align=right>3.118</TD><TD align=right>2.743</TD><TD align=right>2.718</TD><TD align=right>2.806</TD><TD align=right>5.507</TD><TD align=right>5.361</TD><TD align=right>5.240</TD><TD align=right>5.086</TD><TD align=right>64289</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>2</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>5.327</TD><TD align=right>5.300</TD><TD align=right>5.271</TD><TD align=right>5.358</TD><TD align=right>3.474</TD><TD align=right>3.503</TD><TD align=right>3.647</TD><TD align=right>3.800</TD><TD align=right>36395</TD></TR>
+<TR><TD>2</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>5.327</TD><TD align=right>5.300</TD><TD align=right>5.271</TD><TD align=right>5.358</TD><TD align=right BGCOLOR="#ffdddd">3.474</TD><TD align=right BGCOLOR="#ffdddd">3.503</TD><TD align=right BGCOLOR="#ffdddd">3.647</TD><TD align=right BGCOLOR="#ffdddd">3.800</TD><TD align=right>36395</TD></TR>
 <TR><TD>2</TD><TD>7</TD><TD>7|8</TD><TD align=right>3.806</TD><TD align=right>2.888</TD><TD align=right>2.781</TD><TD align=right>2.697</TD><TD align=right>5.635</TD><TD align=right>5.608</TD><TD align=right>5.336</TD><TD align=right>5.148</TD><TD align=right>54827</TD></TR>
 <TR><TD>2</TD><TD>8</TD><TD>8|9</TD><TD align=right>3.631</TD><TD align=right>3.039</TD><TD align=right>2.443</TD><TD align=right>2.729</TD><TD align=right>5.223</TD><TD align=right>5.310</TD><TD align=right>5.285</TD><TD align=right>5.032</TD><TD align=right>52268</TD></TR>
 <TR><TD>2</TD><TD>9</TD><TD>9|10</TD><TD align=right>5.836</TD><TD align=right>3.766</TD><TD align=right>3.264</TD><TD align=right>2.963</TD><TD align=right>5.565</TD><TD align=right>5.479</TD><TD align=right>5.259</TD><TD align=right>5.115</TD><TD align=right>56839</TD></TR>
 <TR><TD>2</TD><TD>10</TD><TD>10|11</TD><TD align=right>2.964</TD><TD align=right>3.229</TD><TD align=right>3.332</TD><TD align=right>3.968</TD><TD align=right>4.792</TD><TD align=right>4.943</TD><TD align=right>4.816</TD><TD align=right>4.678</TD><TD align=right>56893</TD></TR>
 <TR><TD>2</TD><TD>11</TD><TD>11|12</TD><TD align=right>3.203</TD><TD align=right>2.706</TD><TD align=right>2.694</TD><TD align=right>2.631</TD><TD align=right>5.560</TD><TD align=right>5.273</TD><TD align=right>5.208</TD><TD align=right>4.847</TD><TD align=right>68310</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>2</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>5.367</TD><TD align=right>5.376</TD><TD align=right>5.539</TD><TD align=right>5.366</TD><TD align=right>3.139</TD><TD align=right>3.173</TD><TD align=right>3.514</TD><TD align=right>3.888</TD><TD align=right>46726</TD></TR>
+<TR><TD>2</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>5.367</TD><TD align=right>5.376</TD><TD align=right>5.539</TD><TD align=right>5.366</TD><TD align=right BGCOLOR="#ffdddd">3.139</TD><TD align=right BGCOLOR="#ffdddd">3.173</TD><TD align=right BGCOLOR="#ffdddd">3.514</TD><TD align=right BGCOLOR="#ffdddd">3.888</TD><TD align=right>46726</TD></TR>
 <TR><TD>3</TD><TD>1</TD><TD>1|2</TD><TD align=right>3.847</TD><TD align=right>3.307</TD><TD align=right>3.206</TD><TD align=right>3.371</TD><TD align=right>5.349</TD><TD align=right>5.295</TD><TD align=right>5.398</TD><TD align=right>5.384</TD><TD align=right>17211</TD></TR>
 <TR><TD>3</TD><TD>2</TD><TD>2|3</TD><TD align=right>5.885</TD><TD align=right>4.052</TD><TD align=right>3.624</TD><TD align=right>3.200</TD><TD align=right>5.311</TD><TD align=right>5.197</TD><TD align=right>5.226</TD><TD align=right>4.996</TD><TD align=right>25058</TD></TR>
 <TR><TD>3</TD><TD>3</TD><TD>3|4</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>8.607</TD><TD align=right>5.822</TD><TD align=right>5.768</TD><TD align=right>5.474</TD><TD align=right>5.247</TD><TD align=right>65360</TD></TR>
 <TR><TD>3</TD><TD>4</TD><TD>4|5</TD><TD align=right>4.835</TD><TD align=right>3.458</TD><TD align=right>3.179</TD><TD align=right>2.960</TD><TD align=right>5.182</TD><TD align=right>5.151</TD><TD align=right>5.099</TD><TD align=right>4.840</TD><TD align=right>71679</TD></TR>
 <TR><TD>3</TD><TD>5</TD><TD>5|6</TD><TD align=right>4.920</TD><TD align=right>4.852</TD><TD align=right>4.718</TD><TD align=right>4.699</TD><TD align=right>5.017</TD><TD align=right>5.301</TD><TD align=right>5.347</TD><TD align=right>5.219</TD><TD align=right>60548</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>3</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>5.578</TD><TD align=right>5.402</TD><TD align=right>5.350</TD><TD align=right>5.462</TD><TD align=right>5.877</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>&ndash;</TD><TD align=right>1782</TD></TR>
+<TR><TD>3</TD><TD>6 <b>S</b></TD><TD>6|7</TD><TD align=right>5.578</TD><TD align=right>5.402</TD><TD align=right>5.350</TD><TD align=right>5.462</TD><TD align=right BGCOLOR="#ffdddd">5.877</TD><TD align=right BGCOLOR="#ffdddd">&ndash;</TD><TD align=right BGCOLOR="#ffdddd">&ndash;</TD><TD align=right BGCOLOR="#ffdddd">&ndash;</TD><TD align=right>1782</TD></TR>
 <TR><TD>3</TD><TD>7</TD><TD>7|8</TD><TD align=right>4.909</TD><TD align=right>4.779</TD><TD align=right>4.541</TD><TD align=right>4.644</TD><TD align=right>4.907</TD><TD align=right>5.170</TD><TD align=right>5.277</TD><TD align=right>5.173</TD><TD align=right>56012</TD></TR>
 <TR><TD>3</TD><TD>8</TD><TD>8|9</TD><TD align=right>4.420</TD><TD align=right>3.092</TD><TD align=right>2.863</TD><TD align=right>2.809</TD><TD align=right>5.119</TD><TD align=right>5.158</TD><TD align=right>5.127</TD><TD align=right>4.967</TD><TD align=right>57337</TD></TR>
 <TR><TD>3</TD><TD>9</TD><TD>9|10</TD><TD align=right>4.299</TD><TD align=right>3.174</TD><TD align=right>2.847</TD><TD align=right>2.678</TD><TD align=right>5.469</TD><TD align=right>5.403</TD><TD align=right>5.376</TD><TD align=right>5.183</TD><TD align=right>54389</TD></TR>
 <TR><TD>3</TD><TD>10</TD><TD>10|11</TD><TD align=right>4.083</TD><TD align=right>2.943</TD><TD align=right>2.766</TD><TD align=right>2.642</TD><TD align=right>5.324</TD><TD align=right>5.182</TD><TD align=right>5.111</TD><TD align=right>4.807</TD><TD align=right>63482</TD></TR>
 <TR><TD>3</TD><TD>11</TD><TD>11|12</TD><TD align=right>2.938</TD><TD align=right>3.022</TD><TD align=right>2.816</TD><TD align=right>3.107</TD><TD align=right>5.593</TD><TD align=right>5.453</TD><TD align=right>5.425</TD><TD align=right>5.251</TD><TD align=right>63003</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>3</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>5.418</TD><TD align=right>5.549</TD><TD align=right>5.237</TD><TD align=right>5.548</TD><TD align=right>3.348</TD><TD align=right>3.505</TD><TD align=right>3.798</TD><TD align=right>4.304</TD><TD align=right>54139</TD></TR>
+<TR><TD>3</TD><TD>12 <b>S</b></TD><TD>12|1</TD><TD align=right>5.418</TD><TD align=right>5.549</TD><TD align=right>5.237</TD><TD align=right>5.548</TD><TD align=right BGCOLOR="#ffdddd">3.348</TD><TD align=right BGCOLOR="#ffdddd">3.505</TD><TD align=right BGCOLOR="#ffdddd">3.798</TD><TD align=right BGCOLOR="#ffdddd">4.304</TD><TD align=right>54139</TD></TR>
 </TABLE>
 
 
@@ -496,41 +592,41 @@ removed, so both are excesses over design.</p>
 <TR><TD>1</TD><TD>3</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4191</TD><TD align=right><b>+0.2399</b></TD><TD align=right>+0.0007</TD><TD align=right>0.8961</TD><TD align=right>+0.2142</TD><TD align=right>-0.0011</TD></TR>
 <TR><TD>1</TD><TD>4</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.3345</TD><TD align=right><b>+0.2530</b></TD><TD align=right>-0.0096</TD><TD align=right>0.3180</TD><TD align=right>-0.0319</TD><TD align=right>+0.0278</TD></TR>
 <TR><TD>1</TD><TD>5</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.3698</TD><TD align=right><b>+0.2507</b></TD><TD align=right>+0.0024</TD><TD align=right>0.9338</TD><TD align=right>+0.1990</TD><TD align=right>+0.0046</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>1</TD><TD>6</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4620</TD><TD align=right><b>+0.0316</b></TD><TD align=right>+0.0003</TD><TD align=right>1.0832</TD><TD align=right>-0.2243</TD><TD align=right>+0.0074</TD></TR>
+<TR><TD>1</TD><TD>6</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4620</TD><TD align=right BGCOLOR="#ffdddd"><b>+0.0316</b></TD><TD align=right>+0.0003</TD><TD align=right>1.0832</TD><TD align=right BGCOLOR="#ffdddd">-0.2243</TD><TD align=right>+0.0074</TD></TR>
 <TR><TD>1</TD><TD>7</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4478</TD><TD align=right><b>+0.2525</b></TD><TD align=right>-0.0017</TD><TD align=right>0.5512</TD><TD align=right>+0.1333</TD><TD align=right>+0.0110</TD></TR>
 <TR><TD>1</TD><TD>8</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.5443</TD><TD align=right><b>+0.3601</b></TD><TD align=right>-0.0191</TD><TD align=right>0.3884</TD><TD align=right>+0.0773</TD><TD align=right>+0.0197</TD></TR>
 <TR><TD>1</TD><TD>9</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4538</TD><TD align=right><b>+0.3067</b></TD><TD align=right>-0.0025</TD><TD align=right>0.5759</TD><TD align=right>+0.2399</TD><TD align=right>+0.0028</TD></TR>
 <TR><TD>1</TD><TD>10</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.5578</TD><TD align=right><b>+0.3479</b></TD><TD align=right>-0.0175</TD><TD align=right>0.4616</TD><TD align=right>+0.1403</TD><TD align=right>+0.0102</TD></TR>
 <TR><TD>1</TD><TD>11</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4030</TD><TD align=right><b>+0.2690</b></TD><TD align=right>+0.0001</TD><TD align=right>0.5626</TD><TD align=right>+0.2161</TD><TD align=right>+0.0035</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>1</TD><TD>12</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4223</TD><TD align=right><b>+0.0513</b></TD><TD align=right>+0.0038</TD><TD align=right>1.2574</TD><TD align=right>-0.1544</TD><TD align=right>-0.0002</TD></TR>
+<TR><TD>1</TD><TD>12</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4223</TD><TD align=right BGCOLOR="#ffdddd"><b>+0.0513</b></TD><TD align=right>+0.0038</TD><TD align=right>1.2574</TD><TD align=right BGCOLOR="#ffdddd">-0.1544</TD><TD align=right>-0.0002</TD></TR>
 <TR><TD>2</TD><TD>1</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.3628</TD><TD align=right><b>+0.3538</b></TD><TD align=right>-0.0119</TD><TD align=right>0.4735</TD><TD align=right>+0.1345</TD><TD align=right>+0.0162</TD></TR>
 <TR><TD>2</TD><TD>2</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4247</TD><TD align=right><b>+0.2707</b></TD><TD align=right>-0.0009</TD><TD align=right>0.7228</TD><TD align=right>+0.2533</TD><TD align=right>-0.0038</TD></TR>
 <TR><TD>2</TD><TD>3</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>0.8399</TD><TD align=right><b>+0.2471</b></TD><TD align=right>+0.0152</TD><TD align=right>0.3875</TD><TD align=right>+0.1041</TD><TD align=right>+0.0320</TD></TR>
 <TR><TD>2</TD><TD>4</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4648</TD><TD align=right><b>+0.2090</b></TD><TD align=right>-0.0023</TD><TD align=right>1.0704</TD><TD align=right>+0.2763</TD><TD align=right>-0.0196</TD></TR>
 <TR><TD>2</TD><TD>5</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4514</TD><TD align=right><b>+0.3410</b></TD><TD align=right>-0.0098</TD><TD align=right>0.5725</TD><TD align=right>+0.2028</TD><TD align=right>+0.0061</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>2</TD><TD>6</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4722</TD><TD align=right><b>+0.0376</b></TD><TD align=right>+0.0033</TD><TD align=right>1.2570</TD><TD align=right>-0.1501</TD><TD align=right>-0.0007</TD></TR>
+<TR><TD>2</TD><TD>6</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4722</TD><TD align=right BGCOLOR="#ffdddd"><b>+0.0376</b></TD><TD align=right>+0.0033</TD><TD align=right>1.2570</TD><TD align=right BGCOLOR="#ffdddd">-0.1501</TD><TD align=right>-0.0007</TD></TR>
 <TR><TD>2</TD><TD>7</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.5023</TD><TD align=right><b>+0.4178</b></TD><TD align=right>-0.0169</TD><TD align=right>0.4436</TD><TD align=right>+0.1619</TD><TD align=right>+0.0173</TD></TR>
 <TR><TD>2</TD><TD>8</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.3803</TD><TD align=right><b>+0.2456</b></TD><TD align=right>+0.0019</TD><TD align=right>0.4496</TD><TD align=right>+0.1210</TD><TD align=right>+0.0156</TD></TR>
 <TR><TD>2</TD><TD>9</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>0.8668</TD><TD align=right><b>+0.1697</b></TD><TD align=right>+0.0187</TD><TD align=right>0.2638</TD><TD align=right>-0.0186</TD><TD align=right>+0.0425</TD></TR>
 <TR><TD>2</TD><TD>10</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4782</TD><TD align=right><b>+0.1891</b></TD><TD align=right>-0.0032</TD><TD align=right>0.9689</TD><TD align=right>+0.2002</TD><TD align=right>-0.0114</TD></TR>
 <TR><TD>2</TD><TD>11</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.5068</TD><TD align=right><b>+0.3369</b></TD><TD align=right>-0.0147</TD><TD align=right>0.5070</TD><TD align=right>+0.1616</TD><TD align=right>+0.0097</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>2</TD><TD>12</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.5090</TD><TD align=right><b>-0.0489</b></TD><TD align=right>+0.0007</TD><TD align=right>1.3108</TD><TD align=right>-0.1790</TD><TD align=right>-0.0027</TD></TR>
+<TR><TD>2</TD><TD>12</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.5090</TD><TD align=right BGCOLOR="#ffdddd"><b>-0.0489</b></TD><TD align=right>+0.0007</TD><TD align=right>1.3108</TD><TD align=right BGCOLOR="#ffdddd">-0.1790</TD><TD align=right>-0.0027</TD></TR>
 <TR><TD>3</TD><TD>1</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4474</TD><TD align=right><b>+0.3095</b></TD><TD align=right>-0.0009</TD><TD align=right>0.6819</TD><TD align=right>+0.2048</TD><TD align=right>+0.0079</TD></TR>
 <TR><TD>3</TD><TD>2</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>0.7710</TD><TD align=right><b>+0.1138</b></TD><TD align=right>+0.0238</TD><TD align=right>0.3797</TD><TD align=right>-0.0337</TD><TD align=right>+0.0386</TD></TR>
 <TR BGCOLOR="#ffeecc"><TD>3</TD><TD>3</TD><TD align=center>&ndash;</TD><TD align=right>5</TD><TD align=right>1.2840</TD><TD align=right><b>+0.0948</b></TD><TD align=right>+0.0390</TD><TD align=right>1.5498</TD><TD align=right>-0.0166</TD><TD align=right>+0.0503</TD></TR>
 <TR><TD>3</TD><TD>4</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.0376</TD><TD align=right><b>+0.2052</b></TD><TD align=right>+0.0046</TD><TD align=right>0.4147</TD><TD align=right>+0.0102</TD><TD align=right>+0.0276</TD></TR>
 <TR><TD>3</TD><TD>5</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4384</TD><TD align=right><b>+0.2608</b></TD><TD align=right>+0.0014</TD><TD align=right>1.0814</TD><TD align=right>+0.2060</TD><TD align=right>+0.0028</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>3</TD><TD>6</TD><TD align=center><b>yes</b></TD><TD align=right>5</TD><TD align=right>1.4466</TD><TD align=right><b>+0.6387</b></TD><TD align=right>+0.0043</TD><TD align=right>1.2396</TD><TD align=right>+0.3584</TD><TD align=right>+0.0024</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD>3</TD><TD>6</TD><TD align=center><b>yes</b></TD><TD align=right>5</TD><TD align=right>1.4466</TD><TD align=right><b>+0.6387</b></TD><TD align=right>+0.0043</TD><TD align=right>1.2396</TD><TD align=right>+0.3584</TD><TD align=right>+0.0024</TD></TR>
 <TR><TD>3</TD><TD>7</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4231</TD><TD align=right><b>+0.2382</b></TD><TD align=right>+0.0017</TD><TD align=right>1.0444</TD><TD align=right>+0.1774</TD><TD align=right>+0.0039</TD></TR>
 <TR><TD>3</TD><TD>8</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.3757</TD><TD align=right><b>+0.3113</b></TD><TD align=right>-0.0109</TD><TD align=right>0.3965</TD><TD align=right>+0.0386</TD><TD align=right>+0.0241</TD></TR>
 <TR><TD>3</TD><TD>9</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4659</TD><TD align=right><b>+0.4000</b></TD><TD align=right>-0.0159</TD><TD align=right>0.3869</TD><TD align=right>+0.1012</TD><TD align=right>+0.0240</TD></TR>
 <TR><TD>3</TD><TD>10</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4521</TD><TD align=right><b>+0.3308</b></TD><TD align=right>-0.0143</TD><TD align=right>0.3857</TD><TD align=right>+0.0554</TD><TD align=right>+0.0220</TD></TR>
 <TR><TD>3</TD><TD>11</TD><TD align=center>&ndash;</TD><TD align=right>8</TD><TD align=right>1.4110</TD><TD align=right><b>+0.3044</b></TD><TD align=right>+0.0006</TD><TD align=right>0.6985</TD><TD align=right>+0.2737</TD><TD align=right>-0.0001</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD>3</TD><TD>12</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4709</TD><TD align=right><b>+0.0336</b></TD><TD align=right>+0.0025</TD><TD align=right>1.3093</TD><TD align=right>-0.1094</TD><TD align=right>-0.0022</TD></TR>
+<TR><TD>3</TD><TD>12</TD><TD align=center><b>yes</b></TD><TD align=right>8</TD><TD align=right>1.4709</TD><TD align=right BGCOLOR="#ffdddd"><b>+0.0336</b></TD><TD align=right>+0.0025</TD><TD align=right>1.3093</TD><TD align=right BGCOLOR="#ffdddd">-0.1094</TD><TD align=right>-0.0022</TD></TR>
 </TABLE>
 
 
-<H2>9c. The raw s spectra behind &sect;5a</H2>
+<H2>9c. The raw s spectra behind &sect;2b</H2>
 <p>Outer sensors, four radial bands summed, as a percentage of each cell's own
 s&nbsp;=&nbsp;0&ndash;3 integral. The seam rows (pink) peak at s&nbsp;=&nbsp;2 and reach
 their floor by s&nbsp;=&nbsp;4; the rest peak at s&nbsp;=&nbsp;4&ndash;5. The final two
@@ -652,7 +748,7 @@ term it cannot reach has to come from tracks or from survey.</p>
 <p>Two things would sharpen this further, in order of value:</p>
 <ul>
   <li>Fit the <b>edge position</b> of the s spectrum directly, rather than a corrected
-      centroid. &sect;5a shows the edge is the robust statistic, and it would remove the
+      centroid. &sect;2b shows the edge is the robust statistic, and it would remove the
       estimator dependence that killed the rotations.</li>
   <li>Check the seam deficit against the <b>FST survey</b>, which should contain the
       as-built half geometry independently.</li>
