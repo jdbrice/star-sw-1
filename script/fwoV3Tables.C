@@ -37,6 +37,8 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
    TH1F *hB3 = (TH1F *) fs->Get("hPWB_I3_R0");
    TH1F *hBr = (TH1F *) fs->Get("hPWB_I0_R1");
    TH1F *hRt = (TH1F *) fs->Get("hPRot0");
+   TH1F *hRa = (TH1F *) fs->Get("hPRotAlt");
+   TH1F *hFl = (TH1F *) fs->Get("hPFill");
    if (!hW || !hB0) { printf("summary file is missing histograms\n"); return; }
 
    // statistical error per junction from the eight subsamples
@@ -238,24 +240,32 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
    fprintf(f5, "<TABLE BORDER=\"1\" CELLPADDING=\"3\" CELLSPACING=\"0\" style=\"font-family:monospace;font-size:90%%\">\n");
    fprintf(f5, "<TR BGCOLOR=\"#ccccee\"><TH>disk</TH><TH>wedge</TH><TH>HSS half</TH>"
                "<TH>d<sub>w</sub> [strips]</TH><TH>d<sub>w</sub> [deg]</TH>"
-               "<TH>d<sub>w</sub> [mrad]</TH><TH>r&middot;d<sub>w</sub> at r = 22 cm<br>[&micro;m]</TH></TR>\n");
+               "<TH>d<sub>w</sub> [mrad]</TH><TH>r&middot;d<sub>w</sub> at r = 22 cm<br>[&micro;m]</TH>"
+               "<TH>if the unmeasured junction<br>were left at zero [strips]</TH></TR>\n");
    for (int ha = 0; ha < 3; ha++) {
       double ss = 0; int sn = 0;
+      int fdisk = 0;
+      if (hFl)
+         for (int hz = 0; hz < 12; hz++) if (hFl->GetBinContent(ha * 12 + hz + 1) > 0.5) fdisk = 1;
       for (int hb = 0; hb < 12; hb++) {
          double v = hRt->GetBinContent(ha * 12 + hb + 1);
-         fprintf(f5, "<TR><TD align=center>%d</TD><TD align=center>%d</TD>"
+         fprintf(f5, "<TR%s><TD align=center>%d</TD><TD align=center>%d</TD>"
                      "<TD align=center>%d</TD><TD align=right>%+.3f</TD>"
                      "<TD align=right>%+.4f</TD><TD align=right>%+.3f</TD>"
-                     "<TD align=right>%+.0f</TD></TR>\n",
+                     "<TD align=right>%+.0f</TD>",
+                 fdisk ? " BGCOLOR=\"#ffeecc\"" : "",
                  ha + 1, hb + 1, (hb < 6) ? 0 : 1, v, v * kT3Pitch,
                  v * kT3Pitch * 3.14159265358979 / 180.0 * 1000.0,
                  v * kT3Pitch * 3.14159265358979 / 180.0 * 22.0 * 1e4);
+         if (fdisk && hRa) fprintf(f5, "<TD align=right>%+.3f</TD></TR>\n",
+                                   hRa->GetBinContent(ha * 12 + hb + 1));
+         else              fprintf(f5, "<TD align=center>&mdash;</TD></TR>\n");
          ss += v * v; sn++;
       }
       fprintf(f5, "<TR BGCOLOR=\"#eeeeff\"><TD align=center><b>%d</b></TD>"
                   "<TD colspan=2><b>rms</b></TD><TD align=right><b>%.3f</b></TD>"
                   "<TD align=right>%.4f</TD><TD align=right>%.3f</TD>"
-                  "<TD align=right>%.0f</TD></TR>\n",
+                  "<TD align=right>%.0f</TD><TD></TD></TR>\n",
               ha + 1, sqrt(ss / sn), sqrt(ss / sn) * kT3Pitch,
               sqrt(ss / sn) * kT3Pitch * 3.14159265358979 / 180.0 * 1000.0,
               sqrt(ss / sn) * kT3Pitch * 3.14159265358979 / 180.0 * 22.0 * 1e4);
@@ -287,15 +297,29 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
             double vv = (nc > 0) ? ha2->GetBinContent(ie) / nc : 0;
             if (vv > dmax) dmax = vv;
          }
+         // Shade the largest bin of the row and the second largest, in two
+         // different colours: which SIDE of the ridge the runner-up falls on
+         // says whether the ridge sits above or below that integer, which is
+         // the sub-strip information the width is built from.
+         double pcv[10];
+         for (int ih = 0; ih <= 9; ih++) {
+            double nc = fwoT3NCell(ih);
+            double vv = (nc > 0) ? ha2->GetBinContent(ih + 1) / nc : 0;
+            pcv[ih] = (dmax > 0) ? 100.0 * vv / dmax : 0;
+         }
+         int i1st = 0;
+         for (int ii = 1; ii <= 9; ii++) if (pcv[ii] > pcv[i1st]) i1st = ii;
+         int i2nd = -1;
+         for (int ij = 0; ij <= 9; ij++)
+            if (ij != i1st && (i2nd < 0 || pcv[ij] > pcv[i2nd])) i2nd = ij;
          const char *bg = fwoT3Seam(ic) ? " BGCOLOR=\"#ffdddd\"" : "";
          fprintf(f6, "<TR%s><TD align=center>%d</TD><TD align=center>%d</TD>", bg, ib + 1, ic + 1);
          for (int ig = 0; ig <= 9; ig++) {
-            double nc = fwoT3NCell(ig);
-            double vv = (nc > 0) ? ha2->GetBinContent(ig + 1) / nc : 0;
-            double pc = (dmax > 0) ? 100.0 * vv / dmax : 0;
             // "hilite", not "cb": cb is an int loop variable earlier in this macro
-            const char *hilite = (pc > 99.0) ? " BGCOLOR=\"#ffff99\"" : "";
-            fprintf(f6, "<TD align=right%s>%.1f</TD>", hilite, pc);
+            const char *hilite = "";
+            if (ig == i1st)      hilite = " BGCOLOR=\"#ffff66\"";
+            else if (ig == i2nd) hilite = " BGCOLOR=\"#ffcc66\"";
+            fprintf(f6, "<TD align=right%s>%.1f</TD>", hilite, pcv[ig]);
          }
          fprintf(f6, "</TR>\n");
       }

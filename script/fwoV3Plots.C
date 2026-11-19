@@ -78,6 +78,8 @@ void fwoV3Plots(const char *inFile = "", const char *sumFile = "",
    TH1F *hB3 = (TH1F *) fs->Get("hPWB_I3_R0");
    TH1F *hBr = (TH1F *) fs->Get("hPWB_I0_R1");    // route 1
    TH1F *hRt = (TH1F *) fs->Get("hPRot0");
+   TH1F *hRa = (TH1F *) fs->Get("hPRotAlt");
+   TH1F *hFl = (TH1F *) fs->Get("hPFill");
    if (!hW || !hB0) { printf("summary file is missing histograms\n"); return; }
 
    // statistical error per junction, from eight independent subsamples
@@ -431,6 +433,21 @@ void fwoV3Plots(const char *inFile = "", const char *sumFile = "",
       hF8->SetMinimum(-1.5); hF8->SetMaximum(1.5);
       hF8->GetYaxis()->SetTitleOffset(1.25);
       hF8->Draw();
+      // was any junction on this disk filled from the other seam rather than
+      // measured? If so, show BOTH readings, so the assumption is visible.
+      int filled = -1;
+      if (hFl)
+         for (int rz = 0; rz < 12; rz++)
+            if (hFl->GetBinContent(ra * 12 + rz + 1) > 0.5) filled = rz;
+
+      if (filled >= 0 && hRa) {
+         TGraph *g8a = new TGraph(); int n8a = 0;
+         for (int rc = 0; rc < 12; rc++)
+            g8a->SetPoint(n8a++, rc + 1, hRa->GetBinContent(ra * 12 + rc + 1));
+         g8a->SetMarkerStyle(24); g8a->SetMarkerColor(kGray + 2); g8a->SetMarkerSize(1.4);
+         g8a->SetLineColor(kGray + 2); g8a->SetLineStyle(2); g8a->SetLineWidth(2);
+         g8a->Draw("PL");
+      }
       TGraph *g8 = new TGraph(); int n8 = 0;
       for (int rb = 0; rb < 12; rb++) g8->SetPoint(n8++, rb + 1, hRt->GetBinContent(ra * 12 + rb + 1));
       g8->SetMarkerStyle(20); g8->SetMarkerColor(kBlack); g8->SetMarkerSize(1.5);
@@ -438,6 +455,13 @@ void fwoV3Plots(const char *inFile = "", const char *sumFile = "",
       g8->Draw("PL");
       TLine *l8 = new TLine(6.5, -1.5, 6.5, 1.5);
       l8->SetLineColor(kRed); l8->SetLineStyle(2); l8->SetLineWidth(2); l8->Draw();
+      if (filled >= 0) {
+         TLegend *lg8 = new TLegend(0.12, 0.12, 0.95, 0.28);
+         lg8->SetBorderSize(1); lg8->SetFillColor(kWhite); lg8->SetTextSize(0.028);
+         lg8->AddEntry(g8, Form("junction %d set equal to the other seam", filled + 1), "pl");
+         lg8->AddEntry((TObject *) 0, Form("open grey: junction %d left at zero instead", filled + 1), "");
+         lg8->Draw();
+      }
       TLatex *t8 = new TLatex(0.17, 0.84, "half 0: wedges 1-6");
       t8->SetNDC(); t8->SetTextSize(0.036); t8->Draw();
       TLatex *t8b = new TLatex(0.56, 0.84, "half 1: wedges 7-12");

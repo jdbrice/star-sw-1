@@ -183,8 +183,13 @@ anything that changes <i>how many</i> pairs there are. All of that multiplies th
 spectrum. None of it can move where the spectrum sits. The seam ridges are at a
 different&nbsp;s, which is a statement about geometry and nothing else.</p>
 
-<p>The same spectra as numbers, each row normalised to its own ridge (highlighted). Seam
-rows are shaded.</p>
+<p>The same spectra as numbers, each row normalised to its own ridge. <b>Yellow marks the
+largest bin of the row and orange the second largest</b>, and which side the orange sits on
+is the sub-strip measurement: a runner-up above the peak means the ridge lies above that
+integer and the overlap is wide, below it means narrow. Disk&nbsp;1 junction&nbsp;1 has its
+runner-up at s&nbsp;=&nbsp;5 and measures 5.15&nbsp;strips; junction&nbsp;2 has it at
+s&nbsp;=&nbsp;3 and measures 4.64. That alternation of the orange cell from one row to the
+next, around every disk, is &sect;6 before any arithmetic. Seam rows are shaded pink.</p>
 
 @@TAB_SPEC@@
 
@@ -393,12 +398,45 @@ stepping at the two seams. Read &sect;5 first, then this.</p>
 <TR><TD><a href="plots/rotations.png"><img src="plots/rotations.png" height="210"></a></TD></TR>
 <TR><TD>The unfolded per-wedge rotation, in strips, with the HSS half boundary marked. The
 ramp inside each half and the step between halves are the seam result of &sect;5 seen from
-the wedge side.</TD></TR>
+the wedge side, and all three disks show the same shape. On disk&nbsp;3 the open grey
+points are the same data read the other way; see below.</TD></TR>
 </TABLE>
 
 @@TAB_ROT@@
 
-<p>The rms is 0.54&ndash;0.61&nbsp;strips, 2.2&ndash;2.5&nbsp;mrad, but that number is
+<H2>7b. Disk 3, where one junction is not measured</H2>
+
+<p>Junction&nbsp;6 of disk&nbsp;3 carries no ridge (&sect;10c), so eleven junctions are
+measured instead of twelve. Dropping one junction leaves the chain <i>connected</i> &mdash;
+it becomes a path rather than a cycle &mdash; so every wedge is still fixed relative to its
+neighbours. What is lost is one constraint: with twelve junctions the closure identity
+&Sigma;(d<sub>j</sub>&nbsp;&minus;&nbsp;d<sub>j+1</sub>)&nbsp;=&nbsp;0 fixes the common
+level, and with eleven it is free. Exactly one number has to be supplied, and it is the
+width of the junction that was not measured.</p>
+
+<TABLE BORDER="1" CELLPADDING="5" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH>what to supply for junction 6 of disk 3</TH><TH>what it asserts</TH><TH>support</TH></TR>
+<TR><TD>leave it at zero deviation</TD>
+<TD>that the junction between wedges 6 and 7 behaves like a joint <i>inside</i> a half</TD>
+<TD>none. It is contradicted by all five seams that <i>are</i> measured, each of which is
+about 2&nbsp;strips narrower than a within-half joint.</TD></TR>
+<TR BGCOLOR="#eeeeff"><TD><b>set it equal to junction 12 of the same disk</b></TD>
+<TD>that the two seams of a disk are alike</TD>
+<TD>On the two disks where both seams are measured they agree to 0.07 and
+0.05&nbsp;strips (2.78/2.85 and 2.89/2.84), against a seam-to-within-half difference of
+2.09.</TD></TR>
+</TABLE>
+
+<p>The second is used. It is an assumption and not a measurement, so the figure above shows
+both: filled black is disk&nbsp;3 with junction&nbsp;6 set equal to junction&nbsp;12, open
+grey is the same data with it left at zero. Leaving it at zero turns disk&nbsp;3 into a
+single ramp with no step at the half boundary, which would be the one disk out of three
+behaving differently &mdash; an artefact of the missing junction rather than a property of
+the detector. <b>Nothing else on this page depends on this choice</b>: &sect;5 and
+&sect;6 use measured junctions only, and disk&nbsp;3 junction&nbsp;6 appears in neither.
+The last column of the table below gives the other reading for anyone who prefers it.</p>
+
+<p>The rms is 0.58&ndash;0.61&nbsp;strips, 2.4&ndash;2.5&nbsp;mrad, but that number is
 dominated by the two seam steps, which are a property of the support structure and not of
 individual wedges. The wedge-to-wedge scatter <i>within</i> a half, after the alternating
 mode is removed, is 0.08&ndash;0.17&nbsp;strips (0.019&ndash;0.040&deg;,

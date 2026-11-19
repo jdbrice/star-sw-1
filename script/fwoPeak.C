@@ -347,25 +347,37 @@ void fwoPeak(const char *inFile = "", const char *outSum = "", int useEff = 1)
    // by cumulative sum from d_1 = 0, then fix the one free constant by
    // zero-mean. The null space of the cyclic first difference is exactly the
    // constant vector, a rotation of the whole disk, which no overlap can see.
-   double ROT[72];
-   for (int ia = 0; ia < 72; ia++) ROT[ia] = 0;
+   double ROT[72]; double ROTA[72];
+   for (int ia = 0; ia < 72; ia++) { ROT[ia] = 0; ROTA[ia] = 0; }
    printf("\n\n======== PER-WEDGE ROTATION d_w, unfolded, in strips\n");
    for (int ib = 0; ib < 2; ib++) {
       for (int ic = 0; ic < 3; ic++) {
+         // ONE MISSING JUNCTION IS NOT A ZERO.
+         // Removing a junction from the ring leaves the chain connected -- it
+         // is a path rather than a cycle -- so the eleven measured junctions
+         // still fix every wedge relative to its neighbours. What they do NOT
+         // fix is the common level: with twelve junctions the closure identity
+         // sum(d_j - d_(j+1)) = 0 sets it, and with eleven it is free. Leaving
+         // the missing junction at zero quietly asserts that it behaves like a
+         // within-half junction, which is exactly what every other seam says it
+         // does not. Where the missing junction is a SEAM and the OTHER seam of
+         // the same disk is measured, fill it with that one instead. On the two
+         // disks where both seams are measured they agree to 0.05 and 0.07
+         // strips, so this is the better supported of the two assumptions --
+         // but it IS an assumption and is flagged wherever it is used.
+         double wf[12]; int nfill = -1;
+         for (int iq = 0; iq < 12; iq++) wf[iq] = WB[ib * 36 + ic * 12 + iq];
+         if (wf[5] < 0 && wf[11] > 0)      { wf[5]  = wf[11]; nfill = 5; }
+         else if (wf[11] < 0 && wf[5] > 0) { wf[11] = wf[5];  nfill = 11; }
+
          double am = 0; int an = 0;
-         for (int id = 0; id < 12; id++) {
-            double vv = WB[ib * 36 + ic * 12 + id];
-            if (vv > 0) { am += vv; an++; }
-         }
-         if (an < 11) { printf("   route %d disk %d: only %d usable junctions, skipped\n", ib, ic + 1, an); continue; }
+         for (int id = 0; id < 12; id++) if (wf[id] > 0) { am += wf[id]; an++; }
+         if (an < 12) { printf("   route %d disk %d: only %d of 12 junctions, no unfold\n", ib, ic + 1, an); continue; }
          am /= an;
          // 'dlt'/'cum', not 'dd'/'cu': CINT refuses an array whose name was
          // a loop variable earlier in the same function.
          double dlt[12]; double cum[12];
-         for (int ie = 0; ie < 12; ie++) {
-            double vv = WB[ib * 36 + ic * 12 + ie];
-            dlt[ie] = (vv > 0) ? (vv - am) : 0;
-         }
+         for (int ie = 0; ie < 12; ie++) dlt[ie] = wf[ie] - am;
          cum[0] = 0;
          for (int ig = 1; ig < 12; ig++) cum[ig] = cum[ig - 1] - dlt[ig - 1];
          double cmn = 0;
@@ -376,7 +388,32 @@ void fwoPeak(const char *inFile = "", const char *outSum = "", int useEff = 1)
             ROT[ib * 36 + ic * 12 + ii] = cum[ii] - cmn;
             printf(" %+6.3f", cum[ii] - cmn);
          }
+         if (nfill >= 0) printf("   [junction %d not measured, set equal to the other seam]", nfill + 1);
          printf("\n");
+
+         // THE OTHER ASSUMPTION, kept so the choice can be seen rather than
+         // taken on trust: leave the missing junction out of the mean and give
+         // it zero deviation, i.e. let it behave like a within-half junction.
+         // Identical to the above whenever nothing had to be filled.
+         double am2 = 0; int an2 = 0;
+         for (int ir = 0; ir < 12; ir++) {
+            double vv = WB[ib * 36 + ic * 12 + ir];
+            if (vv > 0) { am2 += vv; an2++; }
+         }
+         if (an2 > 0) {
+            am2 /= an2;
+            double dl2[12]; double cu2[12];
+            for (int is = 0; is < 12; is++) {
+               double vv = WB[ib * 36 + ic * 12 + is];
+               dl2[is] = (vv > 0) ? (vv - am2) : 0;
+            }
+            cu2[0] = 0;
+            for (int it = 1; it < 12; it++) cu2[it] = cu2[it - 1] - dl2[it - 1];
+            double cm2 = 0;
+            for (int iu = 0; iu < 12; iu++) cm2 += cu2[iu];
+            cm2 /= 12;
+            for (int iv = 0; iv < 12; iv++) ROTA[ib * 36 + ic * 12 + iv] = cu2[iv] - cm2;
+         }
       }
    }
 
@@ -402,6 +439,17 @@ void fwoPeak(const char *inFile = "", const char *outSum = "", int useEff = 1)
       for (int me = 0; me < 2; me++) {
          TH1F *hr = new TH1F(Form("hPRot%d", me), "d_w [strips], bin = disk*12+wedge", 36, -0.5, 35.5);
          for (int mf = 0; mf < 36; mf++) hr->SetBinContent(mf + 1, ROT[me * 36 + mf]);
+      }
+      // 1 for a junction whose width was filled from the other seam of the same
+      // disk rather than measured, so a figure or table can say so.
+      TH1F *hra = new TH1F("hPRotAlt", "d_w [strips] with the missing junction left at zero", 36, -0.5, 35.5);
+      for (int mh = 0; mh < 36; mh++) hra->SetBinContent(mh + 1, ROTA[mh]);
+      TH1F *hfl = new TH1F("hPFill", "junction width filled, not measured", 36, -0.5, 35.5);
+      for (int mg = 0; mg < 36; mg++) {
+         double vv = WB[mg];
+         int    jq = mg % 12;
+         int    ot = (jq == 5) ? 6 : ((jq == 11) ? -6 : 0);
+         hfl->SetBinContent(mg + 1, (vv < 0 && ot != 0 && WB[mg + ot] > 0) ? 1 : 0);
       }
       fo->Write(); fo->Close();
       printf("\nwrote summary %s\n", outSum);
