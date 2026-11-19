@@ -211,12 +211,35 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
    // three linear parameters (A_in, A_out, P) by normal equations; P is the
    // pair-sum (rho_w + rho_{w+1}) in cm. Everything converted to DEGREES here,
    // and the DESIGN pedestal removed, so A is the mapping excess.
+   // THE WHOLE CHAIN IS RUN TWICE, once per estimator route: route 0 is the
+   // pair centroid over all d, route 1 drops the edge strip. The point is NOT
+   // to have two numbers -- it is that the aggregate |dW| between the routes
+   // (printed at the end) is about 1 strip, which is the SAME SIZE as the
+   // rotation signal. A common bias cancels in a junction difference, but
+   // nothing proved it is common, so the test is whether the UNFOLDED
+   // rotations agree. If they do, the pattern survives the method; if they do
+   // not, the pattern IS the method and must not be used as an alignment.
+   double rotAll[72];
+   for (int rza = 0; rza < 72; rza++) rotAll[rza] = 0;
+
+   for (int routeA = 0; routeA < 2; routeA++) {
+
+   double *Wv = (routeA == 0) ? W : Wdrop;
+   printf("\n\n################################################################\n");
+   printf("################ ESTIMATOR ROUTE %d: %s\n", routeA,
+          (routeA == 0) ? "pair centroid over all d" : "edge strip dropped");
+   printf("################################################################\n");
+
    double Aout[36]; double Ain[36]; double Pfit[36];
    int    Nok[36];
    for (int ua = 0; ua < 36; ua++) { Aout[ua] = Ain[ua] = Pfit[ua] = 0; Nok[ua] = 0; }
 
    printf("\n\n======== per-junction fit   W[deg] = A_s + P * K_s / r,  A = mapping excess\n");
    printf("  (A_in has design 0 removed, A_out has design 1.0 deg removed)\n");
+   printf("  SEAM marks junctions 6 and 12, the two HSS HALF BOUNDARIES: half 0 is\n");
+   printf("  wedges 1-6 and half 1 is wedges 7-12 (StFstDb::halfId), so junction 6\n");
+   printf("  (wedges 6|7) and junction 12 (wedges 12|1) are the only two junctions\n");
+   printf("  whose two wedges sit on DIFFERENT support structures.\n");
    printf("\n D  J |   A_in[deg]  A_out[deg]    P[cm]  | npts\n");
    for (int va = 0; va < 3; va++) {
       for (int vb = 0; vb < 12; vb++) {
@@ -226,8 +249,8 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
          int npt = 0;
          for (int vc = 0; vc < 8; vc++) {
             int ix = (va * 12 + vb) * 8 + vc;
-            if (W[ix] < 0) continue;
-            double y  = W[ix] * kPitch - ((vc < 4) ? kDesIn : kDesOut);  // deg, design removed
+            if (Wv[ix] < 0) continue;
+            double y  = Wv[ix] * kPitch - ((vc < 4) ? kDesIn : kDesOut);  // deg, design removed
             double q0 = (vc < 4) ? 1.0 : 0.0;
             double q1 = (vc < 4) ? 0.0 : 1.0;
             double q2 = ((vc < 4) ? kKin : kKout) / kRad[vc];
@@ -247,8 +270,9 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
          Ain[jx]  = i11*b0 + i12*b1 + i13*b2;
          Aout[jx] = i12*b0 + i22*b1 + i23*b2;
          Pfit[jx] = i13*b0 + i23*b1 + i33*b2;
-         printf(" %d %2d | %10.4f  %10.4f  %8.4f  | %d\n",
-                va + 1, vb + 1, Ain[jx], Aout[jx], Pfit[jx], npt);
+         printf(" %d %2d | %10.4f  %10.4f  %8.4f  | %d%s\n",
+                va + 1, vb + 1, Ain[jx], Aout[jx], Pfit[jx], npt,
+                (vb == 5 || vb == 11) ? "   SEAM" : "");
       }
    }
 
@@ -272,11 +296,28 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
       for (int xe = 0; xe < 12; xe++) cm += cum[xe];
       cm /= 12;
       printf("\n--- DISK %d   (mean A_out = %+.4f deg = %+.3f strips)\n", xa+1, am, am/kPitch);
-      printf("  wedge |  rotation d_w [deg]   [strips]   [mrad]\n");
-      for (int xf = 0; xf < 12; xf++)
-         printf("   %2d   |      %+8.4f       %+7.3f   %+7.3f\n",
-                xf + 1, cum[xf] - cm, (cum[xf] - cm)/kPitch, (cum[xf] - cm)*kDeg2mrad);
+      printf("  wedge |  rotation d_w [deg]   [strips]   [mrad]  | within its own half\n");
+      double hm0 = 0, hm1 = 0;
+      for (int xg = 0; xg < 6; xg++)  hm0 += (cum[xg] - cm);
+      for (int xh = 6; xh < 12; xh++) hm1 += (cum[xh] - cm);
+      hm0 /= 6; hm1 /= 6;
+      for (int xf = 0; xf < 12; xf++) {
+         double dw = cum[xf] - cm;
+         double hmm = (xf < 6) ? hm0 : hm1;
+         rotAll[routeA * 36 + xa * 12 + xf] = dw;
+         printf("   %2d   |      %+8.4f       %+7.3f   %+7.3f  |   %+8.4f\n",
+                xf + 1, dw, dw/kPitch, dw*kDeg2mrad, dw - hmm);
+      }
       printf("  (zero-mean by construction: a global rotation of all 12 is unobservable)\n");
+      printf("  HALF MEANS: half0 (w1-6) %+.4f deg, half1 (w7-12) %+.4f deg,\n", hm0, hm1);
+      printf("              relative half-to-half rotation %+.4f deg = %+.3f strips = %+.3f mrad\n",
+             hm0 - hm1, (hm0 - hm1)/kPitch, (hm0 - hm1)*kDeg2mrad);
+      printf("  BUT THAT NUMBER IS NOT MEASURED HERE. The cumsum assumes all 12\n");
+      printf("  junctions share one design overlap. The two SEAM junctions do not\n");
+      printf("  (see their A_out above), and two equal offsets at j=6 and j=12\n");
+      printf("  cumsum into exactly a half-vs-half square wave. So the half-to-half\n");
+      printf("  term is degenerate with the seam design constant: only the LAST\n");
+      printf("  column, the pattern WITHIN each half, is measured by the overlap.\n");
    }
 
    // ---- UNFOLDING 2: seating, with the alternating mode projected out -----
@@ -305,6 +346,49 @@ void fwoJunction(const char *inFile = "fwo_juntest.root",
          double rho = ((yf % 2) ? -1.0 : 1.0) * t + cc[yf];
          printf("   %2d   |      %+8.4f      %+7.3f\n", yf + 1, rho, rho * 10);
       }
+   }
+
+   }   // routeA -- end of the two estimator routes
+
+   // ---- do the two routes give the SAME rotation pattern? -----------------
+   // This is the test that decides whether the rotations above are a
+   // measurement or an artefact of the W estimator.
+   printf("\n\n======== ROUTE 0 vs ROUTE 1: does the rotation pattern survive?\n");
+   printf("  d_w from each route, and their difference, in STRIPS.\n");
+   for (int sa = 0; sa < 3; sa++) {
+      printf("\n--- DISK %d\n  wedge |  route0   route1    diff\n", sa + 1);
+      double sdif = 0, sr0 = 0, sr1 = 0, smax = 0;
+      for (int sb = 0; sb < 12; sb++) {
+         double r0 = rotAll[sa*12 + sb] / kPitch;
+         double r1 = rotAll[36 + sa*12 + sb] / kPitch;
+         double dq = r1 - r0;
+         if (fabs(dq) > smax) smax = fabs(dq);
+         sdif += dq*dq; sr0 += r0*r0; sr1 += r1*r1;
+         printf("   %2d   | %+7.3f  %+7.3f  %+7.3f\n", sb + 1, r0, r1, dq);
+      }
+      printf("   rms  |  %6.3f   %6.3f   %6.3f   (max diff %.3f strips)\n",
+             sqrt(sr0/12), sqrt(sr1/12), sqrt(sdif/12), smax);
+      printf("   If the diff rms is well under the route rms, the pattern is in the\n");
+      printf("   DATA. If it is comparable, the pattern is in the ESTIMATOR.\n");
+   }
+
+   // ---- where does the method bias sit? per junction, not just aggregate --
+   printf("\n\n======== METHOD BIAS BY JUNCTION, mean |W0-W1| over the 8 r cells\n");
+   printf("  A bias that is the SAME at every junction cancels in d_w. One that\n");
+   printf("  varies junction to junction does not, and is a direct error on it.\n");
+   for (int ma = 0; ma < 3; ma++) {
+      printf("\n--- DISK %d\n  J   :", ma + 1);
+      for (int mb = 0; mb < 12; mb++) printf(" %5d", mb + 1);
+      printf("\n  |dW|:");
+      for (int mc = 0; mc < 12; mc++) {
+         double ms = 0; int mn = 0;
+         for (int md = 0; md < 8; md++) {
+            int ix = (ma*12 + mc)*8 + md;
+            if (W[ix] > 0 && Wdrop[ix] > 0) { ms += fabs(W[ix] - Wdrop[ix]); mn++; }
+         }
+         if (mn) printf(" %5.2f", ms/mn); else printf("     .");
+      }
+      printf("\n");
    }
 
    // ---- systematic: the two estimator routes ------------------------------
