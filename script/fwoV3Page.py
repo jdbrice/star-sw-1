@@ -16,27 +16,41 @@ import datetime
 
 
 def pairmap_table(plotdir, relplots="plots"):
-    """The 3 x 12 table of raw pair maps, seam columns marked in the header."""
+    """The 6 x 6 table of raw pair maps.
+
+    Six rows, one per disk and HSS half; six columns, one per junction within
+    a half. Column k holds junction k on a half-0 row and junction k+6 on a
+    half-1 row, so the LAST column holds both seams: junction 6 closes half 0
+    and junction 12 closes half 1. The other five columns of a row are that
+    half's own wedge-to-wedge joints.
+    """
     out = []
     hdr = ['<TR BGCOLOR="#ccccee"><TH>&nbsp;</TH>']
-    for j in range(1, 13):
-        seam = j in (6, 12)
+    for c in range(1, 7):
+        seam = (c == 6)
         bg = ' BGCOLOR="#ffdddd"' if seam else ''
-        label = f'{j}<br><small>SEAM</small>' if seam else str(j)
-        hdr.append(f'<TH{bg}>{label}</TH>')
+        top = f'J{c} (W{c}&ndash;{c + 1})'
+        bot = f'J{c + 6} (W{c + 6}&ndash;{(c + 6) % 12 + 1})'
+        tag = '<br><small>both are HSS seams</small>' if seam else ''
+        hdr.append(f'<TH{bg}>{top}<br>{bot}{tag}</TH>')
     hdr.append('</TR>')
     out.append(''.join(hdr))
     for d in range(1, 4):
-        row = [f'<TR><TD BGCOLOR="#ccccee" align=center><b>disk<br>{d}</b></TD>']
-        for j in range(1, 13):
-            png = f'pairmap_D{d}_J{j:02d}.png'
-            if not os.path.exists(os.path.join(plotdir, png)):
-                row.append('<TD align=center>&mdash;</TD>')
-                continue
-            row.append(f'<TD><a href="{relplots}/{png}">'
-                       f'<img src="{relplots}/{png}" height="110"></a></TD>')
-        row.append('</TR>')
-        out.append(''.join(row))
+        for h in range(2):
+            lo = 1 + 6 * h
+            label = (f'<b>disk {d}</b><br>half {h}<br>'
+                     f'<small>wedges {1 + 6 * h}&ndash;{6 + 6 * h}</small>')
+            row = [f'<TR><TD BGCOLOR="#ccccee" align=center>{label}</TD>']
+            for c in range(6):
+                j = lo + c
+                png = f'pairmap_D{d}_J{j:02d}.png'
+                if not os.path.exists(os.path.join(plotdir, png)):
+                    row.append('<TD align=center>&mdash;</TD>')
+                    continue
+                row.append(f'<TD align=center><a href="{relplots}/{png}">'
+                           f'<img src="{relplots}/{png}" height="150"></a></TD>')
+            row.append('</TR>')
+            out.append(''.join(row))
     return '\n'.join(out)
 
 
