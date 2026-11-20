@@ -1,0 +1,135 @@
+══════════════════════════════════════════════════════════════════════
+REPLY TO BARAK'S COMMENTS ON PR #9 (StFttClusterMaker)
+cluster sigma: charge width vs position resolution, and the one-pass variance
+2026-11-20
+══════════════════════════════════════════════════════════════════════
+
+Measured on 333,786 clusters from 200 events of a Run 22 st_fwd production
+MuDst, FTT-only chain, by script/fttClusterSigma.C. Full output in
+note_ftt_cluster_sigma_20261120.txt, histograms in
+/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ftt_clu_sigma_20261120.root.
+
+
+═══════════════════════════════════════════════════════════════
+THREAD 1 — "this conflates cluster width and position resolution"
+═══════════════════════════════════════════════════════════════
+
+You are right about the distinction, and about where it lands: sigma() is the
+second moment of the strip charge distribution, and StFttClusterPointMaker puts
+its square straight into covMatrix[0][0] as if it were the variance of the
+centroid. Those are different quantities.
+
+I measured both, so the size of the discrepancy is on the table.
+
+  nStrips   frac    <Q>    charge width    lever arm sqrt(S2)/Q
+                   [ADC]       [mm]             [mm per ADC]
+    1      18.0%    109     0.92 (floor)        0.0000
+    2      32.1%    253     1.474               0.00986
+    3      28.7%    438     2.114               0.01127
+    4      13.2%    730     2.616               0.01075
+    5       5.2%   1170     3.036               0.00969
+   >=6      3.0%   2201     3.869               0.00829
+
+The lever arm is exactly the factor multiplying sigma_n in your formula, and it
+is a property of the cluster alone, so sigma(xbar) = sigma_n * lever for any
+sigma_n you care to assume, without rerunning anything:
+
+    sigma_n =  1 ADC  ->  sigma(xbar) = 0.010 mm
+    sigma_n =  5 ADC  ->                0.049 mm
+    sigma_n = 20 ADC  ->                0.197 mm
+
+20 ADC is already ~18% of the entire charge of a mean single-strip cluster, so
+that last row is a gross upper bound. Against the 1.87 mm (size-weighted mean)
+the code uses today, the noise term is a factor 10 to 200 smaller.
+
+Two reasons I would not simply adopt it:
+
+(1) It is identically ZERO for a single-strip cluster, because SUM (x_i-xbar)^2
+    = 0 with one strip -- and that is 18% of all FTT clusters. The formula is
+    the uncertainty of the INTERPOLATION between strips; it knows nothing about
+    the pitch, which is the whole of the uncertainty in that 18%. So any sigma
+    model needs at least
+
+        sigma^2 = (discreteness term) + (noise term) + (everything else)
+
+    and today's code is effectively keeping only a proxy for the third.
+
+(2) "Everything else" dominates, and it is measured. Unbiased residuals (hit
+    removed, track refitted without it, StFwdAlignmentMaker, 417 events, split
+    per chamber) have a width INSIDE one chamber of 18.7 mm for BLCVtx tracks
+    and 26.4 mm for Global, while the chamber-to-chamber means scatter only
+    2.7-4.2 mm. So this is not misalignment. Leave-one-out extrapolation
+    inflates those widths by roughly 2x relative to in-fit residuals, but even
+    halved they are 5-10x the 1.87 mm we already claim -- i.e. the error model
+    is optimistic now, not pessimistic. Taking sigma down to the
+    electronic-noise bound would multiply the FTT chi2 contribution by a
+    further ~350 and make the fit badly overconfident.
+
+    One caveat on those residuals: they were taken with fttTimeCutMode=0, which
+    keeps ~12% of points and admits background hits. The mode=2 A/B that
+    separates hit quality from genuine projection error has not been run yet.
+
+So my proposal is to settle it by measurement rather than by formula: residual
+width versus nStrips and sumAdc, from the unbiased residuals, and set sigma
+from that with a pitch/sqrt(12) floor. That needs four fields added to the
+alignment tree which are not there today -- nStrips, sumAdc, the hit sigma, and
+the projection error, which GenFit computes at the plane and we currently throw
+away (projectToPlane() returns a MeasuredStateOnPlane and only getPos() is
+read). The same four numbers decide a question already open on our side,
+whether the large chi2 per FTT hit is a bad error model or missing material in
+the forward geometry, so that work is owed anyway.
+
+Would you be happy to keep that out of this PR? #47 is stacked on #9, and what
+#9 does to sigma today is only to floor it at pitch/sqrt(12), removing
+sigma == 0 -- an infinite GenFit weight, which is every single-strip cluster.
+It does not change the sigma MODEL: taking the charge width as the resolution
+is upstream behaviour and stays that way after this PR. I would
+rather fix the model in its own PR, with the residual measurement attached to
+it, than fold an unmeasured number in here.
+
+As for sigma_n itself: it is not recoverable from the data stream, since the
+VMM zero-suppresses above a hardware threshold and StFttClusterMaker's
+GetThresholdFor() returns 0.0, so offline never sees a pedestal. It would have
+to come from pedestal/noise runs or the VMM configuration. The lever-arm table
+above is meant to make that lookup unnecessary for the decision -- any
+plausible sigma_n lands far below the measured residual width.
+
+
+═══════════════════════════════════════════════════════════════
+THREAD 2 — "accumulate in double / use a second pass"
+═══════════════════════════════════════════════════════════════
+
+Agreed, and done the second way -- it is a commit on this branch.
+
+You were right that the cancellation is the real problem and not the clamp. x
+is an absolute strip position, up to 529.6 mm, so SUM q*x*x and
+(SUM q*x)^2/SUM q are two large nearly equal numbers. Measured on the same 334k
+clusters:
+
+  - single-strip clusters, whose variance is EXACTLY zero: the one-pass float
+    variance came out negative 46.1% of the time, and wrong by up to
+    0.042 mm^2 (a spurious sigma of 0.20 mm);
+  - two-strip clusters: negative 2.3% of the time, |dvar| up to 0.064 mm^2;
+  - mean |dvar| 0.002-0.006 mm^2 across all sizes.
+
+So the var < 0 clamp has been catching rounding on ~8% of all FTT clusters
+(46% of the 18% that are single-strip), which answers Gene's question too: the
+check costs nothing and it is not a performance matter, it was load-bearing.
+With the two-pass form it stops being load-bearing -- every term in
+SUM q*(x-xbar)^2 is small and non-negative -- but I kept it.
+
+How much of this reaches the fit is small, because the pitch/sqrt(12) floor in
+this same function already covers the narrow clusters where the cancellation
+bites (19.7% of clusters sit at the floor):
+
+  mean |dsigma| 0.001 mm, worst case 0.025 mm, and 0.08% of clusters move by
+  more than 1%.
+
+Verified end to end: with the committed build, the sigma the maker stores
+equals the two-pass double value to 1e-6 mm on all 334k clusters. The package
+builds with no new warnings (CI runs -Werror).
+
+The commit also leaves a NOTE in the code at the setSigma() call saying plainly
+that this number is the charge width and not the centroid uncertainty, and
+that StFttClusterPointMaker uses it as the latter, so the open question in
+thread 1 is visible to the next reader rather than implicit.

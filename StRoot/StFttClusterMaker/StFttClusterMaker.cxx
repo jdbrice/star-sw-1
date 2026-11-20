@@ -362,11 +362,22 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     // charge -- StFttChargeSharingMaker's X-U ratios are built on it. In
     // practice the two sums are equal; no production log has ever shown
     // StFttDb's "Cannot find StripCenter".
-    float m0Sum = 0;   // sumAdc, every strip
-    float w0Sum = 0;   // weight of the strips that have a position
-    float m1Sum = 0;
-    float m2Sum = 0;
-    int   nNoCenter = 0;
+    //
+    // Accumulated in DOUBLE, and the variance taken in TWO passes rather than
+    // one. x is an ABSOLUTE strip centre in quadrant-local mm, up to ~722, so
+    // SUM q*x*x and (SUM q*x)^2 / SUM q are two large and nearly equal numbers
+    // and the one-pass variance ( m2 - m1*m1/w0 ) / w0 is their difference. In
+    // float that difference loses most of its significance: measured on 334k
+    // clusters from a Run 22 production MuDst (script/fttClusterSigma.C), a
+    // SINGLE-strip cluster, whose variance is exactly zero, came out NEGATIVE
+    // 46% of the time and wrong by up to 0.042 mm^2. Subtracting the centroid
+    // strip by strip keeps every term small and non-negative, so no
+    // cancellation happens and the clamp below becomes belt and braces instead
+    // of load-bearing.
+    double m0Sum = 0;   // sumAdc, every strip
+    double w0Sum = 0;   // weight of the strips that have a position
+    double m1Sum = 0;
+    int    nNoCenter = 0;
 
     std::for_each (clu->rawHits().begin(), clu->rawHits().end(), [&](const StFttRawHit *h) {
         m0Sum += h->adc();
@@ -384,12 +395,11 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
         // coordinate, and the sTGC alignment absorbed it as a per-quadrant
         // translation. Diagonal strips carry 26.74 mm instead, which is why this
         // has to be a lookup and not a constant. See StFttDb::stripCenter().
-        const float x = h->stripCenter();
+        const double x = h->stripCenter();
         if ( x < 0 ) { nNoCenter++; return; }   // unmapped strip: charge but no position
 
         w0Sum += h->adc();
         m1Sum += (h->adc() * x);
-        m2Sum += ( h->adc() * x * x );
     });
 
     if ( nNoCenter > 0 && mDebug ) {
@@ -398,28 +408,45 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     }
 
     if ( mDebug ) {
-        LOG_INFO << "m0Sum = " << m0Sum << endm; 
+        LOG_INFO << "m0Sum = " << m0Sum << endm;
         LOG_INFO << "m1Sum = " << m1Sum << endm;
-        LOG_INFO << "m2Sum = " << m2Sum << endm;
     }
 
     // m0Sum = sumAdc
-    // m1Sum / m0Sum = gravity center (1st moment)
-    // m2Sum = accumulated variance (2nd moment)
+    // m1Sum / w0Sum = gravity center (1st moment)
 
     clu->setSumAdc( m0Sum );
     if ( w0Sum > 0 ){
-        clu->setX( m1Sum / w0Sum );
-        float var = (m2Sum - m1Sum*m1Sum / w0Sum) / w0Sum;
-        //AAA fix: for single-strip clusters var==0 (all charge in one strip,
-        // m2Sum/m0Sum = mean²). A zero sigma gives GenFit infinite weight in
-        // the precise direction, forcing the track through the strip centre exactly
-        // and causing numerical instability. Clamp to pitch/sqrt(12) = 0.924 mm.
+        const double xBar = m1Sum / w0Sum;
+        clu->setX( xBar );
+
+        // Second pass for the 2nd moment: SUM q*(x-xBar)^2, so every term is
+        // small and non-negative and the cancellation described above never
+        // happens.
+        double s2Sum = 0;
+        std::for_each (clu->rawHits().begin(), clu->rawHits().end(), [&](const StFttRawHit *h) {
+            const double x = h->stripCenter();
+            if ( x < 0 ) return;                // same strips as the first pass
+            const double dx = x - xBar;
+            s2Sum += h->adc() * dx * dx;
+        });
+        const double var = s2Sum / w0Sum;
+
+        //AAA fix: for single-strip clusters var==0 (all the charge sits in one
+        // strip, so there is nothing for the 2nd moment to measure). A zero
+        // sigma gives GenFit infinite weight in the precise direction, forcing
+        // the track through the strip centre exactly and causing numerical
+        // instability. Clamp to pitch/sqrt(12) = 0.924 mm.
         // x is a strip centre in quadrant-local mm, so units here are mm
         // (pitch = 3.2 mm). The 17.55 mm frame fix above is a constant added to
         // every x in the cluster, so it leaves this variance unchanged.
-        const float kSigmaMin = 3.2f / sqrtf(12.f); // 0.924 mm = pitch/sqrt12
-        clu->setSigma( std::max( sqrtf(std::max(var, 0.f)), kSigmaMin ) );
+        //
+        // NOTE this sigma is the cluster's CHARGE WIDTH, not the uncertainty on
+        // its centroid, and StFttClusterPointMaker uses it as the latter. See
+        // script/fttClusterSigma.C: the two differ by an order of magnitude and
+        // which number belongs in the covariance is a separate, open question.
+        const double kSigmaMin = 3.2 / sqrt(12.0); // 0.924 mm = pitch/sqrt12
+        clu->setSigma( std::max( sqrt( std::max( var, 0.0 ) ), kSigmaMin ) );
     } else {
         clu->setX( -999 );
         clu->setSigma( -999 );

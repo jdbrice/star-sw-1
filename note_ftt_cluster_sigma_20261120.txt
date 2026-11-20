@@ -1,0 +1,71 @@
+FTT cluster sigma: what it is and what it should be -- measured 2026-11-20
+
+Input : /star/data20/reco/production_pp500_2022/ReversedFullField/DEV_fwd_test2/2022/081/23081004/st_fwd_23081004_raw_6000003.MuDst.root (Run 22 st_fwd production MuDst, DEV_fwd_test2)
+Chain : StFttDbMaker -> StFttHitCalibMaker -> StFttClusterMaker, SetTimeCut(2,-40,100)
+Macro : script/fttClusterSigma.C, 200 events
+
+fttClusterSigma: 200 events, 333786 clusters, pitch 3.20 mm, floor 0.9238 mm
+
+  nStrips      N   frac    <Q>   <width>   <lever>      sigma(xbar) for sigma_n =       |dvar| mean    max   var<0
+                      [%]  [ADC]     [mm]  [mm/ADC]    1      5     20 ADC [mm]           [mm^2]   [mm^2]    [%]
+    1      59918   18.0  108.9   0.0000  0.000000  0.000  0.000  0.000         0.00243  0.04158   46.1
+    2     107108   32.1  252.6   1.4737  0.009859  0.010  0.049  0.197         0.00394  0.06441    2.3
+    3      95666   28.7  437.7   2.1138  0.011274  0.011  0.056  0.225         0.00455  0.06859    0.1
+    4      43912   13.2  730.3   2.6163  0.010745  0.011  0.054  0.215         0.00479  0.07919    0.0
+    5      17223    5.2 1169.5   3.0364  0.009688  0.010  0.048  0.194         0.00508  0.07824    0.1
+  >=6       9959    3.0 2200.8   3.8688  0.008289  0.008  0.041  0.166         0.00568  0.09489    0.0
+
+  stored sigma, float one-pass vs double two-pass, WITH the pitch/sqrt12 floor:
+  nStrips    <|dsigma|>    max |dsigma|    frac over 1%   at the floor
+                  [mm]            [mm]             [%]            [%]
+    1        0.00000         0.00000            0.00          100.0
+    2        0.00122         0.02140            0.06            4.8
+    3        0.00109         0.02455            0.08            0.6
+    4        0.00095         0.01985            0.01            0.2
+    5        0.00087         0.01468            0.00            0.1
+  >=6        0.00077         0.02183            0.01            0.1
+  clusters whose charge width is below the floor: 19.7% of all
+
+  width   = charge-weighted rms of the strip positions, two-pass in double
+  lever   = sqrt( SUM (x_i-xbar)^2 ) / Q, so sigma(xbar) = sigma_n * lever
+  |dvar|  = | one-pass float variance - two-pass double variance |
+  var<0   = fraction where the one-pass float variance came out negative
+
+  max | sigma() as the maker stored it - two-pass double + floor | = 0.000001 mm
+  (end-to-end check on the committed fix, after cons +StFttClusterMaker)
+
+Histograms: /gpfs01/star/pwg_tasks/FwdCalib/akio/data/ftt_clu_sigma_20261120.root
+  hCNS nStrips, hCSig sigma(), hCLev lever arm, hCQ cluster charge,
+  hCDVar one-pass float minus two-pass double, hCSigNS and hCLevNS vs nStrips
+
+What it says
+------------
+1. The sigma a cluster carries today is its CHARGE WIDTH: 0.92 mm (the
+   pitch/sqrt12 floor) for the 18% that are single-strip, rising to 3.9 mm for
+   6 strips and more. Size-weighted mean 1.87 mm. 19.7% of all clusters sit
+   exactly at the floor.
+
+2. The noise-propagation uncertainty of the centroid,
+   sigma(xbar) = sigma_n * sqrt( SUM (x_i-xbar)^2 ) / Q, has a lever arm of
+   0.008-0.011 mm per ADC channel, almost independent of cluster size. Even
+   sigma_n = 20 ADC -- 18% of the whole charge of a mean single-strip cluster,
+   so a gross overestimate -- gives only 0.20 mm. It is identically ZERO for a
+   single-strip cluster, because that formula is the uncertainty of the
+   INTERPOLATION between strips and knows nothing about the pitch.
+
+3. So the two candidate numbers differ by a factor 10 to 200, and neither is
+   the measured resolution: unbiased (hit-removed) residual widths inside one
+   chamber are 18.7 mm (BLCVtx) to 26.4 mm (Global) on 417 events, with the
+   chamber means scattering only 2.7-4.2 mm. Even allowing the ~2x that
+   leave-one-out extrapolation costs, the realized spread is 5-10x the 1.9 mm
+   the code claims, not below it. Shrinking sigma to the electronic-noise bound
+   would make the fit overconfident by another factor ~350 in chi2.
+   Caveat on those residuals: fttTimeCutMode=0, which keeps ~12% of points and
+   admits background; the mode=2 A/B that separates hit quality from projection
+   error has not been run.
+
+4. The float cancellation is real but the floor hides most of it: mean
+   |dsigma| 0.001 mm, worst 0.025 mm, 0.08% of clusters move by more than 1%.
+   What the one-pass float form does break is the 46% of single-strip clusters
+   whose variance comes out negative -- which is what the var<0 clamp in
+   StFttClusterMaker has been catching all along.
