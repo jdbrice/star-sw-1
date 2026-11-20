@@ -1,0 +1,98 @@
+The sTGC DAQ banks: is there a "raw"/"altro" event we can get sigma_n from?
+2026-11-20
+
+Tool  : script/fttDaqProbe.cxx (standalone against the RTS reader; build line in
+        its header comment), modes banks / audit / bits
+Files : 6 .daq files on local disk, 2021 through 2026
+
+ANSWER TO THE QUESTION ASKED: no. In 26 019 events with sTGC data, across every
+run period we have on disk, NOT ONE event carries the "raw" or "altro" bank.
+
+    file                                 events  stgc   raw  altro   vmm
+    st_fwd_23081004 (Run 22, day 081)      8948   8948     0      0   8948   (whole file)
+    st_fwd_23081001 (Run 22, day 081)      5000   5000     0      0   5000
+    st_physics_23081021 (Run 22, day 081)  2582   1395     0      0   1395
+    st_physics_24167041 (Run 24)           5000   5000     0      0   5000
+    st_physics_22364065 (2021)             3042   2471     0      0   2471
+    st_cosmic_26092030 (2025)              5000   5000     0      0   5000
+    st_cosmic_27036004 (2026)              5000   5000     0      0   5000
+
+"raw" is SFS stgc/secNN/rbNN/adc and "altro" is the same bytes decoded as
+TPX/ALTRO -- the pre-VMM prototype readout path (daq_stgc keeps an event_mode
+"0: TPX, 1: VMM"). "vmm"/"vmmraw" is SFS stgc/secNN/rdoN/vmm_raw, a different
+file in the event, and that is the only one ever written here. rts_example.C's
+own stgc "raw" block is inside #if 0 for the same reason.
+
+Nor is a non-zero-suppressed dump hiding inside the vmm bank: hits per event in
+Run 22 st_fwd are 9539 +- 1083 with a maximum of 12 741, and nothing anywhere
+above 20 000. The VMM event types are RESPONSE / ECHO / TIMER / EVENT / PROM
+(stgc_data_c::type_c) -- there is no pedestal or raw-mode event type.
+
+So the pedestal is not in the data, and sigma_n stays bounded rather than
+measured (note_ftt_adc_noise_20261120.txt: 3-8 ADC from the threshold).
+
+
+BUT THE SCAN FOUND SOMETHING ELSE: Run 22 st_fwd loses 7.2% of its sTGC hits
+-------------------------------------------------------------------------------
+Bit 12 of d[2] in each VMM packet is read two different ways in the same file:
+
+  stgc_data_c::event()       int threshold = (d[2]>>12) & 1 ;   // version==0, legacy
+  stgc_data_c::event_0001()  int crc_ok    = (d[2]>>12) & 1 ;   // versions 1-10, THE one used
+
+and in event_0001() a zero sets evt_err |= 0x80 ("soft error") and then
+
+        adc_cou-- ;
+        return 0 ;      // stop at the first occurence
+
+Returning 0 ends handle_vmm()'s while(stgc_d->event()) loop, so the whole REST
+of that (sector,rdo) block is discarded. Measured on st_fwd_23081004, 400 events:
+
+    packets the block headers imply     3 973 097   (9932.7 per event)
+    hits daq_stgc delivers              3 673 737   (9184.3 per event)
+    skipped by design (2 per block)        12 800
+    unexplained                           286 560   = 7.21%
+
+    packets following the first bit12==0 in each block
+                                          286 560   <-- exactly equal
+
+The accounting closes to the packet: every undelivered hit is one that followed
+a bit12==0 packet in its block. Those blocks are 9.7% of all blocks and the
+first bad packet sits on average only 18% of the way through (324 of 621 in the
+first eighth), so an affected block loses most of its readout.
+
+This is NOT the crossing-time window: widening xing_min/max from +-32000 to
++-65000 changes the delivered count by zero.
+
+Bit 12 is NOT a threshold flag, so it is no help for sigma_n: it is clear for
+only 0.141% of packets, and those packets have HIGH ADC (mean 410 against 168,
+median 289 against 114, 95th percentile at the 1023 saturation), where a
+sub-threshold neighbour read would be at low ADC.
+
+Where it happens, and where it does not:
+
+    st_fwd_23081004     (Run 22, day 081)   0.141% of packets,  9.7% of blocks
+    st_fwd_23081001     (Run 22, day 081)   0.141% of packets,  9.9% of blocks
+    st_physics_23081021 (Run 22, SAME DAY)  0        of 3.08 M packets
+    st_physics_24167041 (Run 24)            0        of 6.69 M packets
+    st_physics_22364065 (2021)              0        of 7.59 M packets
+    st_cosmic_27036004  (2026)              1        of 0.60 M packets
+
+So it is specific to the Run 22 st_fwd stream -- which is exactly what the
+DEV_fwd_test2 forward production, and therefore every FTT number we have
+measured, is made from. The st_fwd stream carries ~10 000 sTGC hits per event
+against ~5 100 in st_physics on the same day, and the flagged packets are
+high-ADC, so an occupancy or saturation-driven readout error is the obvious
+suspect.
+
+Two questions for Tonko, and the answer decides what to do:
+  1. is bit 12 a per-packet CRC/parity, in which case skipping just that packet
+     and carrying on recovers ~7% of the hits, or does a set bit mean the rest
+     of the block is untrustworthy, in which case the loss is unavoidable?
+  2. why only the st_fwd stream of Run 22?
+
+What it could touch, none of it checked yet: the loss is not random -- it
+removes the tail of one (sector,rdo) block, so a contiguous chunk of one RDO's
+readout for that event, correlated with high occupancy. Candidates are cluster
+sizes and therefore the charge width we use as sigma (a truncated cluster is
+narrower), the FTT hit efficiency, the 76-84% time-window efficiency, and the
+within-chamber residual widths. All of those were measured on this stream.

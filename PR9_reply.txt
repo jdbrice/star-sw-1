@@ -114,9 +114,16 @@ the bound is enough. Details in note_ftt_adc_noise_20261120.txt; in short, on
     sigma_n = 5 ADC on a 250 ADC cluster would contribute: noise is a minor term
     in the charge measurement too.
 
-A real sigma_n needs a pedestal/noise run with the thresholds lowered, which is
-an online measurement, not something offline data can be made to give. But the
-bound already decides it: every electronics term lands at 0.03-0.09 mm against
+A real sigma_n needs a pedestal/noise run with the thresholds lowered. I also
+checked the one offline-accessible route that could have given it -- the sTGC
+DAQ offers "raw" and "altro" banks besides the "vmm" bank StFttRawHitMaker
+reads, and a non-zero-suppressed or time-series dump in a small fraction of
+events would have been exactly the needed sample. It is not there: in 26 019
+events with sTGC data across six .daq files from 2021, Run 22, Run 24 and the
+2025/2026 cosmics, not one event carries either bank, and there is no
+occupancy outlier that would be a raw dump hiding inside the vmm bank
+(note_ftt_daq_banks_20261120.txt). The ALTRO path is the pre-VMM prototype
+readout. But the bound already decides it: every electronics term lands at 0.03-0.09 mm against
 a measured residual width of 18.7-26.4 mm, so pinning sigma_n down would not
 change what belongs in the covariance.
 
