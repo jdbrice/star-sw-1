@@ -178,6 +178,38 @@ Every path the work needs:
     ls -d StarVMC/StarGeometry
     ls StarDb/Geometry
     ls StDb/idl | wc -l
+
+And one path that must NOT be there, which is the tripwire for a sparse list
+that never took effect:
+
+    ls -d asps          # must say: No such file or directory
+
+`asps' is deliberately absent from sparse-checkout.akio202607, and step 4's bare
+`cons' behaves completely differently depending on whether it is there --
+mgr/Construct:389 adds asps/rexe on every non-darwin platform, and
+asps/rexe/Conscript installs a LOCAL root4star (and the same binary again as
+Root.exe) into .$STAR_HOST_SYS/bin. $PATH carries the relative entry
+.$STAR_HOST_SYS/bin AHEAD of $STAR's bin, so from then on `which root4star'
+depends on which directory you stand in and the local one wins. If its geant3
+half did not build, StBFChain.cxx:1547 finds no TGiant3 class and aborts with
+
+    Option fzin cannot be used in root.exe. Use root4star
+
+while you are in fact running something called root4star. Cost Xilin an
+afternoon on 2026-11-20.
+
+Note the other checks in this step all pass on a FULL checkout -- they ask
+whether what we need is present, not whether anything extra is -- so this is the
+only one that catches it. If asps IS there, the sparse list was not in force
+when you checked out: either `git clone' was run without `--no-checkout',
+`core.sparseCheckout' was never set to true, or `git sparse-checkout init' was
+used and overwrote the list (see step 2). Fix the list, then
+
+    git read-tree -mu HEAD
+
+and -- this is the part git will not do for you -- delete any
+.$STAR_HOST_SYS/bin by hand. Sparse checkout governs only TRACKED files, so a
+root4star already built there is untracked output that nothing will ever remove.
     ls fttDataWindow | wc -l
     ls build_geom_misalign.C script/runab
 
@@ -238,6 +270,14 @@ Run it where a dropped connection will not kill it:
     cd $TESTDIR
     grep -niE "error|Error 1|undefined reference" cons.log | head -40
     ls .$STAR_HOST_SYS/lib/*.so | sed 's|.*/||; s|^lib||; s|\.so$||' | sort -u
+
+Also confirm the build left no local root4star to shadow $STAR's:
+
+    ls .$STAR_HOST_SYS/bin      # must not exist, or be empty
+
+If there is a root4star in there, remove it and `rehash' (tcsh caches PATH
+lookups). See the asps tripwire in step 3 for why. A local copy that aborts is
+the friendly case; one that carries TGiant3 but is stale runs old code silently.
 
 The build is good when that list contains at least all of:
 
