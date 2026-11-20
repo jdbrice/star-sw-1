@@ -1,0 +1,64 @@
+Why the r = 17.9 cm seam cells have no ridge -- 2026-11-20
+(diagnosis before deciding whether a bigger campaign would settle FstOuterSensorOverlap_v2 section 5a)
+
+Source: /gpfs01/star/pwg_tasks/FwdCalib/akio/fwo_20261118/{fwo_merged,fwo_peak}.root
+Estimator: script/fwoPeak.C, route 0 (dropEdge = 0)
+
+ANSWER: it is not statistics, so more data would not help. The ridge falls on
+top of the edge-straddle bin, and the pedestal bracket then swallows it.
+
+The five seam cells at r = 4 (= 17.9 cm), with their density projections:
+
+  disk jun    W0     W1    PK  |  den[s], s = 0, 1, 2, 3
+    1    6  -1.00  -1.00  0.00 |  9162   2787   6164   3798
+    1   12   3.572  4.052 4.80 |  8056    947   2811   3356
+    2    6  -1.00  -1.00  0.00 | 10367   3435   6957   3709
+    2   12  -1.00  -1.00  0.00 |  9166   3167   6216   4177
+    3   12  -1.00  -1.00  0.00 |  8019   2773   5334   4558
+
+and the same seam at larger r, where it works:
+
+  disk jun  r    W0     PK   |  den[s], s = 0, 1, 2, 3
+    2    6  5   2.662 10.02  |  1073   8304   8289   2425
+    2    6  6   2.916 19.80  |   481   2235   8401   1266
+    2    6  7   3.090 14.48  |   586    732   6447   1260
+
+Not statistics: each of those r = 4 seam cells holds ~100 000 pairs (102 099,
+106 131, 99 609), the same as the within-half junctions at the same r, every one
+of which gives a clean ridge at PK = 12-24:
+
+  disk 1, r = 4, junctions 1,2,3,4,5,7,8,9,10,11
+    W0 4.47-5.42, pairs 91 976-182 840, PK 12.5-24.0
+
+THE MECHANISM. The s = 0 bin is where a cluster straddling the physical wedge
+boundary lands -- fwoPeak.C says so, which is why the ridge SEARCH starts at
+s = 1. At r = 4 that bin holds 8 000-10 400 per cell against 480-1 300 at
+r = 5-7. The seam ridge sits at s = 2, so the pedestal bracket lb = ip - 2 = 0
+lands ON the edge spike. For disk 2 junction 12:
+
+  pl = den[0] = 9166, pr = den[5] = 718, slope = -1690 per bin
+  pedestal under the peak = 9166 - 2*1690 = 5786
+  ridge = 6216, and 6216 < 2 x 5786, so kPMinSig rejects it -> W = -1, PK = 0
+
+AND THE ONE CELL THAT PASSES IS THE ODD ONE. Disk 1 junction 12 has den[1] = 947
+where its four peers have 2773-3435, which moves its chosen ridge bin from s = 2
+to s = 3 and lets lb = 1 (clean of the spike), so it passes -- at W = 3.572,
+one bin above every other seam. It is the least trustworthy of the five, and it
+is precisely the point whose inclusion flips the section 5a verdict from
+constant-length (an x offset of the halves) to constant-angle.
+
+So dropping the r = 17.9 cm band from the seam-shape fit is justified by the
+data and not by preference, and the three-band result -- length fits 2.2x better,
+1.01 mm per half -- stands on firmer ground than when it was written.
+
+WHAT WOULD ACTUALLY FIX IT (a change to fwoPeak.C, not more jobs):
+  - when ip - 2 would reach the edge bin, take the pedestal from two bins on the
+    HIGH side only (e.g. s = ip+3 and ip+5) and extrapolate back. On disk 2
+    junction 12 that gives pedestal 1020 against a ridge of 6216, which passes
+    comfortably;
+  - but the 3-bin centroid would then straddle s = 1, which is itself depressed
+    and edge-contaminated, so the W it returns is not trustworthy either. The
+    honest fix is to drop slot 0 from the map (dropEdge = 1) AND let the search
+    start at s = 2 rather than the current 1 + 2*lo = 3, which is above any seam.
+  - either way it changes the estimator for every cell, so the whole v2 page has
+    to be regenerated and re-checked. Not a Friday job.
