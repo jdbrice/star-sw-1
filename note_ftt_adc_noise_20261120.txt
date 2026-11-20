@@ -1,0 +1,90 @@
+Can sigma_n (per-strip ADC noise) be estimated from the data? -- 2026-11-20
+
+Input : /star/data20/reco/production_pp500_2022/ReversedFullField/DEV_fwd_test2/
+        2022/081/23081004/st_fwd_23081004_raw_6000003.MuDst.root
+Chain : StFttDbMaker -> StFttHitCalibMaker -> StFttClusterMaker, SetTimeCut(2,-40,100)
+Macro : script/fttAdcNoise.C, 200 events, 1 793 872 raw hits, 333 786 clusters
+Output: /gpfs01/star/pwg_tasks/FwdCalib/akio/data/ftt_adc_noise_20261120.root
+
+ANSWER: not directly -- zero suppression has removed the pedestal entirely.
+Only an upper bound, sigma_n of order 3-8 ADC, and that bound is already far
+tighter than the decision needs.
+
+1. The low edge of the ADC spectrum
+-----------------------------------
+  lowest ADC seen anywhere            : 16   (59 hits, all exactly 16)
+  ADC 17..31                          : 25 hits in 1.79 M
+  below ADC 40                        : 333 hits = 0.019% of all
+  turn-on                             : smooth rise from ~32, no step
+  inclusive quantiles                 : 1% at 52, 5% at 63, 50% at 114, mean 168
+  per-VMM 1% quantile                 : 96 VMMs, mean 51.9, rms 4.0, range 40..60
+
+There is no sub-threshold population and no pedestal peak: the spectrum simply
+stops. So the data cannot show sigma_n. What they do give is where the
+threshold sits -- ADC ~32-40 at the foot, 52 +- 4 at the 1% quantile, uniform
+to +-8% across the 96 VMMs. A VMM threshold set at the conventional 5-10 sigma
+above pedestal therefore implies
+
+    sigma_n  =  ADC_thr / N  =  32..40 / (5..10)  =  3 to 8 ADC
+
+and with the lever arm measured in note_ftt_cluster_sigma_20261120.txt
+(0.0083-0.0113 mm per ADC channel),
+
+    sigma(xbar) from electronics noise = 0.03 to 0.09 mm.
+
+2. Nothing in the data is noise -- the off-time hits are real avalanches
+-----------------------------------------------------------------------
+  on the time peak  (-40 < t < 100) : 887 456 hits, mean ADC 168.2, 1% at 52
+  off the time peak                 : 904 837 hits, mean ADC 168.5, 1% at 52
+
+Identical spectra. The out-of-time half of the hits are avalanches from other
+bunch crossings, not electronics firing the threshold -- consistent with the
+76-84% threshold efficiency measured for the slow sim. So there is no noise
+sample anywhere in the data to take a width from.
+
+3. The X-U charge redundancy bounds it from the other side
+----------------------------------------------------------
+The same avalanche is read by two strip orientations, so gas gain and Landau
+largely cancel in the ratio. On 391 k clean 1+1 X-U pairs (FttXU campaign,
+2026-10-21): U/X = 0.955 +- 0.468. The charge measurement scatters by 47%,
+while sigma_n ~ 5 ADC on a 250 ADC cluster would be 3%. Noise is a minor term
+in the charge measurement, and it cannot be dug out of this ratio -- but that
+is the same conclusion.
+
+4. A digitization feature worth knowing about
+---------------------------------------------
+Every multiple of 16 ADC is enhanced over its neighbours by a factor 3-5, all
+the way up the spectrum (ADC 48: 4.8x, 64: 4.6x, 80: 4.4x, ... 320: 3.1x), and
+it is on ALL 96 VMMs (mean 3.83x, range 2.78-12.78), so it is a readout or
+calibration feature and not a few bad boards. About 24% of hits land on a
+multiple of 16 where 6.25% would be expected, i.e. roughly 18% of hits carry
+only 6-bit charge precision.
+
+For those hits the charge granularity is 16/sqrt(12) = 4.6 ADC, the same order
+as sigma_n itself, so it changes nothing about the conclusion -- but the cause
+is unknown to us and worth asking Tonko about. NOT interpreted here.
+
+5. What this means for the covariance
+-------------------------------------
+All the electronics terms land at 0.03-0.09 mm. The charge width now used is
+1.87 mm (size-weighted mean) and the measured unbiased residual width inside a
+chamber is 18.7-26.4 mm. So the noise term is two to three orders of magnitude
+below the realized resolution and cannot be the number that goes into
+covMatrix[0][0]. Estimating sigma_n better would not change that.
+
+6. What WOULD measure the resolution, with no sigma_n at all
+------------------------------------------------------------
+Each quadrant has four strip orientations: H and V give (x,y), and each
+diagonal measures x' = ((x-E) + (y-E))/sqrt(2) in the rotated frame used by
+StFttClusterPointMaker's diagonal branch. A quadrant with one cluster in each
+of three orientations is therefore over-determined, and the closure residual
+
+    x'(measured)  -  ((x-E) + (y-E))/sqrt(2)
+
+has width sqrt( sigma_x'^2 + (sigma_x^2 + sigma_y^2)/2 ) -- a direct measure of
+the cluster centroid resolution with no track, no alignment, no material and no
+projection error in it. The ingredients are all in StFttCollection; the point
+maker does not combine orientations today (one point per cluster), so this is
+analysis-level work. The risk is the per-quadrant sign and origin conventions,
+which have bitten before; a convention error shows up as a bias or a double
+peak rather than as a width, so it is self-diagnosing.

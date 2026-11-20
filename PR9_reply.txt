@@ -90,12 +90,51 @@ is upstream behaviour and stays that way after this PR. I would
 rather fix the model in its own PR, with the residual measurement attached to
 it, than fold an unmeasured number in here.
 
-As for sigma_n itself: it is not recoverable from the data stream, since the
-VMM zero-suppresses above a hardware threshold and StFttClusterMaker's
-GetThresholdFor() returns 0.0, so offline never sees a pedestal. It would have
-to come from pedestal/noise runs or the VMM configuration. The lever-arm table
-above is meant to make that lookup unnecessary for the decision -- any
-plausible sigma_n lands far below the measured residual width.
+As for sigma_n itself: it can be bounded from the data but not measured, and
+the bound is enough. Details in note_ftt_adc_noise_20261120.txt; in short, on
+1.79 M raw hits from the same file:
+
+  - the ADC spectrum simply stops. Lowest ADC anywhere is 16, there are 25 hits
+    in ADC 17..31, 0.019% of hits sit below ADC 40, and the turn-on is a smooth
+    rise from ~32. No pedestal peak, no sub-threshold population: zero
+    suppression has removed exactly the thing sigma_n would be measured from.
+  - what the data do give is the threshold: 1% quantile at ADC 52, per VMM
+    51.9 +- 4.0 over 96 VMMs (range 40-60), so it is uniform to about +-8%. A
+    threshold set at the conventional 5-10 sigma above pedestal gives
+    sigma_n = 3 to 8 ADC, hence sigma(xbar) = 0.03 to 0.09 mm on the lever arms
+    above.
+  - nothing in the data is noise: hits off the time peak have the SAME ADC
+    spectrum as hits on it (mean 168.5 vs 168.2, 1% quantile 52 for both), so
+    the out-of-time population is avalanches from other crossings, not
+    electronics firing the threshold. There is no noise sample to take a width
+    from.
+  - from the other side, the X-U charge redundancy (391 k clean 1+1 pairs, same
+    avalanche read by two orientations, so gain and Landau largely cancel) gives
+    U/X = 0.955 +- 0.468. A 47% scatter on the charge, against the ~3% that
+    sigma_n = 5 ADC on a 250 ADC cluster would contribute: noise is a minor term
+    in the charge measurement too.
+
+A real sigma_n needs a pedestal/noise run with the thresholds lowered, which is
+an online measurement, not something offline data can be made to give. But the
+bound already decides it: every electronics term lands at 0.03-0.09 mm against
+a measured residual width of 18.7-26.4 mm, so pinning sigma_n down would not
+change what belongs in the covariance.
+
+One by-product, not interpreted: every multiple of 16 ADC is enhanced over its
+neighbours by a factor 3-5 all the way up the spectrum, on all 96 VMMs (so not
+a few bad boards) -- about 24% of hits land on a multiple of 16 where 6.25%
+would be expected, i.e. ~18% of hits carry only 6-bit charge precision. For
+those the charge granularity is 16/sqrt(12) = 4.6 ADC, the same order as
+sigma_n, so it changes nothing here, but if anyone knows whether that is
+expected from the VMM readout or the gain calibration I would like to hear it.
+
+And the cleaner way to get the number we actually want, with no sigma_n in it
+at all: each quadrant has four strip orientations, so a quadrant with one
+cluster in each of three is over-determined -- the diagonal view can be
+predicted from the H and V views, and the closure residual measures the
+centroid resolution directly, with no track, no alignment, no material and no
+projection error. The point maker makes one point per cluster today so this is
+analysis-level work, but the ingredients are all in StFttCollection.
 
 
 ═══════════════════════════════════════════════════════════════
