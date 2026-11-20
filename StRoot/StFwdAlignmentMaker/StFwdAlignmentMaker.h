@@ -110,6 +110,14 @@ private:
     Int_t    b_stripDir        = 0;      // FTT only: 0=undetermined/FST, 1=x-strip, 2=y-strip
     Float_t  b_hitX = 0, b_hitY = 0, b_hitZ = 0;    // measured, global frame
     Float_t  b_projX = 0, b_projY = 0, b_projZ = 0; // unbiased refit projection, global frame
+    // The hit's own measurement error and the error on the unbiased projection.
+    // Without the second one a residual cannot be turned into a pull: the
+    // residual of a removed hit is spread by sqrt(sigma_hit^2 + sigma_proj^2),
+    // and only the pull says whether the error model is wrong or the track
+    // model is (missing material, for one). projectToPlane() already returns a
+    // MeasuredStateOnPlane carrying the covariance; it used to be discarded.
+    Float_t  b_hitSigX = 0, b_hitSigY = 0;    // sqrt of the hit covariance diagonal, cm
+    Float_t  b_projErrX = 0, b_projErrY = 0;  // sqrt of the projected covariance diagonal, cm
     Float_t  b_chi2ndf      = 0;
     Int_t    b_nPointsUsed  = 0;
     Bool_t   b_converged    = false;

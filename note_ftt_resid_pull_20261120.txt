@@ -1,0 +1,83 @@
+The FTT pull, measured at last -- 2026-11-20
+
+Input : st_fwd_23081001_raw_0000002.MuDst.root, 400 events, fttTimeCutMode = 0
+        (production default), fwd_afterburner_db(file, 400, 0, 0, "", true)
+Code  : StFwdAlignmentMaker now writes hitSigX/hitSigY and projErrX/projErrY,
+        the second pair from the MeasuredStateOnPlane that projectToPlane()
+        already returned and whose covariance used to be discarded.
+Macro : script/fttResidPull.C
+Rows  : BLCVtx 21 298, Global 3 713
+Files : /gpfs01/star/pwg_tasks/FwdCalib/akio/data/
+
+This closes the question left open in note_ftt_resid_width_20261116.txt: is the
+x36.7 chi2 per FTT hit a bad error model, or is it just the spread a
+leave-one-out projection has anyway?
+
+BLCVtx tracks
+  class        n    sig_hit  sig_proj  quad sum   resid w68  pull w68  pull rms
+                      [mm]      [mm]      [mm]        [mm]
+  FST x     7299     20.819     5.414    21.512      27.350     1.475     2.267
+  FST y     7299     15.745     4.017    16.249      21.000     1.625     2.319
+  FTT V(x)  7225      1.780     2.145     2.787      14.950     5.850     9.209
+  FTT H(y)  6774      1.748     2.052     2.696      11.300     4.625     7.772
+
+Global tracks
+  FST x     1506     18.777     7.260    20.131      33.800     2.400     3.331
+  FST y     1506     17.964     7.180    19.346      30.750     2.475     3.215
+  FTT V(x)  1110      1.827     3.986     4.385      22.450     6.900     9.838
+  FTT H(y)  1097      1.791     3.566     3.990      17.250     6.050     8.502
+
+1. THE PROJECTION ERROR IS NOT THE EXPLANATION. sigma_proj for an FTT hit is
+   2.0-2.1 mm (BLCVtx) or 3.6-4.0 mm (Global), not the ~18 mm the residual
+   width would need. Added in quadrature with the hit's own 1.75-1.83 mm it
+   gives 2.7-4.4 mm against a residual w68 of 11.3-22.5 mm, so the pull is
+   4.6-6.9. The error model does NOT account for the spread. GenFit's own
+   estimate of how well the track predicts that plane is far tighter than what
+   the hits actually do, which is the signature of something missing from the
+   model rather than of a hit sigma that is merely too small.
+
+   I had the direction of this wrong twice: first by dividing by sigma_hit alone
+   (which manufactured the x36.7), then by assuming the projection term would
+   turn out to be the ~18 mm that explains it. It is not.
+
+2. FST, for contrast, is nearly consistent. Its hit sigma is the inflated
+   dr 0.83 -> 1.71 cm workaround in StFwdHitLoader, i.e. 15.7-20.8 mm, and with
+   sigma_proj 4.0-7.3 mm it reaches a pull of 1.5-1.6 (BLCVtx). So the FST is
+   roughly weighted the way its residuals justify -- by accident, through a
+   workaround whose own comment says it is one -- while the FTT is out by a
+   factor 5.
+
+3. THE CHARGE WIDTH CARRIES NO RESOLUTION INFORMATION. Split by the hit's own
+   sigma, which for the FTT IS the cluster charge width and therefore a proxy
+   for cluster size (0.92 mm = single strip, 1.55 / 2.20 / 2.63 / 3.12 / 3.95 mm
+   = 2 / 3 / 4 / 5 / 6+ strips):
+
+     sigma_hit bin        n   <sig_hit>  <sig_proj>   resid w68   pull w68
+     1 strip (0.92)    3333       0.924       2.129      13.450      7.325
+     2 strips          5149       1.553       2.004      12.650      5.325
+     3 strips          3554       2.202       2.108      12.900      4.325
+     4 strips          1165       2.630       2.455      16.050      4.525
+     5 strips           498       3.116       1.942      12.400      3.375
+     6+ strips          300       3.948       2.193      12.600      2.700
+
+   The residual width is FLAT at 12.4-16.1 mm while sigma_hit varies by a factor
+   4.3. A one-strip cluster and a six-strip cluster land equally far from the
+   track. So the charge width is not measuring position resolution at all, and
+   the falling pull is only sigma_hit growing in the denominator while the
+   numerator stays put. Global tracks say the same thing at 17.6-21.3 mm.
+
+   CONSEQUENCE FOR THE REVIEW THREAD (PR #9, @bschmookler): the charge width is
+   the wrong quantity, as he said -- but replacing it with the noise-propagation
+   formula would make it 10-200x smaller and the pull correspondingly worse. On
+   this data the resolution is not a function of cluster size at all, so no
+   per-cluster model recovers it. A single number per detector, fitted to the
+   residual width, is all the data support today.
+
+4. WHAT IS STILL OPEN, and it is now the only question left. Both runs used
+   fttTimeCutMode = 0, which keeps ~12% of points and admits out-of-time
+   background -- a background hit matched to a track lands anywhere, which would
+   produce exactly this: a wide, flat, cluster-size-independent residual. The
+   A/B that separates it is the same 400 events at fttTimeCutMode = 2. If the
+   width collapses, it was hit quality all along; if it holds at ~12 mm with a
+   pull of 5, the forward track model is missing material.
+   THAT RUN IS THE NEXT THING TO DO.

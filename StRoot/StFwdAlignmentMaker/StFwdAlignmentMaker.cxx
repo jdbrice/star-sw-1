@@ -50,6 +50,10 @@ void StFwdAlignmentMaker::bookTree() {
     mTree->Branch("projX", &b_projX, "projX/F");
     mTree->Branch("projY", &b_projY, "projY/F");
     mTree->Branch("projZ", &b_projZ, "projZ/F");
+    mTree->Branch("hitSigX",  &b_hitSigX,  "hitSigX/F");
+    mTree->Branch("hitSigY",  &b_hitSigY,  "hitSigY/F");
+    mTree->Branch("projErrX", &b_projErrX, "projErrX/F");
+    mTree->Branch("projErrY", &b_projErrY, "projErrY/F");
     mTree->Branch("chi2ndf",     &b_chi2ndf,     "chi2ndf/F");
     mTree->Branch("nPointsUsed", &b_nPointsUsed, "nPointsUsed/I");
     mTree->Branch("converged",   &b_converged,   "converged/O");
@@ -174,6 +178,23 @@ void StFwdAlignmentMaker::processTrack(GenfitTrackResult& gtr, ForwardTrackMaker
             }
             b_hitX = fh->getX(); b_hitY = fh->getY(); b_hitZ = fh->getZ();
             b_projX = projPos.X(); b_projY = projPos.Y(); b_projZ = projPos.Z();
+
+            // The hit's own sigma: the same two numbers the stripDir test above
+            // already takes from the hit covariance, kept this time.
+            b_hitSigX = sqrt(fabs(fh->_covmat(0,0)));
+            b_hitSigY = sqrt(fabs(fh->_covmat(1,1)));
+
+            // and the error on the projection, from the state the refit left on
+            // this plane. get6DCov() is (x,y,z,px,py,pz) in the global frame, so
+            // the first two diagonal elements are what the residual is compared
+            // against. Guarded: a non-positive diagonal means genfit did not
+            // deliver a usable covariance, and 0 marks that rather than a NaN.
+            b_projErrX = 0; b_projErrY = 0;
+            TMatrixDSym cov6 = msp.get6DCov();
+            if (cov6.GetNrows() >= 2) {
+                if (cov6(0,0) > 0) b_projErrX = sqrt(cov6(0,0));
+                if (cov6(1,1) > 0) b_projErrY = sqrt(cov6(1,1));
+            }
             b_chi2ndf = chi2ndf;
             b_nPointsUsed = refit.mNumFitPoints;
             b_converged = converged;
