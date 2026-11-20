@@ -1,6 +1,9 @@
 ══════════════════════════════════════════════════════════════════════
 REPLY TO BARAK'S COMMENTS ON PR #9 (StFttClusterMaker)
-cluster sigma: charge width vs position resolution, and the one-pass variance
+  1. charge width vs position resolution
+  2. the one-pass variance in float
+  3. the ETof line in the file header
+  4. push_back before CalculateClusterInfo
 2026-11-20
 ══════════════════════════════════════════════════════════════════════
 
@@ -133,3 +136,42 @@ The commit also leaves a NOTE in the code at the setSigma() call saying plainly
 that this number is the charge width and not the centroid uncertainty, and
 that StFttClusterPointMaker uses it as the latter, so the open question in
 thread 1 is visible to the next reader rather than implicit.
+
+
+═══════════════════════════════════════════════════════════════
+THREAD 3 — "the comment on line 9 should be removed"
+═══════════════════════════════════════════════════════════════
+
+Removed. It is a leftover from StETofHitMaker, which this maker was cloned
+from: it names StETofHeader, StETofDigis and StETofCollection, and the line
+above it claims the class fills StEvent from the DAQ reader, which it does not
+do either -- it clusters StFttRawHits that are already in StFttCollection. So I
+replaced both lines of the Description rather than deleting one and leaving
+"from DAQ reader:" dangling:
+
+   * Description: StFttClusterMaker - group adjacent StFttRawHits in StEvent's
+   * StFttCollection into StFttClusters, one set per strip orientation per ROB
+
+The $Id and Author lines above are ETof leftovers too (fseck, 2019, an ETof
+CVS revision). I left those alone as history, but say the word and they go.
+
+
+═══════════════════════════════════════════════════════════════
+THREAD 4 — push_back before CalculateClusterInfo
+═══════════════════════════════════════════════════════════════
+
+You are right, and the comment was wrong: `clusters` is a std::vector of raw
+StFttCluster*, so its destructor frees nothing, and an exception escaping the
+loop leaks every cluster in it no matter which side of the push_back it comes
+from. Pushing first buys nothing.
+
+Reverted to main's order, so that hunk is out of the diff entirely.
+
+On the unique_ptr question: that would be the real fix, together with release()
+at the hand-off to StFttCollection::addCluster(), since the collection is an
+StSPtrVec and takes ownership there. I would rather not put it in this PR --
+FindClusters() returns std::vector<StFttCluster*> and the signature change
+reaches StFttClusterMaker::Make() and the four call sites in it -- and the
+exposure is small: nothing in the loop throws but bad_alloc, which nothing in
+this chain handles anyway. Happy to do it as a follow-up if you want the
+ownership made explicit.
