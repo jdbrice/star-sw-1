@@ -1,0 +1,131 @@
+DRAFT EMAIL TO TONKO -- sTGC VMM packet bit 12 and ~7% hit loss in Run 22 st_fwd
+(2026-11-20; address not filled in)
+
+To:      Tonko Ljubicic
+Subject: sTGC/FTT: bit 12 of the VMM packet -- CRC or threshold? ~7% of hits
+         dropped in Run 22 st_fwd
+
+Tonko,
+
+While looking for a way to measure the per-strip ADC noise of the sTGC VMMs
+offline, I ended up auditing the VMM packets in the .daq files against the hits
+the DAQ reader hands to offline, and I think I have found a real loss that I do
+not understand. It is ~7% of the sTGC hits in the Run 22 st_fwd stream, which is
+the stream the forward reconstruction runs on. Two questions at the end.
+
+THE CODE
+--------
+In $STAR/StRoot/RTS/src/DAQ_STGC/stgc_data_c.cxx, bit 12 of d[2] of a VMM packet
+is read two different ways in the same file:
+
+  line 720, stgc_data_c::event()        threshold = (d[2]>>12) & 1 ;
+  line 468, stgc_data_c::event_0001()   int crc_ok = (d[2]>>12) & 1 ;
+
+event_0001() is the one that runs -- event() returns event_0001() immediately at
+line 678 for any version != 0, and the version word d[2] in the header is 0x0126
+in every file I looked at, 2021 through 2026. In event_0001():
+
+  line 477   if(crc_ok==0) evt_err |= 0x80 ;   // soft error
+  ...
+  line 515           return 0 ;    // stop at the first occurence
+
+and the return 0 ends the decoding loop for that whole (sector,rdo) block, in
+daq_stgc.cxx line 607:
+
+           while(stgc_d->event()) { ... }
+
+so every packet after the flagged one is discarded. The comment calls it a soft
+error, but the effect is to drop the rest of the block.
+
+WHAT THAT COSTS, MEASURED
+-------------------------
+/star/data01/daq/2022/081/23081004/st_fwd_23081004_raw_2500001.daq, 400 events
+(I reconstruct the packet count from the block header the same way
+hdr_check() does: data start at d+13, scan back over 0xFEED to 0xFEEC, less the
+2-short stop marker, /4):
+
+  packets the block headers imply      3 973 097   (9933 per event)
+  hits daq_stgc delivers               3 673 737   (9184 per event)
+  skipped by design, 2 per block          12 800
+  unexplained                            286 560   = 7.21%
+
+  packets following the first bit12==0 packet in each block
+                                         286 560   <- exactly equal
+
+So the accounting closes to the packet: every undelivered hit is one that came
+after a flagged packet in its block. 9.7% of blocks contain one, and the first
+one sits on average only 18% of the way into the block (324 of 621 in the first
+eighth), so an affected block loses most of its readout. It is not the crossing
+window -- widening xing_min/xing_max from +-32000 to +-65000 changes the
+delivered count by zero.
+
+IT IS NOT A THRESHOLD FLAG, AND IT IS LOCALISED
+-----------------------------------------------
+Bit 12 is clear for only 0.141% of packets, and those packets have HIGH ADC:
+mean 410 against 168 for the rest, median 289 against 114, and the 95th
+percentile at the 1023 saturation. A sub-threshold or neighbour read would sit
+at low ADC, so this does not look like the VMM threshold bit.
+
+In the same 400 events the flagged packets come from 2 of the 16 (sector,rdo)
+readout blocks only, and inside those from 2 FEBs:
+
+  sector 2, rdo 2 :  1479 of   181 542 packets =  8 147 ppm
+  sector 4, rdo 1 :  4123 of   239 678 packets = 17 202 ppm
+  all 14 others   :     0
+
+  by FEB:VMM (summed):  FEB 1, VMM 0/1/2/3 : 824 / 1638 / 913 / 748
+                        FEB 2, VMM 0/1/2/3 : 351 /  382 / 523 / 223
+
+WHICH FILES SHOW IT, AND WHICH DO NOT
+-------------------------------------
+All of these are on /star/data01 and duplicated on data02 through data05.
+
+Shows it:
+  /star/data01/daq/2022/081/23081004/st_fwd_23081004_raw_2500001.daq
+      0.141% of packets, 9.7% of blocks, 7.21% of hits lost
+  /star/data01/daq/2022/081/23081001/st_fwd_23081001_raw_1000016.daq
+      0.141% of packets, 9.9% of blocks
+
+Does not, not one packet:
+  /star/data01/daq/2022/081/23081021/st_physics_23081021_raw_7500019.daq
+      0 of 3.08 M packets   (SAME DAY as the two above)
+  /star/data01/daq/2023/167/24167041/st_physics_24167041_raw_0800019.daq
+      0 of 6.69 M packets   (Run 24)
+  /star/data01/daq/2021/364/22364065/st_physics_22364065_raw_4000051.daq
+      0 of 7.59 M packets
+  /star/data01/daq/2025/092/26092030/st_cosmic_26092030_raw_0100001.daq
+  /star/data01/daq/2026/036/27036004/st_cosmic_27036004_raw_0100001.daq
+      1 packet of 0.60 M
+
+The header version word is 0x0126 in all of them, so it is not a firmware
+difference. The st_fwd stream carries ~10 000 sTGC hits per event against
+~5 100 in st_physics on the same day, and the flagged packets are high-ADC, so
+occupancy or saturation is my guess.
+
+MY TWO QUESTIONS
+----------------
+1. What is bit 12? If it is a per-packet CRC or parity, then skipping just that
+   packet and carrying on would recover ~7% of our sTGC hits -- the one-line
+   change of return 0 -> return 1 at stgc_data_c.cxx:515. If instead a flagged
+   packet means the remainder of the block is not trustworthy, then the loss is
+   real and we should at least know about it, because it is not random: it
+   removes the tail of one RDO's readout, correlated with occupancy.
+
+2. Any idea why only the st_fwd stream of Run 22 day 081, and only two RDOs in
+   it, when st_physics of the same day is completely clean?
+
+Separately, and much less important: is there any run in which the sTGC wrote a
+pedestal or non-zero-suppressed event? I was after the per-channel ADC noise.
+daq_stgc offers "raw" and "altro" banks besides "vmm", but in 26 019 events with
+sTGC data over the seven files above there is not one event with either, and the
+VMM event types I see are only EVENT (and RESPONSE/ECHO/TIMER at run
+boundaries). If the pedestals are measured online and written somewhere, a
+pointer would save me guessing: I currently bound the noise only from where the
+ADC spectrum turns on (per-VMM 1% quantile at ADC 52 +- 4 over 96 VMMs).
+
+The tool is script/fttDaqProbe.cxx in my offline tree if you want to reproduce
+any of this -- it is a standalone program against the RTS reader, modes
+banks/audit/bits, build line in the header comment.
+
+Thanks,
+Akio
