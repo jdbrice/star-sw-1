@@ -96,3 +96,50 @@ readout for that event, correlated with high occupancy. Candidates are cluster
 sizes and therefore the charge width we use as sigma (a truncated cluster is
 narrower), the FTT hit efficiency, the 76-84% time-window efficiency, and the
 within-chamber residual widths. All of those were measured on this stream.
+
+
+WHAT THE ONE-LINE CHANGE WOULD RECOVER -- checked 2026-11-20
+-------------------------------------------------------------------------------
+`fttDaqProbe recover` decodes EVERY packet of an affected block the way
+event_0001() does (same gray2dec on the bcid, same tb from the trigger datum's
+29-bit marker) and splits them into: BEFORE the first flagged packet (what
+offline gets today), the FLAGGED packets, and AFTER the first flagged one (what
+return 0 -> return 1 at stgc_data_c.cxx:515 would give back).
+
+st_fwd_23081004, 400 events, 621 affected blocks holding 342 632 packets:
+
+  class                  n        ADC mean (5/50/95%)   bad id   tb mean+-rms   |tb|<200  adjacent
+  before the first flag   56 072  167.1 (62/113/480)     0.00%   -11.7 +- 52.4    100.0%    96.8%
+  flagged (bit12==0)       5 602  409.7 (73/289/1023)    0.00%    52.9 +- 83.7     99.8%    90.6%
+  after it = RECOVERED   280 958  167.1 (64/113/473)     0.00%    66.4 +- 82.7     99.7%    96.3%
+
+  bad id   = feb_id > 5 or vmm_id < 4
+  adjacent = another hit in channel +-1 of the same feb:vmm in the same block
+  tb       = mhz_adc_marker - (mhz_trg_marker & 0x1FFFFFFF)
+
+The recovered packets are sensible by every test the raw stream supports:
+
+  - ids all in range, 0.00% bad -- a desynced stream would scatter feb/vmm/ch;
+  - the ADC spectrum is INDISTINGUISHABLE from the accepted one (mean 167.1 vs
+    167.1, median 113 vs 113, 95th 473 vs 480);
+  - 99.7% sit inside |tb| < 200 and NONE beyond 1e4, so the time structure is
+    intact. The mean moves -11.7 -> +66.4 because the readout is time-ordered
+    and these are the later packets, which is what it should do;
+  - they cluster: 96.3% have a neighbouring channel of the same feb:vmm firing
+    in the same block, against 96.8% for the accepted ones. Garbage would not.
+
+So an affected block loses 83% of its content (280 958 of 342 632 packets) and
+that content looks like ordinary data. The flagged packets themselves do stand
+out -- mean ADC 410, 95th percentile at the 1023 saturation -- and are worth
+dropping; it is only the abort that costs us.
+
+"dup" (the same feb:vmm:ch already fired earlier in the block) rises from 6.3%
+to 20.3% across the classes, but that is the metric's own bias: later packets
+see more already-fired channels, and a channel may legitimately fire twice in a
+block at different tb. Not read as evidence either way.
+
+What this does NOT prove: that no packet near a flagged one is subtly wrong, in
+a way that still looks plausible. Only reconstruction can say -- cluster sizes,
+hit efficiency, residuals. StRoot/RTS is not in the fcstrk11 sparse checkout
+and RTS is not built locally (the chain uses $STAR's RTS.so), so running the
+patched reader means adding StRoot/RTS to the checkout and building it.
