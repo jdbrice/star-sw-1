@@ -4,14 +4,12 @@ akio + Claude, 2026-11-23.
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -1 fwd-werror-clean        # 5e7220a9e1
-    git push star fwd-werror-clean
+    git log --oneline -1 fwd-werror-setcalibmode    # 6db60ab941
+    git push star fwd-werror-setcalibmode
     # open against MAIN -- independent of #73 and #74, nothing stacked
 
-3 files, +15/-3, branched from main at 4f70cd94fb.
-
-TITLE
-    FWDTRK: the forward packages compile clean at -Werror
+4 files, +27/-5, branched from main at 4f70cd94fb.  ONE PR: the SetMode rename
+is one of the three warnings, not a separate piece of work.
 
 WHY IT MATTERS MORE THAN ITS SIZE
 
@@ -20,46 +18,65 @@ therefore fails every open PR that includes it, not only the PR that introduced
 it. FwdTracker.h is included by the tracker, by StFwdUtils and by anything that
 refits, so one unused variable there is a tax on the whole queue.
 
-THE THREE, all dead code, none behaviour-changing
+THE THREE
 
-  StFwdHitLoader.cxx    'sqrt12' computed, never used. Leftover from when dr and
-                        dphi were divided by it.
+1. StFwdHitLoader.cxx
+   'sqrt12' computed, never used -- leftover from when dr and dphi were divided
+   by it. Removed.
 
-  FwdTracker.h          'sec_closest' assigned once, never read -- its only use
-                        is the commented-out found_hits.push_back further down.
-                        COMMENTED OUT, not removed, at both the declaration and
-                        the assignment, and the commented-out use is left
-                        exactly as it was. The "keep the second-closest hit too"
-                        idea stays visible for whoever picks it up; commenting
-                        the declaration is all -Werror needs.
+2. FwdTracker.h
+   'sec_closest' assigned once, never read; its one use is the commented-out
+   found_hits.push_back further down. COMMENTED OUT, not deleted, at the
+   declaration and the assignment, and that commented use is left exactly as it
+   stands -- the "keep the second-closest hit too" idea stays visible in all
+   three places. Commenting the declaration is all -Werror needs.
 
-  StFttHitCalibMaker.h  SetMode(CalibMode) HID virtual StMaker::SetMode(Int_t):
-                        an integer argument silently went nowhere near this
-                        class. "using StMaker::SetMode;" keeps the base overload
-                        visible.
+3. StFttHitCalibMaker.h -- the one with teeth
+   SetMode(CalibMode) HID virtual StMaker::SetMode(Int_t), so
 
-THE ONE THAT NEEDED PROVING
+       fttHitCalib->SetMode( 2 );        // reads as "Calibration"
 
-The SetMode change is the only one that could alter behaviour, so it was tested
-rather than assumed. All three call forms compile with no ambiguity:
+   compiled, set StMaker's mode, and left the calibration mode at its default
+   with nothing warning about it. Fixed by naming ours SetCalibMode rather than
+   papering over the collision. Three parts, all needed:
 
-    m->SetMode( StFttHitCalibMaker::CalibMode::Calibration );  // prod.C's call
-    m->SetMode( StFttHitCalibMaker::Production );              // unqualified
-    m->SetMode( 2 );                                           // -> StMaker's
+     using StMaker::SetMode;                                  // base stays visible
+     void SetCalibMode( CalibMode mode ){ mCalibMode = mode; } // the real setter
+     void SetMode( CalibMode mode ){ SetCalibMode( mode ); }   // old name, forwards
 
-and the only caller in either tree is macro/daq/prod.C, which passes the enum.
-Renaming ours to SetCalibMode would remove the trap for good; worth doing next
-time this interface is touched, not worth an API change here.
+   The "using" is what silences -Woverloaded-virtual: declaring ANY SetMode in
+   this class hides the base method.
 
-DELIBERATELY LEFT OUT
+   The forward is why nothing breaks. Deleting the old overload was the first
+   attempt and it is WORSE: CINT cannot be given a deleted function, so an
+   interpreted user macro would have gone on decaying the enum to int and
+   reaching StMaker silently. Forwarding keeps those callers correct, and an int
+   still goes to StMaker exactly as before.
 
-    StFttPointMaker.cxx:135 -- makePoint()'s return assigned to an unused 'p'.
-    makePoint() adds the point to the collection itself, so the fix is to not
-    assign it. But that file is #60's, which is open and edits hunks six lines
-    away. It should ride along in #60, not conflict from here.
+   prod.C:19, the only caller in the tree, moves to the new name.
 
-AFTER THIS, the forward packages that build clean at -O2 -Werror are
-StFwdTrackMaker, StFttHitCalibMaker, StFwdUtils, StFttDbMaker, StFttRawHitMaker,
-StFttClusterMaker, StFttSimMaker, StFstDbMaker, StFstRawHitMaker,
-StFstClusterMaker, StFstHitMaker and StFstUtil -- i.e. all of them except
-StFttPointMaker, which #60 closes out.
+   Checked: mCalibMode is written only by that setter and read only at
+   StFttHitCalibMaker.cxx:55 -- no BFC option, config key, constructor argument
+   or DB field sets it -- and the class declares no GetMode, so no companion
+   trap.
+
+VERIFIED, NOT ASSUMED
+
+  all four call forms, at -Werror -Woverloaded-virtual, nothing hidden:
+      SetCalibMode( CalibMode::Calibration )      new name
+      SetMode     ( CalibMode::Calibration )      OLD name, still correct
+      SetMode     ( Production )                  unqualified enum
+      SetMode     ( 2 )                           -> StMaker's, as before
+  cons +StFwdTrackMaker +StFttHitCalibMaker       zero warnings
+  dlopen + dictionary                             StFttHitCalibMaker loads, class OK
+  every forward package at -O2 -Werror            clean: StFwdTrackMaker,
+      StFwdUtils, StFttDbMaker, StFttRawHitMaker, StFttClusterMaker,
+      StFttHitCalibMaker, StFttSimMaker, StFstDbMaker, StFstRawHitMaker,
+      StFstClusterMaker, StFstHitMaker, StFstUtil
+
+THE ONE EXCEPTION
+
+  StFttPointMaker.cxx:135 -- makePoint()'s return assigned to an unused 'p'.
+  makePoint() adds the point to the collection itself, so the fix is to not
+  assign it. That file is #60's, which is open and edits hunks six lines away,
+  so it should ride along in #60 rather than conflict from here. One line.
