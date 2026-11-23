@@ -662,68 +662,11 @@ bool StFttDb::hardwareMap( StFttRawHit * hit ) const{
         UChar_t orientation = getOrientation( rob, hit->feb()+1, hit->vmm()+1, row );
         hit->setMapping( iPlane, iQuad, row, strip, orientation );
 
-        // Strip geometry, all in mm. -1 means "not set", and is outside the
-        // quadrant, so a missing value can never be read as a position.
-        Float_t stripCenter = -1;
-        Float_t stripLeftEdge = -1;
-        Float_t stripRightEdge = -1;
-        Float_t stripLength = -1;
-        if (orientation == kFttHorizontal || orientation == kFttVertical){
-            if ( scMapXY.count( strip ) > 0 ) {
-                stripCenter = scMapXY.at(strip);
-                // Pad bounds, by the same rule the diagonal rows use below: the
-                // copper is stripWidth across and the dead gap to the neighbour is
-                // gapPitch, so the boundary sits half a gap outside the copper,
-                // which is exactly stripPitch/2 from the centre (1.35 + 0.25 = 1.6).
-                // Checked against the tables rather than assumed -- all 152
-                // diagonal strips in Row4_edge.txt have copper width 2.700 and
-                // left/right = centre -+ 1.6 with no exception, and the 167 H/V
-                // centres in Row1.txt are a uniform 3.200 apart from 15.95 to
-                // 547.15, so the identical rule applies here.
-                stripLeftEdge  = stripCenter - stripPitch/2.;
-                stripRightEdge = stripCenter + stripPitch/2.;
-            }
-            else {
-                LOG_ERROR << "Cannot find StripCenter for " << strip << endm;
-            }
-            if ( slMapRow1.count( strip ) > 0 && row == 0)// for Strip Length infomation
-                stripLength = slMapRow1.at(strip);
-            else if (slMapRow2.count( strip ) > 0 && row == 1)
-            {
-                stripLength = slMapRow2.at(strip);
-            } else if (slMapRow3.count( strip ) > 0 && row == 2)
-            {
-                stripLength = slMapRow3.at(strip);
-            } else {
-                LOG_ERROR << "Cannot find StripLength for row " << row << " Strip " << strip << endm;
-            }
-        }
-        if (orientation == kFttDiagonalH || orientation == kFttDiagonalV) {
-            if ( scMapDiag.count(strip) > 0 )
-                stripCenter    = scMapDiag.at(strip);
-            else {
-                LOG_ERROR << "Cannot find StripCenter for Diag " << strip << endm;
-            }
-            if (seMapDiagLeft.count(strip) > 0)
-                stripLeftEdge  = seMapDiagLeft.at(strip)-gapPitch/2.;
-            else {
-                LOG_ERROR << "Cannot find StripLeftEdge for Diag " << strip << endm;
-            }
-            if (seMapDiagRight.count(strip) > 0)
-                stripRightEdge = seMapDiagRight.at(strip)+gapPitch/2.;
-            else {
-                LOG_ERROR << "Cannot find StripRightEdge for " << strip << endm;
-            }
-            if (slMapRow4.count(strip) > 0 && row == 3)// for Strip Length infomation
-                stripLength = slMapRow4.at(strip);
-            else if (slMapRow5.count(strip) > 0 && row == 4)
-            {
-                stripLength = slMapRow5.at(strip);
-            } else
-            {
-                LOG_ERROR << "Cannot find StripLength for row " << row << " Strip " << strip << endm;
-            }
-        }
+        // set strip info -- one owner, shared with anything that builds raw
+        // hits outside the DAQ path (see StFttDb.h)
+        Float_t stripCenter = -1, stripLeftEdge = -1, stripRightEdge = -1, stripLength = -1;
+        stripEdges( row, strip, orientation, stripCenter, stripLeftEdge, stripRightEdge, stripLength );
+
         hit->setStripEdges( stripCenter, stripLeftEdge, stripRightEdge );
         hit->setStripLength(stripLength);
 
