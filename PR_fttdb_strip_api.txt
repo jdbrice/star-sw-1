@@ -1,0 +1,74 @@
+PR: FWDTRK -- StFttDb answers where a strip is
+akio + Claude, 2026-11-23.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-fttdb-strip-api     # e1c2f82f9f
+    git push star fwd-fttdb-strip-api
+    # open against MAIN -- NOT stacked on #49, see below
+
+2 files, +293, branched from main at 4f70cd94fb.
+
+NOT IN #49, AND IT SHOULD NOT BE
+
+Checked before deciding: none of the five methods is in main, in #49
+(fwd-fttdb-tracker-geometry), in the FTT geometry-macro branch, in #60 or in
+fwd-ftt-hitcalib-db-anchor. So "is stripSegment already in?" -- no, none of them
+is anywhere upstream.
+
+They also do not need #49. #49 is about the sTGC CHAMBER placement; this is
+about where a strip sits INSIDE a quadrant, and it needs only the tables #22
+already merged. So it goes against main and reviews in parallel instead of
+lengthening #49's diff with a second story.
+
+WHY IT MATTERS
+
+#22 brought the strip TABLES into StFttDb -- scMapXY, scMapDiag, slMapRow1..5,
+YX_/D_StripGroupEdge -- but no way to ask them anything, so every caller
+recomputes a strip position for itself. That is how the 17.55 mm offset lived as
+long as it did: StFttClusterMaker used the analytic (strip-0.5)*pitch while the
+maps say 17.5500 mm more for XY strips and 26.7400 mm more for diagonals, and
+nothing in the code could notice them disagreeing.
+
+THE FIVE, all const, all lifted verbatim from fcstrk11 (in use since 2026-10-24)
+
+    stripCenter      the precision coordinate of one strip -- THE place that
+                     answers "where is strip N"
+    stripEdges       centre, both pad edges and length in one call: everything
+                     hardwareMap() puts on a raw hit
+    stripFromLocal   the inverse, plus the offset within the strip. Round trips
+                     with stripCenter by construction, not by two formulas
+                     agreeing
+    stripSegment     the two endpoints, including the rotated diagonal frame --
+                     a strip as a SEGMENT, not just a coordinate
+    stripsCross      do two strips cross within both lengths, with a tolerance,
+                     and where. An X and a U strip either cross in the sensitive
+                     area or they cannot share a particle: a geometric gate on
+                     any cluster pairing
+
+ADDITIVE ONLY
+
+Nothing in main calls them, so this cannot change behaviour. hardwareMap() keeps
+its inline copy of the stripEdges logic deliberately -- de-duplicating it is a
+behaviour-visible change on a per-event path and belongs with the 17.55 mm fix
+that needs it.
+
+VERIFIED
+
+    cons +StFttDbMaker                 clean
+    -O2 -Werror (the CI settings)      clean
+    byte-identical to fcstrk11         md5 per method, all five IDENTICAL
+
+and in fcstrk11 the behaviour is covered by script/fttStripRoundTrip.C
+(stripCenter and stripFromLocal are exact inverses over all 805 strips, three
+sub-strip probes each) and script/fttStripCenterCheck.C (both constant offsets
+measured over every strip, spread ~1e-13).
+
+WHAT STACKS ON IT, in fcstrk11 order
+
+    1. the 17.55 mm fix: StFttRawHit's position fields + hardwareMap filling
+       them + StFttClusterMaker using them instead of the analytic form
+    2. StFttSlowSimMaker::computeRowStrip
+    3. StFttChargeSharingMaker into StFwdUtils -- the maker #74 deliberately
+       left out, for exactly this reason
