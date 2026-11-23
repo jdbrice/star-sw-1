@@ -1689,7 +1689,12 @@ class ForwardTrackMaker {
         double mindr = 99;
         double mindp = 99;
         KiTrack::IHit *closest = nullptr;
-        KiTrack::IHit *sec_closest = nullptr;
+        // Commented out, not deleted: the second-closest hit is only ever
+        // assigned, never read -- its one use is the commented-out push_back
+        // further down -- so -Werror (which CI uses and a local cons does not)
+        // rejects it as set-but-not-used. The idea is kept visible here and
+        // there for whoever picks it up.
+        // KiTrack::IHit *sec_closest = nullptr;
 
         for (auto h : available_hits) {
 
@@ -1708,7 +1713,7 @@ class ForwardTrackMaker {
     
             if ( sp < mindp ){
                 mindp = sp;
-                sec_closest = closest;
+                // sec_closest = closest;   // see the declaration above
                 closest = h;
                 mindx = sx;
                 mindy = sy;

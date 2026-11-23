@@ -46,7 +46,6 @@ TMatrixDSym makeFstCovMat(TVector3 hit, float rSize = 3.0 , float phiSize = 0.00
     const float R = sqrt(x * x + y * y);
     const float cosphi = x / R;
     const float sinphi = y / R;
-    const float sqrt12 = sqrt(12.);
 
     const float dr = rSize;
     const float dphi = phiSize;
