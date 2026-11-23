@@ -17,9 +17,30 @@ production chain depends on them.
                           to the hit's plane. Writes a flat alignTree, which is
                           what an alignment fit wants to read.
 
+LOAD ORDER -- this changed when StFwdAlignmentMaker arrived
+
+libStFwdUtils.so now carries genfit symbols, because the alignment maker refits
+tracks. A .so is linked without resolving them, so this shows up only at
+dlopen(), as
+
+    undefined symbol: _ZTVN6genfit12StateOnPlaneE
+
+The cure is load order, the same order StFwdTrackMaker itself needs. Verified
+working:
+
+    gSystem->Load("StFcsDbMaker");  gSystem->Load("StFttDbMaker");
+    gSystem->Load("libStarGeneratorUtil.so");  gSystem->Load("libgenfit2");
+    gSystem->Load("libKiTrack");    gSystem->Load("libXMLIO.so");
+    gSystem->Load("libStFstDbMaker.so");
+    gSystem->Load("StFwdTrackMaker.so");
+    gSystem->Load("StFwdUtils.so");          // last
+
+fwd_afterburner_db.C and script/sim.C already load in this order. Before this
+package held the alignment maker, StFwdAnalysisMaker needed none of it and
+StFwdUtils would load on its own -- that is no longer true.
+
 Adding one to a chain, after the forward tracking makers:
 
-    gSystem->Load("StFwdUtils");
     StFwdAlignmentMaker *align = new StFwdAlignmentMaker("fwdAlignment.root");
     align->setTrackMaker(fwdTrack);      // required
     chain->AddAfter("fwdTrack", align);
