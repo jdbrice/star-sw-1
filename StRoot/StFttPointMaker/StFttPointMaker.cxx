@@ -138,7 +138,11 @@ void StFttPointMaker::MakeLocalPoints(){
                     for ( size_t iV = 0; iV < nV; iV++ ){
                         auto cluV = clusters[ iRob ][ iRowV ][ kFttVertical ][ iV ];
 
-                        StFttPoint * p = makePoint( cluH, cluV );
+                        // makePoint() adds the point to the collection itself
+                        // and the returned pointer is not wanted here, so it is
+                        // not taken -- an unused local trips -Werror, which CI
+                        // builds with.
+                        makePoint( cluH, cluV );
                     } // iV
                 } // iH
             } // iRowV
