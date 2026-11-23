@@ -74,9 +74,14 @@ VERIFIED, NOT ASSUMED
       StFttHitCalibMaker, StFttSimMaker, StFstDbMaker, StFstRawHitMaker,
       StFstClusterMaker, StFstHitMaker, StFstUtil
 
-THE ONE EXCEPTION
+THE ONE EXCEPTION -- now handled, in #60
 
-  StFttPointMaker.cxx:135 -- makePoint()'s return assigned to an unused 'p'.
-  makePoint() adds the point to the collection itself, so the fix is to not
-  assign it. That file is #60's, which is open and edits hunks six lines away,
-  so it should ride along in #60 rather than conflict from here. One line.
+  StFttPointMaker.cxx:135 (141 on #60's branch) -- makePoint()'s return assigned
+  to an unused 'p'. makePoint() adds the point to the collection itself, so not
+  taking the return is the whole fix and nothing leaks. That file belongs to #60,
+  which edits hunks a few lines away, so the fix went THERE rather than
+  conflicting from here:
+
+      fwd-fttpoint-units  6f3fd62a2a   (one commit on top, fast-forward push)
+
+  With that, every forward package is warning-free at the CI settings.

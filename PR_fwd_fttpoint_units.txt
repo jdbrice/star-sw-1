@@ -170,3 +170,24 @@ a quadrant and carrying global x,y ten times too large, so a one-character fix a
 a three-line fix are worth making now.  Say that plainly if asked why we are
 patching a maker we intend to retire; do not volunteer the retirement as a reason
 to close the PR.
+
+
+ADDED 2026-11-23 -- one more commit on this branch
+
+    6f3fd62a2a  FWDTRK: StFttPointMaker -- drop the unused local from the
+                makePoint call
+
+StFttPointMaker.cxx:141 assigned makePoint()'s return to a local that is never
+read. An unused local is a -Werror failure and CI builds -O2 -Werror, so it
+would have failed this PR's own build. Not taking the return is the whole fix:
+makePoint() has already handed the point to mFttCollection->addPoint() in both
+of its branches, so nothing leaks.
+
+It belongs here rather than in the -Werror PR (#75) because that PR would have
+had to touch this file and conflict with these hunks.
+
+Clean at -O2 -Werror; the package rebuilds with no warnings. The push is a plain
+fast-forward on top of what is already on star -- no force needed:
+
+    cd ~/fcstrk13/star-sw
+    git push star fwd-fttpoint-units
