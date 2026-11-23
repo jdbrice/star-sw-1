@@ -75,6 +75,14 @@ class StFwdTrackMaker : public StMaker {
   #ifndef __CINT__
     // Get the FwdTracker object
     std::shared_ptr<ForwardTracker> GetForwardTracker() { return mForwardTracker; }
+
+    // The same pointer as the BASE type. ForwardTracker is defined inside
+    // StFwdTrackMaker.cxx, so it is an incomplete type in every other
+    // translation unit and the derived-to-base conversion cannot be done by the
+    // caller -- it has to be done here, where the definition is visible. An
+    // analysis maker that wants the tracker (StFwdUtils/StFwdAlignmentMaker)
+    // needs only the base interface, so this is what it asks for.
+    std::shared_ptr<ForwardTrackMaker> GetForwardTrackerBase();
     EventStats GetEventStats();
     const std::vector<Seed_t> &getTrackSeeds() const;
     const std::vector<GenfitTrackResult> &getFitResults() const;
