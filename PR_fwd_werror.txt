@@ -1,0 +1,63 @@
+PR: FWDTRK -- the forward packages compile clean at -Werror
+akio + Claude, 2026-11-23.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-werror-clean        # c2d5317eec
+    git push star fwd-werror-clean
+    # open against MAIN -- independent of #73 and #74, nothing stacked
+
+3 files, +8/-6, branched from main at 4f70cd94fb.
+
+TITLE
+    FWDTRK: the forward packages compile clean at -Werror
+
+WHY IT MATTERS MORE THAN ITS SIZE
+
+CI builds -O2 -Werror; a local cons does not. A warning in a HEADER we include
+therefore fails every open PR that includes it, not only the PR that introduced
+it. FwdTracker.h is included by the tracker, by StFwdUtils and by anything that
+refits, so one unused variable there is a tax on the whole queue.
+
+THE THREE, all dead code, none behaviour-changing
+
+  StFwdHitLoader.cxx    'sqrt12' computed, never used. Leftover from when dr and
+                        dphi were divided by it.
+
+  FwdTracker.h          'sec_closest' assigned once, never read -- its only use
+                        is the commented-out found_hits.push_back two lines
+                        under it. Unfinished "keep the second-closest hit"
+                        idea. Removed with that commented use and the orphaned
+                        brace comment it left.
+
+  StFttHitCalibMaker.h  SetMode(CalibMode) HID virtual StMaker::SetMode(Int_t):
+                        an integer argument silently went nowhere near this
+                        class. "using StMaker::SetMode;" keeps the base overload
+                        visible.
+
+THE ONE THAT NEEDED PROVING
+
+The SetMode change is the only one that could alter behaviour, so it was tested
+rather than assumed. All three call forms compile with no ambiguity:
+
+    m->SetMode( StFttHitCalibMaker::CalibMode::Calibration );  // prod.C's call
+    m->SetMode( StFttHitCalibMaker::Production );              // unqualified
+    m->SetMode( 2 );                                           // -> StMaker's
+
+and the only caller in either tree is macro/daq/prod.C, which passes the enum.
+Renaming ours to SetCalibMode would remove the trap for good; worth doing next
+time this interface is touched, not worth an API change here.
+
+DELIBERATELY LEFT OUT
+
+    StFttPointMaker.cxx:135 -- makePoint()'s return assigned to an unused 'p'.
+    makePoint() adds the point to the collection itself, so the fix is to not
+    assign it. But that file is #60's, which is open and edits hunks six lines
+    away. It should ride along in #60, not conflict from here.
+
+AFTER THIS, the forward packages that build clean at -O2 -Werror are
+StFwdTrackMaker, StFttHitCalibMaker, StFwdUtils, StFttDbMaker, StFttRawHitMaker,
+StFttClusterMaker, StFttSimMaker, StFstDbMaker, StFstRawHitMaker,
+StFstClusterMaker, StFstHitMaker and StFstUtil -- i.e. all of them except
+StFttPointMaker, which #60 closes out.
