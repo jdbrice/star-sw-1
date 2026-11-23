@@ -1,0 +1,108 @@
+PROPOSAL -- route every local strip-geometry calculation through StFttDb
+akio + Claude, 2026-11-23.  For akio to decide packaging on 11-24.
+
+THE SURVEY
+
+Every place in the forward packages that computes strip geometry for itself,
+found by sweeping StFtt*, StFwdTrackMaker and StFwdUtils in BOTH main and
+fcstrk11 for the analytic form, direct map access, pitch arithmetic and the
+diagonal rotation. Four sites, and nothing else:
+
+  site                                      what it does locally            needs
+  ----------------------------------------  ------------------------------  -----------
+  A StFttDb::hardwareMap                    its own copy of stripEdges      #76
+    (StFttDb.cxx, 83 lines -> 26)           57 lines, character-identical
+  B StFttSlowSimMaker::computeRowStrip      analytic INVERSE of the map     #76
+    (lines 342, 346, 364, 365 in main)      lround((c+p/2)/p)
+  C StFttClusterMaker::CalculateClusterInfo analytic strip*3.2-1.6          nothing
+    (lines 387, 412 in main)                in both centroid passes
+  D StFttClusterPointMaker, 4 sites         the diagonal frame rotation     NEW func
+    (lines 280-281, 320-321)                D_StripGroupEdge + sqrt2/2      + #47
+    StFttSlowSimMaker line 335              the same rotation, inverted
+
+  Clean, nothing owed: StFttPointMaker (zero geometry arithmetic -- #60 moved its
+  local->global into StFttDb::getGlobal()), StFttRawHitMaker, StFttHitCalibMaker,
+  StFttClusterMaker's remaining StripGroupEdge mentions (comments only),
+  StFwdTrackMaker, StFwdUtils.
+
+WHAT IS ALREADY BUILT AND VERIFIED
+
+  A  fwd-fttdb-hardwaremap-delegate   5aefb5a8be   on top of #76
+     hardwareMap 83 -> 26 lines. The 57 removed are character-for-character the
+     body of stripEdges(), so this is a no-op by inspection, not by hope -- same
+     maps, same pad-edge rule, same LOG_ERRORs, same -1 defaults. fcstrk11 has
+     run it this way since 2026-10-24. Builds clean, -O2 -Werror clean.
+
+  B  fwd-ftt-slowsim-stripfromlocal   ad3ba0baf6   on top of #76
+     Both analytic inversions -> StFttDb::stripFromLocal(). The row BAND test
+     stays local (it reads YX_StripGroupEdge, it does not duplicate a map).
+     Takes a const StFttDb* with a null guard. 3 files, builds clean.
+     The point: stripCenter() and stripFromLocal() are exact inverses by
+     construction, so with C on the reco side and B on the sim side a simulated
+     hit round trips through strip space. fttStripRoundTrip.C can only check
+     that property once BOTH sides call the same map.
+
+  C  fwd-ftt-cluster-stripcenter      560d34410f   against MAIN, independent
+     The 17.55 mm fix, one function. Measured on 180 145 raw hits:
+     XY 17.5500 mm, diagonals 26.7400 mm (rms 5e-6), 0 hits with no map entry.
+     Separate position weight w0Sum so an unmapped strip keeps its CHARGE in
+     sumAdc (StFttChargeSharingMaker's X-U ratios need the full charge).
+     Builds clean, -O2 -Werror clean.
+
+WHAT IS NOT BUILT
+
+  D  the diagonal frame transform, and it is the one that needs a NEW StFttDb
+     function. The same two lines appear four times in StFttClusterPointMaker,
+
+         x = D_StripGroupEdge[0] + (sqrt(2)/2)*(x_prime - y_prime);
+         y = D_StripGroupEdge[0] + (sqrt(2)/2)*(x_prime + y_prime);
+
+     and the slow sim writes the inverse by hand. Proposed:
+
+         bool diagonalToLocal( double xPrime, double yPrime, double &x, double &y ) const;
+         bool localToDiagonal( double x, double y, double &xPrime, double &yPrime ) const;
+
+     Not prepared, for a reason: all four call sites live in
+     StFttClusterPointMaker, which is #47 and still open. Doing it now means
+     either editing #47 or conflicting with it. Better after #47 merges, or as a
+     commit on #47 if akio prefers.
+
+     Worth knowing: D_StripGroupEdge[0] = 11.49 mm in that rotation is
+     UNVERIFIED against the chamber drawing. It cancels in the sim's round trip
+     and diagonal hits are skipped by StFwdHitLoader, so nothing we measure
+     depends on it -- but centralising it puts the one unverified constant in
+     one place instead of five, which is its own argument.
+
+PACKAGING -- WHAT I WOULD DO
+
+  #76 += A.  One commit, fast-forward, no force. #76 as pushed adds five
+  functions that nothing calls, which invites the fair question "why?" -- and it
+  leaves main with the same computation twice, which is the opposite of the
+  point. A is the first caller and the de-duplication. They read as one change.
+
+  B as its own small PR stacked on #76.  Different package, sim-only risk, and
+  it is the half that makes the round-trip property real. Small enough to review
+  in one sitting.
+
+  C on its own, against main.  It is independent of #76 and it is the one with
+  teeth: every reconstructed FTT position moves by 17.55/26.74 mm. That deserves
+  its own title and its own discussion, including the consequence -- the existing
+  sTGC alignment constants were fitted against the old positions and will need
+  re-deriving (in fcstrk11 the same change confirmed to 0.44 mm over 25
+  coordinates after re-alignment).
+
+  D after #47.
+
+  The alternative -- fold A+B+C all into #76 -- gives one PR instead of three,
+  but mixes "add an API", "change reco for every FTT hit" and "change the sim" in
+  one diff, and C's alignment consequence would be buried. I would not.
+
+ONE THING I COULD NOT VERIFY TODAY
+
+A's behaviour was argued from the text being identical, not measured. The probe I
+wanted -- call stripEdges() for every raw hit and compare against the four fields
+hardwareMap persisted -- failed on my own mistakes (I cast chain->GetDataSet("fttDb")
+to StFttDb and got an object with empty maps, so it returned false on all 180 310
+hits; then two library-list errors). The right way is a bare `new StFttDb()`,
+since initStripGeometry() runs in the constructor (StFttDb.cxx:59). Worth
+finishing before A is pushed if you want measured rather than textual evidence.
