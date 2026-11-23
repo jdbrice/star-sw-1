@@ -206,7 +206,7 @@ Int_t StFttSlowSimMaker::Make()
             UChar_t orientation = attempts[a];
             int row = -1, centerStrip = -1;
             double subStripOffset = 0; // true hit position within the center strip, relative to its own center, mm
-            if ( !computeRowStrip( orientation, local_x, local_y, row, centerStrip, subStripOffset ) ) continue;
+            if ( !computeRowStrip( mFttDb, orientation, local_x, local_y, row, centerStrip, subStripOffset ) ) continue;
 
             // Per-layer gain draw: this is what decorrelates X from U. Drawn
             // after the row/strip check so that a view which produces no hit
@@ -327,8 +327,9 @@ double StFttSlowSimMaker::gainFluctuation( double relWidth )
 // Returns false if the position falls outside this orientation's coverage
 // (row 0-2 case) -- strip-range validity for either case is enforced later
 // by reverseHardwareMap() itself.
-bool StFttSlowSimMaker::computeRowStrip( UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset )
+bool StFttSlowSimMaker::computeRowStrip( const StFttDb *db, UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset )
 {
+    if ( !db ) return false;
     if ( kFttVertical == orientation || kFttHorizontal == orientation ) {
         double measuredAxis = ( kFttVertical == orientation ) ? local_x : local_y;
         double rowAxis      = ( kFttVertical == orientation ) ? local_y : local_x;
@@ -339,11 +340,10 @@ bool StFttSlowSimMaker::computeRowStrip( UChar_t orientation, double local_x, do
         else if ( rowAxis >= StFttDb::YX_StripGroupEdge[0] ) row = 0;
         if ( row < 0 ) return false; // falls inside the inner (beampipe-side) cutout
 
-        centerStrip = (int) std::lround( (measuredAxis + StFttDb::stripPitch / 2.0) / StFttDb::stripPitch );
-        // true hit position relative to centerStrip's own center (see header
-        // comment on setChargeShareSigma): centerStrip's center sits at
-        // (centerStrip-0.5)*stripPitch in this same measuredAxis coordinate.
-        subStripOffset = measuredAxis - ( centerStrip - 0.5 ) * StFttDb::stripPitch;
+        // subStripOffset comes back as the true hit position relative to
+        // centerStrip's OWN centre (see the header comment on
+        // setChargeShareSigma), which is what stripFromLocal() returns.
+        if ( !db->stripFromLocal( row, orientation, measuredAxis, centerStrip, subStripOffset ) ) return false;
         return centerStrip >= 0;
     }
 
@@ -361,8 +361,13 @@ bool StFttSlowSimMaker::computeRowStrip( UChar_t orientation, double local_x, do
         if ( kFttDiagonalV == orientation ) row = ( y_prime >= 0 ) ? 4 : 3;
         else                                row = ( y_prime >= 0 ) ? 3 : 4;
 
-        centerStrip = (int) std::lround( (x_prime + StFttDb::stripPitch / 2.0) / StFttDb::stripPitch );
-        subStripOffset = x_prime - ( centerStrip - 0.5 ) * StFttDb::stripPitch;
+        // Diagonal strips use their own map (scMapDiag, offset 26.74 mm, not
+        // 17.55). Their ABSOLUTE position additionally depends on
+        // D_StripGroupEdge[0] = 11.49 mm in MakeLocalPoints()'s rotation, which
+        // is unverified against the chamber drawing -- but it cancels in this
+        // round trip, and diagonal hits are skipped by StFwdHitLoader, so
+        // tracking does not see it either way.
+        if ( !db->stripFromLocal( row, orientation, x_prime, centerStrip, subStripOffset ) ) return false;
         return centerStrip >= 0;
     }
 
