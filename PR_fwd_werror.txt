@@ -4,11 +4,11 @@ akio + Claude, 2026-11-23.
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -1 fwd-werror-clean        # c2d5317eec
+    git log --oneline -1 fwd-werror-clean        # 5e7220a9e1
     git push star fwd-werror-clean
     # open against MAIN -- independent of #73 and #74, nothing stacked
 
-3 files, +8/-6, branched from main at 4f70cd94fb.
+3 files, +15/-3, branched from main at 4f70cd94fb.
 
 TITLE
     FWDTRK: the forward packages compile clean at -Werror
@@ -26,10 +26,12 @@ THE THREE, all dead code, none behaviour-changing
                         dphi were divided by it.
 
   FwdTracker.h          'sec_closest' assigned once, never read -- its only use
-                        is the commented-out found_hits.push_back two lines
-                        under it. Unfinished "keep the second-closest hit"
-                        idea. Removed with that commented use and the orphaned
-                        brace comment it left.
+                        is the commented-out found_hits.push_back further down.
+                        COMMENTED OUT, not removed, at both the declaration and
+                        the assignment, and the commented-out use is left
+                        exactly as it was. The "keep the second-closest hit too"
+                        idea stays visible for whoever picks it up; commenting
+                        the declaration is all -Werror needs.
 
   StFttHitCalibMaker.h  SetMode(CalibMode) HID virtual StMaker::SetMode(Int_t):
                         an integer argument silently went nowhere near this

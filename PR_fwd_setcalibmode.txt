@@ -1,0 +1,59 @@
+SCOPING: renaming StFttHitCalibMaker::SetMode -> SetCalibMode
+2026-11-23.  NOT built, NOT pushed -- this is the answer to "what else do we need".
+
+WHY
+
+StMaker declares virtual SetMode(Int_t). StFttHitCalibMaker declares
+SetMode(CalibMode), which HIDES it, so
+
+    fttHitCalib->SetMode( 2 );        // means "Calibration" to a reader
+
+compiles and sets StMaker's mode instead -- the calibration mode is untouched
+and nothing warns. PR fwd-werror-clean keeps the base overload visible with
+"using StMaker::SetMode;", which silences -Woverloaded-virtual and makes the
+resolution explicit, but the trap survives: an int still goes to StMaker.
+Renaming ours removes it outright.
+
+WHAT IT TAKES -- the whole list
+
+1. StRoot/StFttHitCalibMaker/StFttHitCalibMaker.h
+     rename       void SetMode( StFttHitCalibMaker::CalibMode mode )
+     to           void SetCalibMode( StFttHitCalibMaker::CalibMode mode )
+     and DELETE the "using StMaker::SetMode;" that fwd-werror-clean added -- with
+     no hiding there is nothing left to un-hide, so the header ends up simpler
+     than main is today.
+
+2. StRoot/StFwdTrackMaker/macro/daq/prod.C:19
+     fttHitCalib->SetMode( StFttHitCalibMaker::CalibMode::Calibration );
+     ->
+     fttHitCalib->SetCalibMode( StFttHitCalibMaker::CalibMode::Calibration );
+
+That is the complete list. Two files, two lines.
+
+WHAT WE CHECKED, so the list can be trusted
+
+  * callers: grep over all of StRoot in main and in fcstrk11 finds exactly ONE,
+    prod.C:19, and it passes the enum. No int caller anywhere.
+  * no other route in: mCalibMode is written only by that setter and read only
+    at StFttHitCalibMaker.cxx:55. No BFC option, no config key, no constructor
+    argument, no DB field sets it.
+  * no companion trap: the class declares no GetMode, so StMaker::GetMode is
+    not hidden and needs nothing.
+  * branch conflicts: of the pushed branches, only fwd-ftt-hitcalib-db-anchor
+    touches StFttHitCalibMaker.h, and it adds bookkeeping members far from the
+    enum -- zero references to SetMode or CalibMode. The rename merges cleanly
+    with it, so there is no ordering constraint.
+
+THE ONE THING THAT IS NOT MECHANICAL
+
+It is a public API change on a maker users can add by hand. A user macro calling
+SetMode(StFttHitCalibMaker::...) stops compiling -- as a macro, that means it
+fails at run time under CINT, not at build time. Exposure is small (the maker is
+recent and the only in-tree caller is ours) but it is the reason this should be
+its own small PR with the rename in the title, rather than folded quietly into a
+warnings cleanup.
+
+SUGGESTED ORDER
+  fwd-werror-clean first (it is behaviour-neutral and unblocks CI), then this on
+  top of it -- the rename then shows up as a two-line diff that also deletes the
+  "using" line, which makes the intent obvious to a reviewer.
