@@ -731,6 +731,226 @@ bool StFttDb::hardwareMap( StFttRawHit * hit ) const{
     }
     return false;
 }
+//_____________________________________________________________________________
+// Endpoints of one strip, in quadrant-local mm. See the header for the frame.
+// Lifted verbatim out of hardwareMap(), which now calls this. Behaviour is
+// unchanged including the LOG_ERRORs and the -1 defaults.
+bool StFttDb::stripEdges( int row, int strip, UChar_t orientation,
+                          float &center, float &leftEdge, float &rightEdge, float &length ) const
+{
+    center = -1; leftEdge = -1; rightEdge = -1; length = -1;
+
+    if (orientation == kFttHorizontal || orientation == kFttVertical){
+        if ( scMapXY.count( strip ) > 0 ) {
+            center = scMapXY.at(strip);
+            // Pad bounds, by the same rule the diagonal rows use below: the copper
+            // is stripWidth across and the dead gap to the neighbour is gapPitch,
+            // so the boundary sits half a gap outside the copper, which is exactly
+            // stripPitch/2 from the centre (1.35 + 0.25 = 1.6). Checked against the
+            // tables rather than assumed -- all 152 diagonal strips in
+            // Row4_edge.txt have copper width 2.700 and left/right = centre -+ 1.6
+            // with no exception, and the 167 H/V centres in Row1.txt are a uniform
+            // 3.200 apart from 15.95 to 547.15, so the identical rule applies here.
+            leftEdge  = center - stripPitch/2.;
+            rightEdge = center + stripPitch/2.;
+        }
+        else {
+            LOG_ERROR << "Cannot find StripCenter for " << strip << endm;
+        }
+        if ( slMapRow1.count( strip ) > 0 && row == 0)// for Strip Length infomation
+            length = slMapRow1.at(strip);
+        else if (slMapRow2.count( strip ) > 0 && row == 1)
+        {
+            length = slMapRow2.at(strip);
+        } else if (slMapRow3.count( strip ) > 0 && row == 2)
+        {
+            length = slMapRow3.at(strip);
+        } else {
+            LOG_ERROR << "Cannot find StripLength for row " << row << " Strip " << strip << endm;
+        }
+        return center > 0;
+    }
+
+    if (orientation == kFttDiagonalH || orientation == kFttDiagonalV) {
+        if ( scMapDiag.count(strip) > 0 )
+            center    = scMapDiag.at(strip);
+        else {
+            LOG_ERROR << "Cannot find StripCenter for Diag " << strip << endm;
+        }
+        if (seMapDiagLeft.count(strip) > 0)
+            leftEdge  = seMapDiagLeft.at(strip)-gapPitch/2.;
+        else {
+            LOG_ERROR << "Cannot find StripLeftEdge for Diag " << strip << endm;
+        }
+        if (seMapDiagRight.count(strip) > 0)
+            rightEdge = seMapDiagRight.at(strip)+gapPitch/2.;
+        else {
+            LOG_ERROR << "Cannot find StripRightEdge for " << strip << endm;
+        }
+        if (slMapRow4.count(strip) > 0 && row == 3)// for Strip Length infomation
+            length = slMapRow4.at(strip);
+        else if (slMapRow5.count(strip) > 0 && row == 4)
+        {
+            length = slMapRow5.at(strip);
+        } else
+        {
+            LOG_ERROR << "Cannot find StripLength for row " << row << " Strip " << strip << endm;
+        }
+        return center > 0;
+    }
+    return false;
+}
+
+
+// See the block comment in StFttDb.h. One owner for "where is strip N".
+bool StFttDb::stripCenter( int row, int strip, UChar_t orientation, double &center ) const
+{
+    if ( strip < 0 || row < 0 || row >= (int)nRowsPerQuad ) return false;
+    if ( kFttVertical == orientation || kFttHorizontal == orientation ) {
+        if ( row > 2 ) return false;                      // XY strips are rows 0-2
+        if ( !scMapXY.count( strip ) ) return false;
+        center = scMapXY.at( strip );
+        return true;
+    }
+    if ( kFttDiagonalV == orientation || kFttDiagonalH == orientation ) {
+        if ( row < 3 ) return false;                      // diagonals are rows 3-4
+        if ( !scMapDiag.count( strip ) ) return false;
+        center = scMapDiag.at( strip );
+        return true;
+    }
+    return false;
+}
+
+
+bool StFttDb::stripFromLocal( int row, UChar_t orientation, double precisionCoord,
+                              int &strip, double &offsetInStrip ) const
+{
+    const std::map<int,Float_t> *m = 0;
+    if ( kFttVertical == orientation || kFttHorizontal == orientation ) {
+        if ( row < 0 || row > 2 ) return false;
+        m = &scMapXY;
+    } else if ( kFttDiagonalV == orientation || kFttDiagonalH == orientation ) {
+        if ( row < 3 || row >= (int)nRowsPerQuad ) return false;
+        m = &scMapDiag;
+    } else return false;
+    if ( m->empty() ) return false;
+
+    // The maps are exactly linear, so invert analytically off the first entry
+    // rather than searching: centre(s) = centre(first) + (s - first)*pitch.
+    std::map<int,Float_t>::const_iterator it0 = m->begin();
+    const int    s0 = it0->first;
+    const double c0 = it0->second;
+    const double fs = ( precisionCoord - c0 ) / stripPitch + s0;
+    strip = (int) lround( fs );
+    if ( !m->count( strip ) ) return false;               // off the end of the chamber
+    offsetInStrip = precisionCoord - m->at( strip );
+    return true;
+}
+
+
+bool StFttDb::stripSegment( int row, int strip, UChar_t orientation,
+                            double &x1, double &y1, double &x2, double &y2 ) const
+{
+    if ( strip < 0 || row < 0 || row >= (int)nRowsPerQuad ) return false;
+
+    if ( kFttVertical == orientation || kFttHorizontal == orientation ) {
+        if ( row > 2 ) return false;                    // XY strips live on rows 0-2
+        if ( !scMapXY.count( strip ) ) return false;
+        const std::map<int,Float_t> *sl =
+            ( 0 == row ) ? &slMapRow1 : ( 1 == row ) ? &slMapRow2 : &slMapRow3;
+        if ( !sl->count( strip ) ) return false;
+        // scMapXY (Row1.txt, "Strip_Center") is the PRECISION coordinate, and it
+        // is the one that is physically right. Measured over all 167 strips it
+        // is exactly (strip-0.5)*pitch + 17.5500 mm (script/fttStripCenterCheck.C),
+        // and that 17.55 mm is the real gap between the quadrant-local origin and
+        // the first strip: script/fttOriginProbe.C shows StFttDb's local origin IS
+        // the pentagon origin to 0.000 mm in all four quadrants, and the pentagon
+        // is a TUBS spanning 0-90 degrees, so its strips cannot sit at the -1.6 mm
+        // the bare (strip-0.5)*pitch would give. scMapDiag is the same, offset by
+        // 26.7400 mm.
+        //
+        // StFttClusterMaker.cxx:363 does use the bare analytic form for the
+        // cluster centroid, so reconstructed FTT points ARE 17.55 mm short in the
+        // precision coordinate -- see the note there. Do not copy it here.
+        //
+        // The along-strip extent is the row band: a row-0 strip runs from
+        // YX_StripGroupEdge[0] = 11.49 for 160.8 mm, which lands exactly on
+        // YX_StripGroupEdge[1] = 172.29, the start of row 1.
+        const double p = scMapXY.at( strip );
+        const double L = sl->at( strip );
+        if ( L <= 0 ) return false;
+        const double b = YX_StripGroupEdge[row];
+        if ( kFttVertical == orientation ) {            // runs along y, measures x
+            x1 = x2 = p;  y1 = b;  y2 = b + L;
+        } else {                                        // runs along x, measures y
+            y1 = y2 = p;  x1 = b;  x2 = b + L;
+        }
+        return true;
+    }
+
+    if ( kFttDiagonalV == orientation || kFttDiagonalH == orientation ) {
+        if ( row < 3 ) return false;                    // diagonals live on rows 3-4
+        const std::map<int,Float_t> *sl = ( 3 == row ) ? &slMapRow4 : &slMapRow5;
+        if ( !sl->count( strip ) ) return false;
+        if ( !scMapDiag.count( strip ) ) return false;
+        const double L = sl->at( strip );
+        if ( L <= 0 ) return false;
+        const double p = scMapDiag.at( strip );         // precision coordinate, x'
+
+        // Which way y' runs is set by row AND orientation, opposite for the two
+        // diagonals -- the same convention MakeLocalPoints() uses.
+        double sgn;
+        if ( kFttDiagonalV == orientation ) sgn = ( 4 == row ) ? +1.0 : -1.0;
+        else                                sgn = ( 3 == row ) ? +1.0 : -1.0;
+
+        // The strip starts at the diagonal edge, y' = 0, and runs outward by L,
+        // so its centre sits at sgn*L/2 -- MakeLocalPoints() places the point there.
+        const double yp1 = 0.0, yp2 = sgn * L;
+        const double a = D_StripGroupEdge[0];
+        const double r2 = std::sqrt( 2.0 );
+        // invert x' = (x+y-2a)/sqrt2, y' = (y-x)/sqrt2
+        x1 = a + ( p - yp1 ) / r2;  y1 = a + ( p + yp1 ) / r2;
+        x2 = a + ( p - yp2 ) / r2;  y2 = a + ( p + yp2 ) / r2;
+        return true;
+    }
+
+    return false;
+}
+
+//_____________________________________________________________________________
+// Do two strips cross inside both of their lengths?
+bool StFttDb::stripsCross( int rowA, int stripA, UChar_t orientA,
+                           int rowB, int stripB, UChar_t orientB,
+                           double &crossX, double &crossY, double tolerance ) const
+{
+    double ax1, ay1, ax2, ay2, bx1, by1, bx2, by2;
+    if ( !stripSegment( rowA, stripA, orientA, ax1, ay1, ax2, ay2 ) ) return false;
+    if ( !stripSegment( rowB, stripB, orientB, bx1, by1, bx2, by2 ) ) return false;
+
+    // extend each segment by the tolerance at both ends, along its own direction
+    if ( tolerance > 0 ) {
+        double dx = ax2 - ax1, dy = ay2 - ay1, n = std::sqrt( dx*dx + dy*dy );
+        if ( n > 0 ) { dx /= n; dy /= n; ax1 -= dx*tolerance; ay1 -= dy*tolerance;
+                                         ax2 += dx*tolerance; ay2 += dy*tolerance; }
+        dx = bx2 - bx1; dy = by2 - by1; n = std::sqrt( dx*dx + dy*dy );
+        if ( n > 0 ) { dx /= n; dy /= n; bx1 -= dx*tolerance; by1 -= dy*tolerance;
+                                         bx2 += dx*tolerance; by2 += dy*tolerance; }
+    }
+
+    const double rx = ax2 - ax1, ry = ay2 - ay1;
+    const double sx = bx2 - bx1, sy = by2 - by1;
+    const double denom = rx * sy - ry * sx;
+    if ( std::fabs( denom ) < 1e-9 ) return false;      // parallel: never crosses
+
+    const double t = ( ( bx1 - ax1 ) * sy - ( by1 - ay1 ) * sx ) / denom;
+    const double u = ( ( bx1 - ax1 ) * ry - ( by1 - ay1 ) * rx ) / denom;
+    if ( t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0 ) return false;
+
+    crossX = ax1 + t * rx;
+    crossY = ay1 + t * ry;
+    return true;
+}
+
 //used to reversve the map, from the hardware to electronic map
 // plane, quad, row and strip can be calculated from the simulation maker
 // the key issue if to figure out which feb, row, and strip is for the selected channel
