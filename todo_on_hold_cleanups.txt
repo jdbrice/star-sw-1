@@ -77,12 +77,12 @@ one commit containing nothing else, so the diff is reviewable at a glance.
 
 NOT ON THIS LIST, because they are NOT on hold
 ----------------------------------------------
-  * StFttPointMaker's two bugs (rob-0 loop, mm/cm + reflection order). Ungated
-    and live corruption -- every production MuDst meanwhile is missing a
-    quadrant of plane 0 and carries global x,y ten times too large. Branch
-    fwd-fttpoint-units has only the second fix and is 45 behind main; the
-    rob-0 fix has to come across from fcstrk11. Do this BEFORE items 1 and 3,
-    which touch the same file. See note_ftt_point_maker_retirement_20261106.txt.
+  * StFttPointMaker's two bugs (rob-0 loop, mm/cm + reflection order).
+    DONE and PUSHED -- corrected 2026-11-23: branch fwd-fttpoint-units carries
+    BOTH fixes plus StFttDb::getGlobal(), and it is PR #60. The claim here that
+    the rob-0 fix still had to come across from fcstrk11 was wrong. Items 1 and
+    3 touch the same file, so they still wait for #60 to land.
+    See note_ftt_point_maker_retirement_20261106.txt.
   * pentOnStation row Id=5, the 0.86 cm of dy alignment quad A station 2 never
     received. Waiting on a decision, not on a PR -- Geometry_ftt is INSERT
     only, so it costs a new slot and a matched fGeom cache rebuild. See

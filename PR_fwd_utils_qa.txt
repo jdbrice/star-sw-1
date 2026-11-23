@@ -1,0 +1,77 @@
+PR: FWDTRK -- StFwdUtils gains the forward analysis/QA makers
+akio + Claude, 2026-11-23.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-utils-qa-makers      # 29f86c008f
+    git push star fwd-utils-qa-makers
+    # open against MAIN -- no dependencies, nothing stacked under it
+
+11 files, +2601, branched from main at 4f70cd94fb (which includes #9).
+
+TITLE
+    FWDTRK: StFwdUtils gains the forward analysis/QA makers
+
+WHAT IT IS
+
+Four makers we and users have been running from macros for months, none in BFC,
+none touched by the production chain. They move into StFwdUtils beside
+StFwdAnalysisMaker instead of living in four packages of their own:
+
+    StFwdResidualMaker    FST/FTT residual histograms, IN-FIT, one instance per
+                          track type
+    StFwdFitQAMaker       efficiency and momentum resolution against g2t truth;
+                          simulation only
+    StFwdJPsiMaker        J/psi candidates from forward tracks + FCS clusters
+    StFwdAlignmentMaker   the UNBIASED residuals -- hit removed, track refitted
+                          without it, refit projected back to the hit's plane,
+                          into a flat alignTree
+
+ONE TOUCH TO PRODUCTION CODE, and it cannot be avoided
+
+    StFwdTrackMaker::GetForwardTrackerBase()
+
+ForwardTracker is defined inside StFwdTrackMaker.cxx, so it is an incomplete
+type in every other translation unit and the derived-to-base conversion has to
+be done where the definition is visible. StFwdAlignmentMaker needs the tracker
+to re-run a fit with one hit held out, and only wants the base interface.
+Declaration + three lines, purely additive.
+
+THE CLEANUP PASS -- what was actually wrong
+
+These were written and updated without review, so everything the compiler can
+see at the CI settings (-O2 -Werror) is fixed:
+
+    StFwdFitQAMaker   3 signed/unsigned comparisons against mcTracks.size()
+                      dead dEta and dPt (left beside two already commented-out
+                      siblings, dPhi and dR -- all four now gone)
+    StFwdJPsiMaker    2 StFcsDb lookups never used
+                      3 multiplicity counters never incremented or read
+                      the StFcsDb include that only those lookups needed
+
+All five files compile clean at -O2 -Werror. The one warning left in a build of
+this package is main's own FwdTracker.h:1692, 'sec_closest' set but not used --
+NOT from here, and worth its own one-line PR since -Werror CI will trip on it
+for anything that includes that header.
+
+WHAT IS DELIBERATELY NOT IN IT
+
+    StFwdAnalysisMaker   left byte-identical to main. Our copy differed only by
+                         whitespace and include churn (including #include
+                         <string> twice) with no behaviour change; carrying that
+                         on Daniel's file would only create conflicts.
+
+    StFttChargeSharingMaker   belongs here by the same rule, but needs
+                         StFttDb::stripsCross and StFttDb::stripSegment, and
+                         NEITHER is in main or in any open PR. Those are
+                         production DB geometry, not QA, so they go up on their
+                         own first and the maker follows.
+
+ALSO ADDED
+    StRoot/StFwdUtils/README and a doc header on each maker, since the whole
+    point of this package is that users run these by hand.
+
+AFTER IT MERGES, owed in fcstrk11
+    drop the four standalone package directories and point the
+    gSystem->Load calls in fwd_afterburner_db.C and script/sim.C at StFwdUtils.
