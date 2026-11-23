@@ -66,10 +66,23 @@ void fwoPEff(TH1F *h, double *eff)
 //   dropEdge = 1 excludes slot 0 on both sides.
 //   mode  0 = 3-bin centroid, 1 = 5-bin centroid, 2 = parabola vertex,
 //         3 = half-maximum crossing above the ridge.
+//   allowLow = 1 lets the ridge sit at the bottom of the s range. Pass it ONLY
+//     for the OUTER bands, where the design overlap is 1.0 deg and a reduced
+//     one is exactly what is being measured. The inner sensors have design
+//     overlap ZERO, and a narrow peak at the bottom of their range is the
+//     edge-cluster population -- finite cluster size and delta rays putting a
+//     hit in both wedges' first strips when the two edges coincide. Measured on
+//     the 2026-11-18 campaign: inner cells carry 2000-13000 per cell at s = 2,3
+//     while OUTER within-half junctions at the same radius, where a healthy
+//     ridge sits higher up, carry only 600-830 there. No significance cut
+//     separates the two -- a geometric back-extrapolation of the tail still
+//     passes the inner peaks at ratio 4 -- so the separation has to come from
+//     the design, and with allowLow = 0 the inner bands behave exactly as they
+//     did before this was added (they must show no ridge, which is the control).
 // The four modes are deliberately different functions of the same numbers:
 // agreement between them is the statement that the answer belongs to the data.
 double fwoPCell(TH2F *h, double *effA, double *effB, int dropEdge,
-                double *dOut, double *pkOut, int mode)
+                double *dOut, double *pkOut, int mode, int allowLow)
 {
    *dOut = -1; *pkOut = 0;
    if (!h) return 0;
@@ -96,16 +109,51 @@ double fwoPCell(TH2F *h, double *effA, double *effB, int dropEdge,
    for (int qf = 0; qf < 24; qf++) if (ncl[qf] > 0) den[qf] /= ncl[qf];
    if (nRaw < kPMinEnt) return nRaw;
 
-   // slot 0 on each side is where a cluster straddling the physical boundary
-   // lands, so with dropEdge = 0 the s = 0 cell can be the biggest bin in the
-   // map without being a ridge. Start the search at s = 1.
+   // The lowest s bin this map may be trusted at, which is NOT simply
+   // the lowest one that exists.
+   //
+   // Slot 0 on each side is where a cluster straddling the physical boundary
+   // lands, so with dropEdge = 0 the s = 0 bin can be the biggest in the map
+   // without being a ridge -- 8000-10000 per cell at r = 17.9 cm against a
+   // pedestal of 500-900 -- and s = 1 carries the asymmetric half of the same
+   // population. So route 0 is trusted from s = 1 up and must never USE s = 0,
+   // for the search, for a pedestal anchor, or in the centroid.
+   //
+   // With dropEdge = 1 slot 0 is gone from the map altogether, so there is no
+   // straddle population at all and the lowest bin that EXISTS, s = 2, is
+   // trustworthy. It used to start at 1 + 2*lo = 3 for symmetry with route 0,
+   // which cost route 1 every ridge below W = 4 -- that is, every seam.
+   // kPASrc: lowest bin the ridge may be found in. kPAFlr: floor for pedestal
+   // anchors and for the centroid. With allowLow = 0 both collapse to what the
+   // code did before -- search from 1 + 2*lo, anchors floored at 2*lo.
+   int kPASrc = allowLow ? (lo ? 2 * lo : 1) : (1 + 2 * lo);
+   int kPAFlr = allowLow ? (lo ? 2 * lo : 1) : (2 * lo);
+
    int ip = -1; double pv = 0;
-   for (int qg = 1 + 2 * lo; qg <= 10; qg++)
+   for (int qg = kPASrc; qg <= 10; qg++)
       if (den[qg] > pv) { pv = den[qg]; ip = qg; }
    if (ip < 0) return nRaw;
 
-   int lb = ip - 2; if (lb < 2 * lo) lb = 2 * lo;
-   int rb = ip + 3; if (rb > 22) rb = 22;
+   // Pedestal under the ridge: a straight line through two anchor bins, one
+   // below and one above. When the ridge sits so low that the lower anchor
+   // would fall below kPAFlr -- on the straddle bin for route 0, or off the map
+   // for route 1 -- take BOTH anchors from the high side and extrapolate back.
+   // Anchoring on the straddle bin inflates the pedestal by an order of
+   // magnitude and kPMinSig then rejects a real ridge: that is what killed four
+   // of the five seam cells in the lowest outer band, which hold ~100k pairs
+   // each (note_fwo_r4_seams_20261120.txt). Extrapolating a straight line back
+   // under a convex pedestal UNDERSTATES it, so this errs towards accepting a
+   // ridge and towards a slightly over-subtracted centroid; the four
+   // interpolation modes bracket what that is worth.
+   int lb, rb;
+   if (allowLow && ip - 2 < kPAFlr) {
+      lb = ip + 3; rb = ip + 5;                         // one-sided, extrapolated
+   } else {
+      lb = ip - 2; rb = ip + 3;
+      if (lb < kPAFlr) lb = kPAFlr;                     // the rule as it always was
+   }
+   if (lb > 22) lb = 22;
+   if (rb > 22) rb = 22;
    if (rb == lb) return nRaw;
    double pl = den[lb], pr = den[rb];
    double sl = (pr - pl) / (rb - lb);
@@ -116,7 +164,7 @@ double fwoPCell(TH2F *h, double *effA, double *effB, int dropEdge,
    double n0 = den[ip]     - (pl + sl * (ip - lb));
    double nm = den[ip - 1] - (pl + sl * (ip - 1 - lb));
    double np = den[ip + 1] - (pl + sl * (ip + 1 - lb));
-   if (ip - 1 < 2 * lo) nm = 0;
+   if (ip - 1 < kPAFlr) nm = 0;     // never let the straddle bin into the shape
    if (nm < 0) nm = 0;
    if (np < 0) np = 0;
    if (n0 <= 0) return nRaw;
@@ -144,7 +192,7 @@ double fwoPCell(TH2F *h, double *effA, double *effB, int dropEdge,
    int half = (mode == 1) ? 2 : 1;
    double sw = 0, ssw = 0;
    for (int qh = ip - half; qh <= ip + half; qh++) {
-      if (qh < 2 * lo || qh > 22) continue;
+      if (qh < kPAFlr || qh > 22) continue;  // same floor as the search
       double net = den[qh] - (pl + sl * (qh - lb));
       if (net < 0) net = 0;
       sw += net; ssw += net * qh;
@@ -190,7 +238,8 @@ void fwoPeak(const char *inFile = "", const char *outSum = "", int useEff = 1)
             for (int bd = 0; bd < 4; bd++)
                for (int be = 0; be < 2; be++) {
                   double vv, kk;
-                  double nn = fwoPCell(hC, eA, eB, be, &vv, &kk, bd);
+                  // bc 0-3 are the inner sensor (design overlap zero), 4-7 the outer
+                  double nn = fwoPCell(hC, eA, eB, be, &vv, &kk, bd, bc >= 4 ? 1 : 0);
                   Pall[(bd * 2 + be) * 288 + ix] = vv;
                   if (bd == 0 && be == 0) { PN[ix] = nn; PK[ix] = kk; }
                }

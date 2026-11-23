@@ -62,3 +62,68 @@ WHAT WOULD ACTUALLY FIX IT (a change to fwoPeak.C, not more jobs):
     start at s = 2 rather than the current 1 + 2*lo = 3, which is above any seam.
   - either way it changes the estimator for every cell, so the whole v2 page has
     to be regenerated and re-checked. Not a Friday job.
+
+
+═══════════════════════════════════════════════════════════════════════════════
+OUTCOME, 2026-11-23: fixed, and it REVERSES the section 5a verdict
+═══════════════════════════════════════════════════════════════════════════════
+
+The fix in script/fwoPeak.C is three lines of logic, not a new estimator:
+
+  - the lowest TRUSTED bin is now kept separately from the lowest bin that
+    EXISTS. Route 0 is trusted from s = 1 (s = 0 is the straddle bin); route 1,
+    which drops slot 0 and so has no straddle population at all, is trusted from
+    s = 2 and no longer starts its search at 3 -- that old floor put every seam
+    (W ~ 3) below the search range, which is why route 1 could never measure one;
+  - when the lower pedestal anchor would fall below that floor, BOTH anchors are
+    taken above the ridge (s = ip+3 and ip+5) and the line is extrapolated back;
+  - the centroid and the parabola guard use the same floor, so the straddle bin
+    can never enter the shape.
+
+GATED TO THE OUTER BANDS, and that gate is the whole subtlety. The first version
+was ungated and "recovered" 66 cells, most of them INNER, at W ~ 3.1 -- the inner
+sensors have design overlap ZERO and their narrow s = 2,3 peak is the
+edge-cluster population (finite cluster size and delta rays putting a hit in both
+wedges' first strips when the two edges coincide). Measured: inner cells hold
+2000-13000 per cell at s = 2,3 while OUTER within-half junctions at the same
+radius hold only 600-830. No significance cut separates them -- a geometric
+back-extrapolation of the tail still passes the inner peaks at ratio 4 -- so the
+separation comes from the design, and allowLow = 0 leaves every inner cell
+bit-identical to before.
+
+What moved, cell by cell (288 cells, both routes):
+  route 0: 4 recovered (exactly the four failed r4 seams), 165 identical,
+           15 changed and all by < 0.05 strips
+  route 1: 19 recovered (all seam cells, r4-r7, which it could never reach),
+           113 identical, 12 changed by < 0.05 strips
+No cell was lost. Per-junction numbers (S3, S7, S9) move in the 4th decimal.
+
+THE RESULT, and it is the opposite of what the page said:
+
+                     deficits r4..r7 [deg]        const ANGLE      const LENGTH
+  route 0      0.432  0.609  0.467  0.391     0.4748, rms 0.0818   0.89 mm/half, rms 0.0924
+  route 1      0.361  0.422  0.439  0.384     0.4014, rms 0.0307   0.74 mm/half, rms 0.0766
+
+  route 0: ANGLE better by 1.13x (a tie).  route 1: ANGLE better by 2.50x.
+
+The old "length wins 2.2x" rested on the three bands that could be measured at
+the time; the lowest band's ABSENCE, not the data, was carrying that conclusion.
+
+Why route 1 is the better map here: at r5 the seam ridge sits half in s = 1 and
+half in s = 2 (8304 and 8289 per cell, within 0.2%), and s = 1 carries the
+asymmetric half of the straddle population. Route 1 reads the r5 seams
+0.8 strips wider than route 0, against 0.24-0.35 strips at the other three
+radii -- so route 0's r5 outlier (0.609 deg) is the contaminated bin, not the
+detector.
+
+CONSEQUENCE: a tighter wedge packing inside each half is favoured over an x
+separation of the halves, so the correction points at fstWedgeOnHss (a per-wedge
+phi offset, the same table S7's rotations would go into) rather than hssOnFst.
+Each half spans 179.60 deg instead of 180. Still a 2.5x preference on four
+bands, not a proof; the relative ROTATION of the halves stays excluded outright.
+
+Unchanged by all of this: S6 alternation (+0.306 strips, seams are excluded from
+it by construction), S8 closure (C/r still wins, 0.63 mm inward, rms 0.0376
+against 0.0830 flat), S9 reconciliation (correlations move by 0.001).
+
+Old outputs kept at fwo_20261118/before_pedfix/ for comparison.

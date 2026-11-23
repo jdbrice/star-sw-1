@@ -385,63 +385,89 @@ void fwoV3Tables(const char *inFile = "", const char *sumFile = "",
    //
    // A relative ROTATION of the halves is excluded either way: it would widen
    // one seam and narrow the other.
+   // The seam deficit band by band, and the two shapes fitted to it -- for BOTH
+   // routes. Route 1 drops slot 0 on both sides, so it cannot see the
+   // boundary-straddling population at all; where the seam ridge is low enough
+   // to sit next to that population, route 1 is the cleaner map and the two
+   // routes part company. They do, and most at r5, so both are shown.
    FILE *f7b = fopen(Form("%s/tab_seamshape.html", outDir), "w");
-   fprintf(f7b, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
-   fprintf(f7b, "<TR BGCOLOR=\"#ccccee\"><TH>radial band</TH><TH>r [cm]</TH>"
-                "<TH>seams<br>measured</TH><TH>deficit<br>[strips]</TH><TH>deficit<br>[deg]</TH>"
-                "<TH>as an arc<br>r&middot;d&phi; [mm]</TH>"
-                "<TH>x separation<br>per half [mm]</TH></TR>\n");
-   double sy[4]; double sr[4]; int sn4[4]; int nsb = 0;
-   for (int la = 4; la < 8; la++) {
-      double wm = 0; int wn = 0; double sm = 0; int sn = 0;
-      for (int lb = 0; lb < 36; lb++) {
-         double v = hW->GetBinContent(lb * 8 + la + 1);
-         if (v <= 0) continue;
-         if (fwoT3Seam(lb % 12)) { sm += v; sn++; } else { wm += v; wn++; }
+   TH1F *q7h[2]; q7h[0] = hW; q7h[1] = hW1;
+   const char *q7nm[2] = {
+      "Route 0 &mdash; every slot kept",
+      "Route 1 &mdash; slot 0 dropped on both sides, so the straddle population is gone" };
+   for (int q7r = 0; q7r < 2; q7r++) {
+      if (!q7h[q7r]) continue;
+      fprintf(f7b, "<P><b>%s</b>\n", q7nm[q7r]);
+      fprintf(f7b, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
+      fprintf(f7b, "<TR BGCOLOR=\"#ccccee\"><TH>radial band</TH><TH>r [cm]</TH>"
+                   "<TH>seams<br>measured</TH><TH>deficit<br>[strips]</TH><TH>deficit<br>[deg]</TH>"
+                   "<TH>as an arc<br>r&middot;d&phi; [mm]</TH>"
+                   "<TH>x separation<br>per half [mm]</TH></TR>\n");
+      double q7y[4]; double q7r2[4]; int q7n[4]; int q7nb = 0;
+      for (int q7a = 4; q7a < 8; q7a++) {
+         double q7wm = 0; int q7wn = 0; double q7sm = 0; int q7sn = 0;
+         for (int q7b = 0; q7b < 36; q7b++) {
+            double q7v = q7h[q7r]->GetBinContent(q7b * 8 + q7a + 1);
+            if (q7v <= 0) continue;
+            if (fwoT3Seam(q7b % 12)) { q7sm += q7v; q7sn++; } else { q7wm += q7v; q7wn++; }
+         }
+         if (!q7wn || !q7sn) continue;
+         double q7df = q7sm / q7sn - q7wm / q7wn;
+         double q7dg = q7df * kT3Pitch;
+         double q7arc = q7dg * 3.14159265358979 / 180.0 * kT3R[q7a] * 10.0;
+         q7y[q7nb] = -q7dg; q7r2[q7nb] = kT3R[q7a]; q7n[q7nb] = q7sn; q7nb++;
+         fprintf(f7b, "<TR%s><TD align=center>r%d</TD><TD align=center>%.1f</TD>"
+                      "<TD align=center>%d of 5</TD><TD align=right>%+.3f</TD>"
+                      "<TD align=right>%+.4f</TD><TD align=right>%+.2f</TD>"
+                      "<TD align=right>%.3f</TD></TR>\n",
+                 (q7sn < 5) ? " BGCOLOR=\"#ffeecc\"" : "", q7a, kT3R[q7a],
+                 q7sn, q7df, q7dg, q7arc, -q7arc / 2.0);
       }
-      if (!wn || !sn) continue;
-      double df = sm / sn - wm / wn;
-      double dg = df * kT3Pitch;
-      double arc = dg * 3.14159265358979 / 180.0 * kT3R[la] * 10.0;
-      sy[nsb] = -dg; sr[nsb] = kT3R[la]; sn4[nsb] = sn; nsb++;
-      fprintf(f7b, "<TR%s><TD align=center>r%d</TD><TD align=center>%.1f</TD>"
-                   "<TD align=center>%d of 5</TD><TD align=right>%+.3f</TD>"
-                   "<TD align=right>%+.4f</TD><TD align=right>%+.2f</TD>"
-                   "<TD align=right>%.3f</TD></TR>\n",
-              (sn < 5) ? " BGCOLOR=\"#ffeecc\"" : "", la, kT3R[la], sn, df, dg, arc, -arc / 2.0);
-   }
-   fprintf(f7b, "</TABLE>\n<P>\n");
-   // the two shapes, fitted over the bands where all five seams are measured
-   fprintf(f7b, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
-   fprintf(f7b, "<TR BGCOLOR=\"#ccccee\"><TH>shape</TH><TH>what it would mean</TH>"
-                "<TH>best value</TH><TH>residual rms<br>[deg]</TH></TR>\n");
-   double gy[4]; double gr[4]; int ng = 0;
-   for (int lc = 0; lc < nsb; lc++) if (sn4[lc] == 5) { gy[ng] = sy[lc]; gr[ng] = sr[lc]; ng++; }
-   if (ng > 1) {
-      double mang = 0;
-      for (int ld = 0; ld < ng; ld++) mang += gy[ld];
-      mang /= ng;
-      double cl = 0, c2l = 0;
-      for (int le = 0; le < ng; le++) { cl += gy[le] / gr[le]; c2l += 1.0 / (gr[le] * gr[le]); }
-      cl /= c2l;
-      double qa = 0, qb = 0;
-      for (int lf = 0; lf < ng; lf++) {
-         qa += (gy[lf] - mang) * (gy[lf] - mang);
-         qb += (gy[lf] - cl / gr[lf]) * (gy[lf] - cl / gr[lf]);
+      fprintf(f7b, "</TABLE>\n<P>\n");
+
+      fprintf(f7b, "<TABLE BORDER=\"1\" CELLPADDING=\"4\" CELLSPACING=\"0\">\n");
+      fprintf(f7b, "<TR BGCOLOR=\"#ccccee\"><TH>shape</TH><TH>what it would mean</TH>"
+                   "<TH>best value</TH><TH>residual rms<br>[deg]</TH></TR>\n");
+      double q7gy[4]; double q7gr[4]; int q7ng = 0;
+      for (int q7c = 0; q7c < q7nb; q7c++)
+         if (q7n[q7c] == 5) { q7gy[q7ng] = q7y[q7c]; q7gr[q7ng] = q7r2[q7c]; q7ng++; }
+      if (q7ng > 1) {
+         double q7ma = 0;
+         for (int q7d = 0; q7d < q7ng; q7d++) q7ma += q7gy[q7d];
+         q7ma /= q7ng;
+         double q7cl = 0, q7c2 = 0;
+         for (int q7e = 0; q7e < q7ng; q7e++) {
+            q7cl += q7gy[q7e] / q7gr[q7e]; q7c2 += 1.0 / (q7gr[q7e] * q7gr[q7e]);
+         }
+         q7cl /= q7c2;
+         double q7qa = 0, q7qb = 0;
+         for (int q7f = 0; q7f < q7ng; q7f++) {
+            q7qa += (q7gy[q7f] - q7ma) * (q7gy[q7f] - q7ma);
+            q7qb += (q7gy[q7f] - q7cl / q7gr[q7f]) * (q7gy[q7f] - q7cl / q7gr[q7f]);
+         }
+         double q7ra = sqrt(q7qa / q7ng), q7rl = sqrt(q7qb / q7ng);
+         fprintf(f7b, "<TR%s><TD>constant ANGLE</TD>"
+                      "<TD>the six wedges of each half packed tighter than 30&deg;</TD>"
+                      "<TD align=right>%.4f&deg; per seam<br>each half spans %.2f&deg;</TD>"
+                      "<TD align=right>%s%.4f%s</TD></TR>\n",
+                 (q7ra < q7rl) ? " BGCOLOR=\"#eeeeff\"" : "",
+                 q7ma, 180.0 - q7ma, (q7ra < q7rl) ? "<b>" : "", q7ra,
+                 (q7ra < q7rl) ? "</b>" : "");
+         fprintf(f7b, "<TR%s><TD>constant LENGTH (C/r)</TD>"
+                      "<TD>the two halves pulled apart along <b>x</b></TD>"
+                      "<TD align=right>%.2f mm per half<br>%.2f mm total</TD>"
+                      "<TD align=right>%s%.4f%s</TD></TR>\n",
+                 (q7rl < q7ra) ? " BGCOLOR=\"#eeeeff\"" : "",
+                 q7cl * 3.14159265358979 / 180.0 * 10.0 / 2.0,
+                 q7cl * 3.14159265358979 / 180.0 * 10.0,
+                 (q7rl < q7ra) ? "<b>" : "", q7rl, (q7rl < q7ra) ? "</b>" : "");
+         fprintf(f7b, "<TR BGCOLOR=\"#ffffee\"><TD colspan=\"4\">%s fits better, by "
+                      "%.2f&times;, over %d bands.</TD></TR>\n",
+                 (q7ra < q7rl) ? "<b>Constant ANGLE</b>" : "<b>Constant LENGTH</b>",
+                 (q7ra < q7rl) ? q7rl / q7ra : q7ra / q7rl, q7ng);
       }
-      fprintf(f7b, "<TR><TD>constant ANGLE</TD>"
-                   "<TD>the six wedges of each half packed tighter than 30&deg;</TD>"
-                   "<TD align=right>%.4f&deg; per seam<br>each half spans %.2f&deg;</TD>"
-                   "<TD align=right>%.4f</TD></TR>\n",
-              mang, 180.0 - mang, sqrt(qa / ng));
-      fprintf(f7b, "<TR BGCOLOR=\"#eeeeff\"><TD><b>constant LENGTH (C/r)</b></TD>"
-                   "<TD>the two halves pulled apart along <b>x</b></TD>"
-                   "<TD align=right><b>%.2f mm per half</b><br>%.2f mm total</TD>"
-                   "<TD align=right><b>%.4f</b></TD></TR>\n",
-              cl * 3.14159265358979 / 180.0 * 10.0 / 2.0,
-              cl * 3.14159265358979 / 180.0 * 10.0, sqrt(qb / ng));
+      fprintf(f7b, "</TABLE>\n");
    }
-   fprintf(f7b, "</TABLE>\n");
    fclose(f7b);
 
    printf("\ntables written to %s\n", outDir);

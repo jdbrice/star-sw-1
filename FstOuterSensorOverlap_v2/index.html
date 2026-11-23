@@ -26,14 +26,16 @@ the average threw away. No tracking: hits only, zero field.</p>
 <p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
 <b>Result 1 &mdash; the half-support seams.</b> The two junctions where the two half
 support structures meet, junction&nbsp;6 (wedges&nbsp;6|7) and junction&nbsp;12
-(wedges&nbsp;12|1), have <b>2.09&nbsp;strips = 0.490&deg; less outer overlap</b> than the
-ten joints inside a half: 2.86 strips against 4.95, about 1.9&nbsp;mm at
+(wedges&nbsp;12|1), have <b>2.03&nbsp;strips = 0.475&deg; less outer overlap</b> than the
+ten joints inside a half: 2.95 strips against 4.98, about 1.8&nbsp;mm at
 r&nbsp;=&nbsp;22&nbsp;cm. The two seams are wide by the <i>same</i> amount (2.78 and 2.85
 on disk&nbsp;1, 2.89 and 2.84 on disk&nbsp;2), which <b>excludes a relative rotation</b> of
 one half against the other &mdash; that would widen one seam and narrow the other. What is
-left is either the six wedges of each half packed tighter than 30&deg;, or <b>the two
-halves pulled apart along x by about 1&nbsp;mm each</b>. The two differ only in their
-radial behaviour, and the radial behaviour favours the x offset (&sect;5a).</p>
+left is either <b>the six wedges of each half packed tighter than 30&deg;</b>, or the two
+halves pulled apart along x by about 0.8&nbsp;mm each. The two differ only in their radial
+behaviour, and over all four bands the radial behaviour favours the tighter packing
+&mdash; by 2.5&times; on the route that cannot see the boundary-straddling population
+(&sect;5a).</p>
 
 <p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
 <b>Result 2 &mdash; wedges alternate.</b> Odd-numbered junctions carry
@@ -252,13 +254,32 @@ next, around every disk, is &sect;6 before any arithmetic. Seam rows are shaded 
 <p>Per cell: correct for the folded per-wedge strip efficiency, project onto s as a
 density, subtract a straight pedestal drawn between the density two bins below and three
 bins above the ridge, and take the pedestal-subtracted centroid of the three bins around
-it. W&nbsp;=&nbsp;that&nbsp;+&nbsp;1. A ridge whose true position falls between two
+it. W&nbsp;=&nbsp;that&nbsp;+&nbsp;1.
+
+<p style="background-color:#eeeeff; padding:8px; border:1px solid #99a;">
+<b>When the ridge sits at the bottom of the range the pedestal is taken from above it
+only.</b> s&nbsp;=&nbsp;0 is where a cluster straddling the physical wedge boundary lands,
+so it can be the biggest bin in the map without being a ridge &mdash; 8000&ndash;10&nbsp;000
+per cell in the r&nbsp;=&nbsp;17.9&nbsp;cm band against a pedestal of 500&ndash;900. A
+pedestal anchored two bins below a ridge at s&nbsp;=&nbsp;2 lands on that spike, which
+inflates the pedestal tenfold and makes the factor-2 test reject a perfectly good ridge.
+So when the lower anchor would fall there, both anchors are taken above the ridge
+(s&nbsp;=&nbsp;ip+3 and ip+5) and the line is extrapolated back. This is what lets the
+seams be measured in the lowest outer band, where the overlap is narrow enough that the
+ridge sits at s&nbsp;=&nbsp;2; it changes nothing anywhere else, and the inner bands keep
+the old rule throughout, because <b>their</b> narrow low-s peak is the straddle population
+itself rather than an overlap &mdash; they have no overlap to measure. The one-sided
+pedestal is an extrapolation under a convex tail, so it understates the pedestal slightly
+and therefore over-subtracts; the four interpolations below bracket what that is worth. A ridge whose true position falls between two
 integers splits its counts between those two bins, so a centroid is the natural
 interpolation. A cell whose ridge does not stand at least a factor&nbsp;2 above its own
 pedestal is reported as <b>no ridge</b> and no number is quoted for it.</p>
 
-<p>The per-junction number is the mean over the three outer bands r5&ndash;r7 &mdash; the
-bands every junction has, seams included. <b>No fit.</b> A two-parameter fit of
+<p>The per-junction number is the mean over the three outer bands r5&ndash;r7. The
+r&nbsp;=&nbsp;17.9&nbsp;cm band is measured too, and the band-by-band tables use it, but it
+is the band where the straddle population is an order of magnitude larger than the
+pedestal, so it is the least clean of the four and is kept out of the per-junction average.
+<b>No fit.</b> A two-parameter fit of
 W(r)&nbsp;=&nbsp;A&nbsp;+&nbsp;P&middot;K/r over four bands whose lever arm only runs from
 K/r&nbsp;=&nbsp;7.9 to 5.2 is badly degenerate, and trades A against P by &plusmn;2 strips.
 The bands themselves are not degenerate at all, so junctions are compared band by band and
@@ -321,17 +342,25 @@ looked at.</TD></TR>
 
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>radial band</TH><TH>r [cm]</TH><TH>within-half mean<br>[strips]</TH><TH>n</TH><TH>seam mean<br>[strips]</TH><TH>n</TH><TH>difference<br>[strips]</TH><TH>difference<br>[deg]</TH><TH>difference<br>r&middot;d&phi; [mm]</TH></TR>
-<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=right>5.063</TD><TD align=center>30</TD><TD align=right>3.572</TD><TD align=center>1</TD><TD align=right>-1.491</TD><TD align=right>-0.3494</TD><TD align=right>-1.09</TD></TR>
-<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=right>5.072</TD><TD align=center>30</TD><TD align=right>2.475</TD><TD align=center>5</TD><TD align=right>-2.597</TD><TD align=right>-0.6086</TD><TD align=right>-2.21</TD></TR>
-<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=right>4.977</TD><TD align=center>30</TD><TD align=right>2.978</TD><TD align=center>5</TD><TD align=right>-1.999</TD><TD align=right>-0.4685</TD><TD align=right>-1.94</TD></TR>
-<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=right>4.795</TD><TD align=center>30</TD><TD align=right>3.124</TD><TD align=center>5</TD><TD align=right>-1.671</TD><TD align=right>-0.3917</TD><TD align=right>-1.82</TD></TR>
+<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=right>5.063</TD><TD align=center>30</TD><TD align=right>3.219</TD><TD align=center>5</TD><TD align=right>-1.843</TD><TD align=right>-0.4321</TD><TD align=right>-1.35</TD></TR>
+<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=right>5.072</TD><TD align=center>30</TD><TD align=right>2.474</TD><TD align=center>5</TD><TD align=right>-2.597</TD><TD align=right>-0.6088</TD><TD align=right>-2.21</TD></TR>
+<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=right>4.977</TD><TD align=center>30</TD><TD align=right>2.984</TD><TD align=center>5</TD><TD align=right>-1.993</TD><TD align=right>-0.4670</TD><TD align=right>-1.93</TD></TR>
+<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=right>4.795</TD><TD align=center>30</TD><TD align=right>3.125</TD><TD align=center>5</TD><TD align=right>-1.670</TD><TD align=right>-0.3914</TD><TD align=right>-1.81</TD></TR>
 </TABLE>
 
 
-<p>The deficit is <b>2.09&nbsp;strips = 0.490&deg;</b> on the r5&ndash;r7 junction means:
-2.86&nbsp;strips at a seam against 4.95 inside a half. It is present in every radial band
+<p>The deficit is <b>2.03&nbsp;strips = 0.475&deg;</b> averaged over all four bands:
+2.95&nbsp;strips at a seam against 4.98 inside a half. It is present in every radial band
 and on every disk, and it is larger than the full spread of the thirty within-half
 junctions by a factor of about ten.</p>
+
+<p>One systematic to keep in sight, now that both routes can read a seam: route&nbsp;1,
+which throws away slot&nbsp;0 on both sides and so cannot see the straddle population at
+all, reads the seams <b>0.25&ndash;0.35&nbsp;strips wider</b> than route&nbsp;0 does
+(3.10/3.19 against 2.78/2.85 on disk&nbsp;1, &sect;11b; 0.24&ndash;0.35 across the five
+measured seams). That is up to 0.08&deg;, about 15% of the deficit. It shrinks the deficit,
+it does not remove it &mdash; route&nbsp;1 still has the seams 1.8&nbsp;strips below the
+within-half joints.</p>
 
 <H2>5a. Is it an angle, or an offset in x?</H2>
 
@@ -368,42 +397,77 @@ half-circles pulled apart, and it is symmetric by construction. A displacement a
 <b>y</b>, on the other hand, is purely radial at both seams and changes no azimuth at all
 &mdash; this measurement is blind to it.</p>
 
+<P><b>Route 0 &mdash; every slot kept</b>
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>radial band</TH><TH>r [cm]</TH><TH>seams<br>measured</TH><TH>deficit<br>[strips]</TH><TH>deficit<br>[deg]</TH><TH>as an arc<br>r&middot;d&phi; [mm]</TH><TH>x separation<br>per half [mm]</TH></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=center>1 of 5</TD><TD align=right>-1.491</TD><TD align=right>-0.3494</TD><TD align=right>-1.09</TD><TD align=right>0.547</TD></TR>
-<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=center>5 of 5</TD><TD align=right>-2.597</TD><TD align=right>-0.6086</TD><TD align=right>-2.21</TD><TD align=right>1.105</TD></TR>
-<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=center>5 of 5</TD><TD align=right>-1.999</TD><TD align=right>-0.4685</TD><TD align=right>-1.94</TD><TD align=right>0.968</TD></TR>
-<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=center>5 of 5</TD><TD align=right>-1.671</TD><TD align=right>-0.3917</TD><TD align=right>-1.82</TD><TD align=right>0.908</TD></TR>
+<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=center>5 of 5</TD><TD align=right>-1.843</TD><TD align=right>-0.4321</TD><TD align=right>-1.35</TD><TD align=right>0.676</TD></TR>
+<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=center>5 of 5</TD><TD align=right>-2.597</TD><TD align=right>-0.6088</TD><TD align=right>-2.21</TD><TD align=right>1.106</TD></TR>
+<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=center>5 of 5</TD><TD align=right>-1.993</TD><TD align=right>-0.4670</TD><TD align=right>-1.93</TD><TD align=right>0.965</TD></TR>
+<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=center>5 of 5</TD><TD align=right>-1.670</TD><TD align=right>-0.3914</TD><TD align=right>-1.81</TD><TD align=right>0.907</TD></TR>
 </TABLE>
 <P>
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>shape</TH><TH>what it would mean</TH><TH>best value</TH><TH>residual rms<br>[deg]</TH></TR>
-<TR><TD>constant ANGLE</TD><TD>the six wedges of each half packed tighter than 30&deg;</TD><TD align=right>0.4896&deg; per seam<br>each half spans 179.51&deg;</TD><TD align=right>0.0898</TD></TR>
-<TR BGCOLOR="#eeeeff"><TD><b>constant LENGTH (C/r)</b></TD><TD>the two halves pulled apart along <b>x</b></TD><TD align=right><b>1.01 mm per half</b><br>2.02 mm total</TD><TD align=right><b>0.0412</b></TD></TR>
+<TR BGCOLOR="#eeeeff"><TD>constant ANGLE</TD><TD>the six wedges of each half packed tighter than 30&deg;</TD><TD align=right>0.4748&deg; per seam<br>each half spans 179.53&deg;</TD><TD align=right><b>0.0818</b></TD></TR>
+<TR><TD>constant LENGTH (C/r)</TD><TD>the two halves pulled apart along <b>x</b></TD><TD align=right>0.89 mm per half<br>1.78 mm total</TD><TD align=right>0.0924</TD></TR>
+<TR BGCOLOR="#ffffee"><TD colspan="4"><b>Constant ANGLE</b> fits better, by 1.13&times;, over 4 bands.</TD></TR>
+</TABLE>
+<P><b>Route 1 &mdash; slot 0 dropped on both sides, so the straddle population is gone</b>
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH>radial band</TH><TH>r [cm]</TH><TH>seams<br>measured</TH><TH>deficit<br>[strips]</TH><TH>deficit<br>[deg]</TH><TH>as an arc<br>r&middot;d&phi; [mm]</TH><TH>x separation<br>per half [mm]</TH></TR>
+<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=center>5 of 5</TD><TD align=right>-1.539</TD><TD align=right>-0.3607</TD><TD align=right>-1.13</TD><TD align=right>0.565</TD></TR>
+<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=center>5 of 5</TD><TD align=right>-1.800</TD><TD align=right>-0.4219</TD><TD align=right>-1.53</TD><TD align=right>0.766</TD></TR>
+<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=center>5 of 5</TD><TD align=right>-1.872</TD><TD align=right>-0.4387</TD><TD align=right>-1.81</TD><TD align=right>0.907</TD></TR>
+<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=center>5 of 5</TD><TD align=right>-1.639</TD><TD align=right>-0.3841</TD><TD align=right>-1.78</TD><TD align=right>0.890</TD></TR>
+</TABLE>
+<P>
+<TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
+<TR BGCOLOR="#ccccee"><TH>shape</TH><TH>what it would mean</TH><TH>best value</TH><TH>residual rms<br>[deg]</TH></TR>
+<TR BGCOLOR="#eeeeff"><TD>constant ANGLE</TD><TD>the six wedges of each half packed tighter than 30&deg;</TD><TD align=right>0.4014&deg; per seam<br>each half spans 179.60&deg;</TD><TD align=right><b>0.0307</b></TD></TR>
+<TR><TD>constant LENGTH (C/r)</TD><TD>the two halves pulled apart along <b>x</b></TD><TD align=right>0.74 mm per half<br>1.49 mm total</TD><TD align=right>0.0766</TD></TR>
+<TR BGCOLOR="#ffffee"><TD colspan="4"><b>Constant ANGLE</b> fits better, by 2.50&times;, over 4 bands.</TD></TR>
 </TABLE>
 
 
-<p>Over the three bands where all five seams are measured, <b>the length reading fits
-2.2&times; better</b> than the angle reading (residual rms 0.041&deg; against 0.090&deg;),
-and gives <b>1.01&nbsp;mm per half, 2.02&nbsp;mm total, along x</b>. Including the
-r&nbsp;=&nbsp;17.9&nbsp;cm band flips the verdict the other way &mdash; but that band has
-only one of the five seams measured, and that one seam is the highest of the five
-(3.57&nbsp;strips against 2.4&ndash;3.3 elsewhere). <b>So: an x offset is favoured, by
-three well-measured bands against one poorly-measured one.</b> It is not settled, and the
-fix is the same as for &sect;8: more radial bands.</p>
+<p>All four bands carry all five measurable seams, and both routes come down the same
+way: <b>a constant angle fits better than a constant length</b>. On route&nbsp;0 it is
+only 1.13&times;, a tie, and one band is responsible &mdash; r5, whose deficit comes out
+0.609&deg; against 0.39&ndash;0.47&deg; at the other three radii. Route&nbsp;1 has no such
+outlier (0.361, 0.422, 0.439, 0.384&deg;) and prefers the constant angle by
+<b>2.50&times;</b>.</p>
+
+<p><b>Route&nbsp;1 is the better map for this particular question, and for a specific
+reason.</b> At r5 the seam ridge sits half in s&nbsp;=&nbsp;1 and half in
+s&nbsp;=&nbsp;2 &mdash; the two bins hold 8304 and 8289 per cell, within 0.2% of each
+other &mdash; and s&nbsp;=&nbsp;1 is the one bin that carries the asymmetric half of the
+boundary-straddling population. Route&nbsp;1 drops slot&nbsp;0 and that population with
+it, and reads the r5 seams <b>0.8&nbsp;strips wider</b> than route&nbsp;0, against
+0.24&ndash;0.35&nbsp;strips at the other three radii. The r5 outlier is a property of the
+contaminated bin, not of the detector.</p>
+
+<p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
+<b>So a tighter wedge packing inside each half is favoured, and an x separation of the
+halves is not supported.</b> That is the opposite of what this section said when only
+three bands could be used: the lowest band could not then be measured at all, and it was
+its absence &mdash; not the data &mdash; that made the length reading win. The deficit
+corresponds to each half spanning <b>179.60&deg;</b> rather than 180&deg;. It is a
+2.5&times; preference over four bands, not a proof, and the relative <i>rotation</i> of
+the two halves remains the one mechanism excluded outright.</p>
 
 <p>On the angular reading the same number says each wedge-to-wedge step inside a half is
-29.918&deg; and each seam step is 30.408&deg;, so the six wedges of a half span
-179.51&deg; rather than 180&deg;. Both readings describe the identical measurement; they
-differ only in what they say is moving.</p>
+29.93&deg; and each seam step is 30.33&deg; (29.92&deg; and 30.40&deg; on route&nbsp;0), so
+the six wedges of a half span 179.60&deg; rather than 180&deg;. Both readings describe the
+identical measurement; they differ only in what they say is moving.</p>
 
 <p style="background-color:#ffffdd; padding:8px; border:1px solid #993;">
-<b>Which DB table this belongs in depends on which reading is right.</b> A rigid
-translation of each half along x is exactly what <tt>hssOnFst</tt> is for, and on the
-favoured reading that is where it goes. A common tightening of the six wedges of a half is
-not a rigid motion of the half and would have to go into <tt>fstWedgeOnHss</tt> instead.
-Only the relative <i>rotation</i> of the two halves is excluded outright. Settling the
-radial dependence therefore decides the table as well as the physics.</p>
+<b>Which DB table this belongs in follows from which reading is right.</b> A common
+tightening of the six wedges of a half is not a rigid motion of the half, so on the
+favoured reading it belongs in <tt>fstWedgeOnHss</tt>, as a per-wedge &phi; offset &mdash;
+the same table &sect;7's per-wedge rotations would go into, and the two would be written
+together. A rigid translation of each half along x is what <tt>hssOnFst</tt> is for, and
+that is now the disfavoured reading. The relative <i>rotation</i> of the two halves stays
+excluded outright. The preference is 2.5&times; on four radial bands, which is enough to
+choose the table but not enough to stop checking it.</p>
 
 <HR>
 <a name="alt"></a>
@@ -535,43 +599,43 @@ points are the same data read the other way; see below.</TD></TR>
 <TR BGCOLOR="#ccccee"><TH>disk</TH><TH>wedge</TH><TH>HSS half</TH><TH>d<sub>w</sub> [strips]</TH><TH>d<sub>w</sub> [deg]</TH><TH>d<sub>w</sub> [mrad]</TH><TH>r&middot;d<sub>w</sub> at r = 22 cm<br>[&micro;m]</TH><TH>if the unmeasured junction<br>were left at zero [strips]</TH></TR>
 <TR><TD align=center>1</TD><TD align=center>1</TD><TD align=center>0</TD><TD align=right>+0.753</TD><TD align=right>+0.1765</TD><TD align=right>+3.081</TD><TD align=right>+678</TD><TD align=center>&mdash;</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>2</TD><TD align=center>0</TD><TD align=right>+0.186</TD><TD align=right>+0.0436</TD><TD align=right>+0.761</TD><TD align=right>+167</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>3</TD><TD align=center>0</TD><TD align=right>+0.120</TD><TD align=right>+0.0282</TD><TD align=right>+0.493</TD><TD align=right>+108</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>4</TD><TD align=center>0</TD><TD align=right>-0.321</TD><TD align=right>-0.0752</TD><TD align=right>-1.313</TD><TD align=right>-289</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>5</TD><TD align=center>0</TD><TD align=right>-0.328</TD><TD align=right>-0.0770</TD><TD align=right>-1.344</TD><TD align=right>-296</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>6</TD><TD align=center>0</TD><TD align=right>-0.747</TD><TD align=right>-0.1751</TD><TD align=right>-3.057</TD><TD align=right>-673</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>7</TD><TD align=center>1</TD><TD align=right>+1.049</TD><TD align=right>+0.2459</TD><TD align=right>+4.291</TD><TD align=right>+944</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>8</TD><TD align=center>1</TD><TD align=right>+0.634</TD><TD align=right>+0.1486</TD><TD align=right>+2.594</TD><TD align=right>+571</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>9</TD><TD align=center>1</TD><TD align=right>+0.327</TD><TD align=right>+0.0766</TD><TD align=right>+1.337</TD><TD align=right>+294</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>3</TD><TD align=center>0</TD><TD align=right>+0.120</TD><TD align=right>+0.0282</TD><TD align=right>+0.492</TD><TD align=right>+108</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>4</TD><TD align=center>0</TD><TD align=right>-0.321</TD><TD align=right>-0.0753</TD><TD align=right>-1.314</TD><TD align=right>-289</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>5</TD><TD align=center>0</TD><TD align=right>-0.329</TD><TD align=right>-0.0771</TD><TD align=right>-1.345</TD><TD align=right>-296</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>6</TD><TD align=center>0</TD><TD align=right>-0.748</TD><TD align=right>-0.1752</TD><TD align=right>-3.059</TD><TD align=right>-673</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>7</TD><TD align=center>1</TD><TD align=right>+1.050</TD><TD align=right>+0.2460</TD><TD align=right>+4.293</TD><TD align=right>+944</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>8</TD><TD align=center>1</TD><TD align=right>+0.634</TD><TD align=right>+0.1487</TD><TD align=right>+2.595</TD><TD align=right>+571</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>9</TD><TD align=center>1</TD><TD align=right>+0.327</TD><TD align=right>+0.0766</TD><TD align=right>+1.338</TD><TD align=right>+294</TD><TD align=center>&mdash;</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>10</TD><TD align=center>1</TD><TD align=right>-0.193</TD><TD align=right>-0.0453</TD><TD align=right>-0.791</TD><TD align=right>-174</TD><TD align=center>&mdash;</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>11</TD><TD align=center>1</TD><TD align=right>-0.503</TD><TD align=right>-0.1178</TD><TD align=right>-2.056</TD><TD align=right>-452</TD><TD align=center>&mdash;</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>12</TD><TD align=center>1</TD><TD align=right>-0.977</TD><TD align=right>-0.2289</TD><TD align=right>-3.996</TD><TD align=right>-879</TD><TD align=center>&mdash;</TD></TR>
-<TR BGCOLOR="#eeeeff"><TD align=center><b>1</b></TD><TD colspan=2><b>rms</b></TD><TD align=right><b>0.594</b></TD><TD align=right>0.1393</TD><TD align=right>2.431</TD><TD align=right>535</TD><TD></TD></TR>
-<TR><TD align=center>2</TD><TD align=center>1</TD><TD align=center>0</TD><TD align=right>+1.039</TD><TD align=right>+0.2435</TD><TD align=right>+4.250</TD><TD align=right>+935</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#eeeeff"><TD align=center><b>1</b></TD><TD colspan=2><b>rms</b></TD><TD align=right><b>0.595</b></TD><TD align=right>0.1393</TD><TD align=right>2.432</TD><TD align=right>535</TD><TD></TD></TR>
+<TR><TD align=center>2</TD><TD align=center>1</TD><TD align=center>0</TD><TD align=right>+1.039</TD><TD align=right>+0.2435</TD><TD align=right>+4.249</TD><TD align=right>+935</TD><TD align=center>&mdash;</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>2</TD><TD align=center>0</TD><TD align=right>+0.634</TD><TD align=right>+0.1485</TD><TD align=right>+2.592</TD><TD align=right>+570</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>3</TD><TD align=center>0</TD><TD align=right>+0.311</TD><TD align=right>+0.0730</TD><TD align=right>+1.274</TD><TD align=right>+280</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>4</TD><TD align=center>0</TD><TD align=right>-0.383</TD><TD align=right>-0.0897</TD><TD align=right>-1.565</TD><TD align=right>-344</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>5</TD><TD align=center>0</TD><TD align=right>-0.389</TD><TD align=right>-0.0911</TD><TD align=right>-1.590</TD><TD align=right>-350</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>6</TD><TD align=center>0</TD><TD align=right>-0.806</TD><TD align=right>-0.1889</TD><TD align=right>-3.297</TD><TD align=right>-725</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>7</TD><TD align=center>1</TD><TD align=right>+0.909</TD><TD align=right>+0.2130</TD><TD align=right>+3.718</TD><TD align=right>+818</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>8</TD><TD align=center>1</TD><TD align=right>+0.336</TD><TD align=right>+0.0787</TD><TD align=right>+1.374</TD><TD align=right>+302</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>9</TD><TD align=center>1</TD><TD align=right>-0.039</TD><TD align=right>-0.0093</TD><TD align=right>-0.161</TD><TD align=right>-36</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>10</TD><TD align=center>1</TD><TD align=right>-0.532</TD><TD align=right>-0.1247</TD><TD align=right>-2.176</TD><TD align=right>-479</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>3</TD><TD align=center>0</TD><TD align=right>+0.312</TD><TD align=right>+0.0730</TD><TD align=right>+1.275</TD><TD align=right>+280</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>4</TD><TD align=center>0</TD><TD align=right>-0.382</TD><TD align=right>-0.0896</TD><TD align=right>-1.563</TD><TD align=right>-344</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>5</TD><TD align=center>0</TD><TD align=right>-0.388</TD><TD align=right>-0.0909</TD><TD align=right>-1.587</TD><TD align=right>-349</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>6</TD><TD align=center>0</TD><TD align=right>-0.805</TD><TD align=right>-0.1887</TD><TD align=right>-3.293</TD><TD align=right>-725</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>7</TD><TD align=center>1</TD><TD align=right>+0.908</TD><TD align=right>+0.2128</TD><TD align=right>+3.714</TD><TD align=right>+817</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>8</TD><TD align=center>1</TD><TD align=right>+0.335</TD><TD align=right>+0.0785</TD><TD align=right>+1.371</TD><TD align=right>+302</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>9</TD><TD align=center>1</TD><TD align=right>-0.040</TD><TD align=right>-0.0094</TD><TD align=right>-0.163</TD><TD align=right>-36</TD><TD align=center>&mdash;</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>10</TD><TD align=center>1</TD><TD align=right>-0.532</TD><TD align=right>-0.1247</TD><TD align=right>-2.177</TD><TD align=right>-479</TD><TD align=center>&mdash;</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>11</TD><TD align=center>1</TD><TD align=right>-0.356</TD><TD align=right>-0.0834</TD><TD align=right>-1.456</TD><TD align=right>-320</TD><TD align=center>&mdash;</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>12</TD><TD align=center>1</TD><TD align=right>-0.724</TD><TD align=right>-0.1697</TD><TD align=right>-2.962</TD><TD align=right>-652</TD><TD align=center>&mdash;</TD></TR>
-<TR BGCOLOR="#eeeeff"><TD align=center><b>2</b></TD><TD colspan=2><b>rms</b></TD><TD align=right><b>0.605</b></TD><TD align=right>0.1419</TD><TD align=right>2.477</TD><TD align=right>545</TD><TD></TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>1</TD><TD align=center>0</TD><TD align=right>+0.886</TD><TD align=right>+0.2078</TD><TD align=right>+3.626</TD><TD align=right>+798</TD><TD align=right>+0.963</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>2</TD><TD align=center>0</TD><TD align=right>+0.504</TD><TD align=right>+0.1181</TD><TD align=right>+2.061</TD><TD align=right>+454</TD><TD align=right>+0.734</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>3</TD><TD align=center>0</TD><TD align=right>+0.270</TD><TD align=right>+0.0632</TD><TD align=right>+1.104</TD><TD align=right>+243</TD><TD align=right>+0.654</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>4</TD><TD align=center>0</TD><TD align=right>-0.365</TD><TD align=right>-0.0856</TD><TD align=right>-1.493</TD><TD align=right>-329</TD><TD align=right>+0.172</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>5</TD><TD align=center>0</TD><TD align=right>-0.509</TD><TD align=right>-0.1193</TD><TD align=right>-2.082</TD><TD align=right>-458</TD><TD align=right>+0.182</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>6</TD><TD align=center>0</TD><TD align=right>-0.914</TD><TD align=right>-0.2143</TD><TD align=right>-3.740</TD><TD align=right>-823</TD><TD align=right>-0.070</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>7</TD><TD align=center>1</TD><TD align=right>+0.775</TD><TD align=right>+0.1816</TD><TD align=right>+3.169</TD><TD align=right>+697</TD><TD align=right>-0.070</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>8</TD><TD align=center>1</TD><TD align=right>+0.454</TD><TD align=right>+0.1064</TD><TD align=right>+1.857</TD><TD align=right>+408</TD><TD align=right>-0.237</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>9</TD><TD align=center>1</TD><TD align=right>+0.246</TD><TD align=right>+0.0576</TD><TD align=right>+1.006</TD><TD align=right>+221</TD><TD align=right>-0.292</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>10</TD><TD align=center>1</TD><TD align=right>-0.200</TD><TD align=right>-0.0469</TD><TD align=right>-0.819</TD><TD align=right>-180</TD><TD align=right>-0.584</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>11</TD><TD align=center>1</TD><TD align=right>-0.344</TD><TD align=right>-0.0805</TD><TD align=right>-1.405</TD><TD align=right>-309</TD><TD align=right>-0.574</TD></TR>
-<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>12</TD><TD align=center>1</TD><TD align=right>-0.803</TD><TD align=right>-0.1881</TD><TD align=right>-3.283</TD><TD align=right>-722</TD><TD align=right>-0.879</TD></TR>
-<TR BGCOLOR="#eeeeff"><TD align=center><b>3</b></TD><TD colspan=2><b>rms</b></TD><TD align=right><b>0.578</b></TD><TD align=right>0.1355</TD><TD align=right>2.365</TD><TD align=right>520</TD><TD></TD></TR>
+<TR><TD align=center>2</TD><TD align=center>12</TD><TD align=center>1</TD><TD align=right>-0.724</TD><TD align=right>-0.1697</TD><TD align=right>-2.961</TD><TD align=right>-651</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#eeeeff"><TD align=center><b>2</b></TD><TD colspan=2><b>rms</b></TD><TD align=right><b>0.605</b></TD><TD align=right>0.1418</TD><TD align=right>2.475</TD><TD align=right>545</TD><TD></TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>1</TD><TD align=center>0</TD><TD align=right>+0.882</TD><TD align=right>+0.2068</TD><TD align=right>+3.609</TD><TD align=right>+794</TD><TD align=right>+0.959</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>2</TD><TD align=center>0</TD><TD align=right>+0.501</TD><TD align=right>+0.1175</TD><TD align=right>+2.051</TD><TD align=right>+451</TD><TD align=right>+0.730</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>3</TD><TD align=center>0</TD><TD align=right>+0.269</TD><TD align=right>+0.0630</TD><TD align=right>+1.100</TD><TD align=right>+242</TD><TD align=right>+0.651</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>4</TD><TD align=center>0</TD><TD align=right>-0.364</TD><TD align=right>-0.0854</TD><TD align=right>-1.490</TD><TD align=right>-328</TD><TD align=right>+0.170</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>5</TD><TD align=center>0</TD><TD align=right>-0.506</TD><TD align=right>-0.1187</TD><TD align=right>-2.071</TD><TD align=right>-456</TD><TD align=right>+0.181</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>6</TD><TD align=center>0</TD><TD align=right>-0.910</TD><TD align=right>-0.2133</TD><TD align=right>-3.723</TD><TD align=right>-819</TD><TD align=right>-0.070</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>7</TD><TD align=center>1</TD><TD align=right>+0.770</TD><TD align=right>+0.1805</TD><TD align=right>+3.151</TD><TD align=right>+693</TD><TD align=right>-0.070</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>8</TD><TD align=center>1</TD><TD align=right>+0.451</TD><TD align=right>+0.1058</TD><TD align=right>+1.846</TD><TD align=right>+406</TD><TD align=right>-0.236</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>9</TD><TD align=center>1</TD><TD align=right>+0.245</TD><TD align=right>+0.0574</TD><TD align=right>+1.002</TD><TD align=right>+221</TD><TD align=right>-0.290</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>10</TD><TD align=center>1</TD><TD align=right>-0.199</TD><TD align=right>-0.0467</TD><TD align=right>-0.815</TD><TD align=right>-179</TD><TD align=right>-0.581</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>11</TD><TD align=center>1</TD><TD align=right>-0.341</TD><TD align=right>-0.0799</TD><TD align=right>-1.395</TD><TD align=right>-307</TD><TD align=right>-0.570</TD></TR>
+<TR BGCOLOR="#ffeecc"><TD align=center>3</TD><TD align=center>12</TD><TD align=center>1</TD><TD align=right>-0.798</TD><TD align=right>-0.1871</TD><TD align=right>-3.265</TD><TD align=right>-718</TD><TD align=right>-0.875</TD></TR>
+<TR BGCOLOR="#eeeeff"><TD align=center><b>3</b></TD><TD colspan=2><b>rms</b></TD><TD align=right><b>0.575</b></TD><TD align=right>0.1348</TD><TD align=right>2.353</TD><TD align=right>518</TD><TD></TD></TR>
 </TABLE>
 
 
@@ -595,7 +659,7 @@ about 2&nbsp;strips narrower than a within-half joint.</TD></TR>
 <TD>that the two seams of a disk are alike</TD>
 <TD>On the two disks where both seams are measured they agree to 0.07 and
 0.05&nbsp;strips (2.78/2.85 and 2.89/2.84), against a seam-to-within-half difference of
-2.09.</TD></TR>
+2.03.</TD></TR>
 </TABLE>
 
 <p>The second is used. It is an assumption and not a measurement, so the figure above shows
@@ -667,16 +731,16 @@ r&nbsp;=&nbsp;17.9&nbsp;cm to 0.26 at 26.6&nbsp;cm.</TD></TR>
 
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>radial band</TH><TH>r [cm]</TH><TH>disk 1</TH><TH>disk 2</TH><TH>disk 3</TH><TH>mean<br>[strips]</TH><TH>mean<br>[deg]</TH><TH>seating it implies<br>[mm inward]</TH></TR>
-<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=right>+0.500</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right><b>+0.500</b></TD><TD align=right>+0.1172</TD><TD align=right>0.69</TD></TR>
-<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=right>+0.323</TD><TD align=right>+0.444</TD><TD align=right>+0.345</TD><TD align=right><b>+0.371</b></TD><TD align=right>+0.0869</TD><TD align=right>0.59</TD></TR>
-<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=right>+0.373</TD><TD align=right>+0.352</TD><TD align=right>+0.414</TD><TD align=right><b>+0.380</b></TD><TD align=right>+0.0890</TD><TD align=right>0.69</TD></TR>
-<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=right>+0.237</TD><TD align=right>+0.216</TD><TD align=right>+0.312</TD><TD align=right><b>+0.255</b></TD><TD align=right>+0.0598</TD><TD align=right>0.52</TD></TR>
+<TR><TD align=center>r4</TD><TD align=center>17.9</TD><TD align=right>+0.465</TD><TD align=right>+0.558</TD><TD align=right>+0.448</TD><TD align=right><b>+0.490</b></TD><TD align=right>+0.1149</TD><TD align=right>0.67</TD></TR>
+<TR><TD align=center>r5</TD><TD align=center>20.8</TD><TD align=right>+0.323</TD><TD align=right>+0.444</TD><TD align=right>+0.345</TD><TD align=right><b>+0.371</b></TD><TD align=right>+0.0868</TD><TD align=right>0.59</TD></TR>
+<TR><TD align=center>r6</TD><TD align=center>23.7</TD><TD align=right>+0.374</TD><TD align=right>+0.352</TD><TD align=right>+0.416</TD><TD align=right><b>+0.381</b></TD><TD align=right>+0.0892</TD><TD align=right>0.69</TD></TR>
+<TR><TD align=center>r7</TD><TD align=center>26.6</TD><TD align=right>+0.236</TD><TD align=right>+0.216</TD><TD align=right>+0.315</TD><TD align=right><b>+0.256</b></TD><TD align=right>+0.0599</TD><TD align=right>0.52</TD></TR>
 </TABLE>
 <P>
 <TABLE BORDER="1" CELLPADDING="4" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>shape</TH><TH>what it would mean</TH><TH>best value</TH><TH>residual rms<br>[strips]</TH></TR>
-<TR><TD>flat in strips</TD><TD>a constant offset in where the analysis puts the wedge edge</TD><TD align=right>+0.376 strips</TD><TD align=right>0.0868</TD></TR>
-<TR BGCOLOR="#eeeeff"><TD><b>C / r</b></TD><TD>every wedge seated radially inward, which widens its silhouette like 1/r</TD><TD align=right><b>0.63 mm inward</b></TD><TD align=right><b>0.0398</b></TD></TR>
+<TR><TD>flat in strips</TD><TD>a constant offset in where the analysis puts the wedge edge</TD><TD align=right>+0.374 strips</TD><TD align=right>0.0830</TD></TR>
+<TR BGCOLOR="#eeeeff"><TD><b>C / r</b></TD><TD>every wedge seated radially inward, which widens its silhouette like 1/r</TD><TD align=right><b>0.63 mm inward</b></TD><TD align=right><b>0.0376</b></TD></TR>
 </TABLE>
 
 
@@ -737,8 +801,8 @@ d<sub>w</sub>&nbsp;=&nbsp;&minus;c<sub>w</sub>.</p>
 <TR BGCOLOR="#ccccee"><TH colspan=2>how much of our d<sub>w</sub> is shared by all three disks</TH></TR>
 <TR><TD>correlation disk 1 &ndash; disk 2</TD><TD align=right><b>+0.911</b></TD></TR>
 <TR><TD>correlation disk 1 &ndash; disk 3</TD><TD align=right><b>+0.955</b></TD></TR>
-<TR><TD>correlation disk 2 &ndash; disk 3</TD><TD align=right><b>+0.966</b></TD></TR>
-<TR BGCOLOR="#eeeeff"><TD>rms of the part common to all three disks</TD><TD align=right><b>2.38 mrad</b></TD></TR>
+<TR><TD>correlation disk 2 &ndash; disk 3</TD><TD align=right><b>+0.965</b></TD></TR>
+<TR BGCOLOR="#eeeeff"><TD>rms of the part common to all three disks</TD><TD align=right><b>2.37 mrad</b></TD></TR>
 <TR><TD>rms of the disk-specific part (disk 1 / 2 / 3)</TD><TD align=right>0.56 / 0.52 / 0.30 mrad</TD></TR>
 </TABLE>
 <P>
@@ -750,9 +814,9 @@ d<sub>w</sub>&nbsp;=&nbsp;&minus;c<sub>w</sub>.</p>
 <P>
 <TABLE BORDER="1" CELLPADDING="5" CELLSPACING="0">
 <TR BGCOLOR="#ccccee"><TH>disk</TH><TH>predicted rms<br>1.5 &times; our disk-specific part</TH><TH>observed rms<br>residual table</TH><TH>ratio</TH><TH>correlation</TH></TR>
-<TR><TD align=center>1 (FST0)</TD><TD align=right>0.83 mrad</TD><TD align=right>4.04 mrad</TD><TD align=right><b>4.8&times;</b></TD><TD align=right>-0.116</TD></TR>
-<TR><TD align=center>2 (FST1)</TD><TD align=right>0.78 mrad</TD><TD align=right>3.09 mrad</TD><TD align=right><b>3.9&times;</b></TD><TD align=right>-0.121</TD></TR>
-<TR><TD align=center>3 (FST2)</TD><TD align=right>0.45 mrad</TD><TD align=right>2.76 mrad</TD><TD align=right><b>6.2&times;</b></TD><TD align=right>-0.554</TD></TR>
+<TR><TD align=center>1 (FST0)</TD><TD align=right>0.83 mrad</TD><TD align=right>4.04 mrad</TD><TD align=right><b>4.8&times;</b></TD><TD align=right>-0.113</TD></TR>
+<TR><TD align=center>2 (FST1)</TD><TD align=right>0.79 mrad</TD><TD align=right>3.09 mrad</TD><TD align=right><b>3.9&times;</b></TD><TD align=right>-0.122</TD></TR>
+<TR><TD align=center>3 (FST2)</TD><TD align=right>0.45 mrad</TD><TD align=right>2.76 mrad</TD><TD align=right><b>6.2&times;</b></TD><TD align=right>-0.551</TD></TR>
 </TABLE>
 
 
@@ -828,8 +892,9 @@ the result one way; a survey or tracks would be needed to separate them.</TD></T
 <TD>An azimuthal overlap is blind to all of them to first order.</TD></TR>
 <TR><TD>A separation of the two halves along <b>y</b></TD>
 <TD>The seams sit on the &plusmn;y axes, where a y displacement is purely radial and
-changes no azimuth at all. The seam measures the x separation of the halves and nothing
-else (&sect;5a).</TD></TR>
+changes no azimuth at all. Of the two halves' relative position the seam sees x and
+nothing else &mdash; and it does not favour an x motion over a tighter wedge packing of
+the same angular size (&sect;5a).</TD></TR>
 <TR><TD>Inner-sensor geometry</TD><TD>Inner sensors have no overlap by design, so they
 carry no ridge and no information (&sect;2a).</TD></TR>
 </TABLE>
@@ -846,30 +911,30 @@ the measured subsample error. Seam rows are shaded.</p>
 <TABLE BORDER="1" CELLPADDING="3" CELLSPACING="0" style="font-family:monospace;font-size:90%">
 <TR BGCOLOR="#ccccee"><TH>disk</TH><TH>junction</TH><TH>wedges</TH><TH>kind</TH><TH>W [strips]</TH><TH>stat</TH><TH>W &minus; design<br>[strips]</TH><TH>W &minus; disk mean<br>[strips]</TH><TH>route 1<br>[strips]</TH></TR>
 <TR><TD align=center>1</TD><TD align=center>1</TD><TD align=center>1&#124;2</TD><TD align=center>odd</TD><TD align=right>5.145</TD><TD align=right>&plusmn;0.004</TD><TD align=right>+0.878</TD><TD align=right>+0.215</TD><TD align=right>5.151</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>2</TD><TD align=center>2&#124;3</TD><TD align=center>even</TD><TD align=right>4.644</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.377</TD><TD align=right>-0.287</TD><TD align=right>4.658</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>2</TD><TD align=center>2&#124;3</TD><TD align=center>even</TD><TD align=right>4.644</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.377</TD><TD align=right>-0.287</TD><TD align=right>4.643</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>3</TD><TD align=center>3&#124;4</TD><TD align=center>odd</TD><TD align=right>5.019</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.753</TD><TD align=right>+0.089</TD><TD align=right>5.026</TD></TR>
-<TR><TD align=center>1</TD><TD align=center>4</TD><TD align=center>4&#124;5</TD><TD align=center>even</TD><TD align=right>4.586</TD><TD align=right>&plusmn;0.006</TD><TD align=right>+0.319</TD><TD align=right>-0.345</TD><TD align=right>4.588</TD></TR>
+<TR><TD align=center>1</TD><TD align=center>4</TD><TD align=center>4&#124;5</TD><TD align=center>even</TD><TD align=right>4.586</TD><TD align=right>&plusmn;0.006</TD><TD align=right>+0.319</TD><TD align=right>-0.345</TD><TD align=right>4.580</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>5</TD><TD align=center>5&#124;6</TD><TD align=center>odd</TD><TD align=right>4.997</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.730</TD><TD align=right>+0.066</TD><TD align=right>4.999</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>6</TD><TD align=center>6&#124;7</TD><TD align=center>HSS seam</TD><TD align=right>2.782</TD><TD align=right>&plusmn;0.003</TD><TD align=right>-1.485</TD><TD align=right>-2.149</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>6</TD><TD align=center>6&#124;7</TD><TD align=center>HSS seam</TD><TD align=right>2.781</TD><TD align=right>&plusmn;0.004</TD><TD align=right>-1.486</TD><TD align=right>-2.150</TD><TD align=right>3.097</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>7</TD><TD align=center>7&#124;8</TD><TD align=center>odd</TD><TD align=right>4.993</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.726</TD><TD align=right>+0.062</TD><TD align=right>4.999</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>8</TD><TD align=center>8&#124;9</TD><TD align=center>even</TD><TD align=right>4.885</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.619</TD><TD align=right>-0.045</TD><TD align=right>4.884</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>9</TD><TD align=center>9&#124;10</TD><TD align=center>odd</TD><TD align=right>5.098</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.831</TD><TD align=right>+0.168</TD><TD align=right>5.105</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>10</TD><TD align=center>10&#124;11</TD><TD align=center>even</TD><TD align=right>4.887</TD><TD align=right>&plusmn;0.001</TD><TD align=right>+0.621</TD><TD align=right>-0.043</TD><TD align=right>4.883</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>11</TD><TD align=center>11&#124;12</TD><TD align=center>odd</TD><TD align=right>5.052</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.785</TD><TD align=right>+0.121</TD><TD align=right>5.055</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>12</TD><TD align=center>12&#124;1</TD><TD align=center>HSS seam</TD><TD align=right>2.848</TD><TD align=right>&plusmn;0.003</TD><TD align=right>-1.419</TD><TD align=right>-2.083</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>12</TD><TD align=center>12&#124;1</TD><TD align=center>HSS seam</TD><TD align=right>2.848</TD><TD align=right>&plusmn;0.003</TD><TD align=right>-1.419</TD><TD align=right>-2.083</TD><TD align=right>3.189</TD></TR>
 <TR BGCOLOR="#eeeeff"><TD align=center><b>1</b></TD><TD colspan=3><b>within-half mean of the ten</b></TD><TD align=right><b>4.931</b></TD><TD></TD><TD align=right><b>+0.664</b></TD><TD></TD><TD></TD></TR>
 <TR><TD align=center>2</TD><TD align=center>1</TD><TD align=center>1&#124;2</TD><TD align=center>odd</TD><TD align=right>5.009</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.743</TD><TD align=right>+0.058</TD><TD align=right>4.993</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>2</TD><TD align=center>2&#124;3</TD><TD align=center>even</TD><TD align=right>4.926</TD><TD align=right>&plusmn;0.003</TD><TD align=right>+0.660</TD><TD align=right>-0.026</TD><TD align=right>4.927</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>3</TD><TD align=center>3&#124;4</TD><TD align=center>odd</TD><TD align=right>5.298</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+1.031</TD><TD align=right>+0.346</TD><TD align=right>5.295</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>4</TD><TD align=center>4&#124;5</TD><TD align=center>even</TD><TD align=right>4.610</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.343</TD><TD align=right>-0.342</TD><TD align=right>4.606</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>4</TD><TD align=center>4&#124;5</TD><TD align=center>even</TD><TD align=right>4.610</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.343</TD><TD align=right>-0.342</TD><TD align=right>4.605</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>5</TD><TD align=center>5&#124;6</TD><TD align=center>odd</TD><TD align=right>5.021</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.755</TD><TD align=right>+0.070</TD><TD align=right>5.008</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>6</TD><TD align=center>6&#124;7</TD><TD align=center>HSS seam</TD><TD align=right>2.889</TD><TD align=right>&plusmn;0.007</TD><TD align=right>-1.378</TD><TD align=right>-2.063</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>6</TD><TD align=center>6&#124;7</TD><TD align=center>HSS seam</TD><TD align=right>2.891</TD><TD align=right>&plusmn;0.007</TD><TD align=right>-1.376</TD><TD align=right>-2.061</TD><TD align=right>3.131</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>7</TD><TD align=center>7&#124;8</TD><TD align=center>odd</TD><TD align=right>5.177</TD><TD align=right>&plusmn;0.004</TD><TD align=right>+0.910</TD><TD align=right>+0.225</TD><TD align=right>5.171</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>8</TD><TD align=center>8&#124;9</TD><TD align=center>even</TD><TD align=right>4.979</TD><TD align=right>&plusmn;0.001</TD><TD align=right>+0.713</TD><TD align=right>+0.027</TD><TD align=right>4.983</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>9</TD><TD align=center>9&#124;10</TD><TD align=center>odd</TD><TD align=right>5.096</TD><TD align=right>&plusmn;0.003</TD><TD align=right>+0.830</TD><TD align=right>+0.145</TD><TD align=right>5.086</TD></TR>
-<TR><TD align=center>2</TD><TD align=center>10</TD><TD align=center>10&#124;11</TD><TD align=center>even</TD><TD align=right>4.428</TD><TD align=right>&plusmn;0.003</TD><TD align=right>+0.161</TD><TD align=right>-0.524</TD><TD align=right>4.412</TD></TR>
+<TR><TD align=center>2</TD><TD align=center>10</TD><TD align=center>10&#124;11</TD><TD align=center>even</TD><TD align=right>4.428</TD><TD align=right>&plusmn;0.003</TD><TD align=right>+0.161</TD><TD align=right>-0.524</TD><TD align=right>4.406</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>11</TD><TD align=center>11&#124;12</TD><TD align=center>odd</TD><TD align=right>4.972</TD><TD align=right>&plusmn;0.003</TD><TD align=right>+0.706</TD><TD align=right>+0.021</TD><TD align=right>4.946</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>12</TD><TD align=center>12&#124;1</TD><TD align=center>HSS seam</TD><TD align=right>2.841</TD><TD align=right>&plusmn;0.003</TD><TD align=right>-1.426</TD><TD align=right>-2.111</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>12</TD><TD align=center>12&#124;1</TD><TD align=center>HSS seam</TD><TD align=right>2.842</TD><TD align=right>&plusmn;0.004</TD><TD align=right>-1.425</TD><TD align=right>-2.110</TD><TD align=right>3.172</TD></TR>
 <TR BGCOLOR="#eeeeff"><TD align=center><b>2</b></TD><TD colspan=3><b>within-half mean of the ten</b></TD><TD align=right><b>4.952</b></TD><TD></TD><TD align=right><b>+0.685</b></TD><TD></TD><TD></TD></TR>
 <TR><TD align=center>3</TD><TD align=center>1</TD><TD align=center>1&#124;2</TD><TD align=center>odd</TD><TD align=right>5.006</TD><TD align=right>&plusmn;0.003</TD><TD align=right>+0.739</TD><TD align=right>+0.045</TD><TD align=right>5.013</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>2</TD><TD align=center>2&#124;3</TD><TD align=center>even</TD><TD align=right>4.857</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.591</TD><TD align=right>-0.104</TD><TD align=right>4.856</TD></TR>
@@ -882,7 +947,7 @@ the measured subsample error. Seam rows are shaded.</p>
 <TR><TD align=center>3</TD><TD align=center>9</TD><TD align=center>9&#124;10</TD><TD align=center>odd</TD><TD align=right>5.069</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.803</TD><TD align=right>+0.108</TD><TD align=right>5.084</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>10</TD><TD align=center>10&#124;11</TD><TD align=center>even</TD><TD align=right>4.767</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.500</TD><TD align=right>-0.194</TD><TD align=right>4.760</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>11</TD><TD align=center>11&#124;12</TD><TD align=center>odd</TD><TD align=right>5.082</TD><TD align=right>&plusmn;0.002</TD><TD align=right>+0.816</TD><TD align=right>+0.121</TD><TD align=right>5.086</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>3</TD><TD align=center>12</TD><TD align=center>12&#124;1</TD><TD align=center>HSS seam</TD><TD align=right>2.934</TD><TD align=right>&plusmn;0.003</TD><TD align=right>-1.332</TD><TD align=right>-2.027</TD><TD align=center>&mdash;</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>3</TD><TD align=center>12</TD><TD align=center>12&#124;1</TD><TD align=center>HSS seam</TD><TD align=right>2.945</TD><TD align=right>&plusmn;0.003</TD><TD align=right>-1.322</TD><TD align=right>-2.016</TD><TD align=right>3.292</TD></TR>
 <TR BGCOLOR="#eeeeff"><TD align=center><b>3</b></TD><TD colspan=3><b>within-half mean of the ten</b></TD><TD align=right><b>4.961</b></TD><TD></TD><TD align=right><b>+0.694</b></TD><TD></TD><TD></TD></TR>
 </TABLE>
 
@@ -901,25 +966,25 @@ inner sensors.</p>
 <TR><TD align=center>1</TD><TD align=center>3</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>4.47</TD><TD align=right>5.03</TD><TD align=right>5.08</TD><TD align=right>4.95</TD><TD align=right>105314</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>4</TD><TD align=right>4.00</TD><TD align=right>2.32</TD><TD align=right>2.07</TD><TD align=center>&mdash;</TD><TD align=right>4.77</TD><TD align=right>4.78</TD><TD align=right>4.66</TD><TD align=right>4.32</TD><TD align=right>74088</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>5</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.18</TD><TD align=right>5.07</TD><TD align=right>5.02</TD><TD align=right>4.90</TD><TD align=right>65154</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>6</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>2.47</TD><TD align=right>2.90</TD><TD align=right>2.98</TD><TD align=right>61998</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>6</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>3.14</TD><TD align=right>2.47</TD><TD align=right>2.90</TD><TD align=right>2.98</TD><TD align=right>61998</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>7</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>4.68</TD><TD align=right>4.99</TD><TD align=right>5.05</TD><TD align=right>4.93</TD><TD align=right>88716</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>8</TD><TD align=right>3.11</TD><TD align=right>2.02</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.22</TD><TD align=right>5.00</TD><TD align=right>4.94</TD><TD align=right>4.72</TD><TD align=right>89570</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>9</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.39</TD><TD align=right>5.18</TD><TD align=right>5.12</TD><TD align=right>4.99</TD><TD align=right>95771</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>10</TD><TD align=right>2.36</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.10</TD><TD align=right>4.97</TD><TD align=right>4.94</TD><TD align=right>4.75</TD><TD align=right>97019</TD></TR>
 <TR><TD align=center>1</TD><TD align=center>11</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.11</TD><TD align=right>5.12</TD><TD align=right>5.10</TD><TD align=right>4.94</TD><TD align=right>91813</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>12</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>3.57</TD><TD align=right>2.40</TD><TD align=right>3.03</TD><TD align=right>3.12</TD><TD align=right>62333</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>1</TD><TD align=center>12</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>3.57</TD><TD align=right>2.40</TD><TD align=right>3.04</TD><TD align=right>3.11</TD><TD align=right>62333</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>1</TD><TD align=right>3.01</TD><TD align=right>2.15</TD><TD align=right>2.11</TD><TD align=center>&mdash;</TD><TD align=right>5.26</TD><TD align=right>5.11</TD><TD align=right>4.98</TD><TD align=right>4.93</TD><TD align=right>111879</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>2</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.21</TD><TD align=right>5.13</TD><TD align=right>5.06</TD><TD align=right>4.58</TD><TD align=right>111697</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>3</TD><TD align=right>4.87</TD><TD align=right>3.12</TD><TD align=right>2.76</TD><TD align=right>2.22</TD><TD align=right>5.91</TD><TD align=right>5.71</TD><TD align=right>5.22</TD><TD align=right>4.97</TD><TD align=right>125247</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>4</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>4.49</TD><TD align=right>4.81</TD><TD align=right>4.68</TD><TD align=right>4.34</TD><TD align=right>105775</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>5</TD><TD align=right>2.20</TD><TD align=right>2.00</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.31</TD><TD align=right>5.15</TD><TD align=right>5.00</TD><TD align=right>4.92</TD><TD align=right>102419</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>6</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>2.66</TD><TD align=right>2.92</TD><TD align=right>3.09</TD><TD align=right>66109</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>6</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>3.05</TD><TD align=right>2.66</TD><TD align=right>2.92</TD><TD align=right>3.09</TD><TD align=right>66109</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>7</TD><TD align=right>3.04</TD><TD align=right>2.05</TD><TD align=right>2.00</TD><TD align=center>&mdash;</TD><TD align=right>5.44</TD><TD align=right>5.43</TD><TD align=right>5.11</TD><TD align=right>5.00</TD><TD align=right>100880</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>8</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>4.95</TD><TD align=right>5.08</TD><TD align=right>5.05</TD><TD align=right>4.80</TD><TD align=right>95909</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>9</TD><TD align=right>5.24</TD><TD align=right>3.23</TD><TD align=right>2.65</TD><TD align=right>2.04</TD><TD align=right>5.39</TD><TD align=right>5.30</TD><TD align=right>5.03</TD><TD align=right>4.96</TD><TD align=right>103070</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>10</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>4.45</TD><TD align=right>4.65</TD><TD align=right>4.42</TD><TD align=right>4.21</TD><TD align=right>96140</TD></TR>
 <TR><TD align=center>2</TD><TD align=center>11</TD><TD align=right>2.37</TD><TD align=right>2.00</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.38</TD><TD align=right>5.06</TD><TD align=right>4.99</TD><TD align=right>4.87</TD><TD align=right>108519</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>12</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>2.44</TD><TD align=right>2.97</TD><TD align=right>3.11</TD><TD align=right>76043</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>2</TD><TD align=center>12</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>3.07</TD><TD align=right>2.44</TD><TD align=right>2.98</TD><TD align=right>3.11</TD><TD align=right>76043</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>1</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.04</TD><TD align=right>5.04</TD><TD align=right>5.05</TD><TD align=right>4.92</TD><TD align=right>40185</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>2</TD><TD align=right>5.28</TD><TD align=right>3.44</TD><TD align=right>3.03</TD><TD align=right>2.34</TD><TD align=right>5.03</TD><TD align=right>4.98</TD><TD align=right>4.92</TD><TD align=right>4.67</TD><TD align=right>45924</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>3</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.66</TD><TD align=right>5.58</TD><TD align=right>5.19</TD><TD align=right>5.01</TD><TD align=right>126745</TD></TR>
@@ -931,7 +996,7 @@ inner sensors.</p>
 <TR><TD align=center>3</TD><TD align=center>9</TD><TD align=right>3.84</TD><TD align=right>2.40</TD><TD align=right>2.04</TD><TD align=center>&mdash;</TD><TD align=right>5.25</TD><TD align=right>5.15</TD><TD align=right>5.11</TD><TD align=right>4.95</TD><TD align=right>112227</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>10</TD><TD align=right>3.21</TD><TD align=right>2.12</TD><TD align=right>2.00</TD><TD align=center>&mdash;</TD><TD align=right>5.12</TD><TD align=right>4.94</TD><TD align=right>4.83</TD><TD align=right>4.53</TD><TD align=right>110925</TD></TR>
 <TR><TD align=center>3</TD><TD align=center>11</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>5.36</TD><TD align=right>5.17</TD><TD align=right>5.13</TD><TD align=right>4.95</TD><TD align=right>116118</TD></TR>
-<TR BGCOLOR="#ffdddd"><TD align=center>3</TD><TD align=center>12</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>2.41</TD><TD align=right>3.08</TD><TD align=right>3.31</TD><TD align=right>83847</TD></TR>
+<TR BGCOLOR="#ffdddd"><TD align=center>3</TD><TD align=center>12</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=center>&mdash;</TD><TD align=right>3.27</TD><TD align=right>2.41</TD><TD align=right>3.09</TD><TD align=right>3.33</TD><TD align=right>83847</TD></TR>
 </TABLE>
 
 
@@ -953,14 +1018,16 @@ and then rising, with no ridge anywhere.</TD></TR>
 <H1>12. Conclusions, and what to do next</H1>
 
 <ol>
-<li><b>The two half-support seams open by 0.490&deg;</b> relative to the joints inside a
-half: 2.86 against 4.95&nbsp;strips, 1.9&nbsp;mm at r&nbsp;=&nbsp;22&nbsp;cm. Both seams
+<li><b>The two half-support seams open by 0.475&deg;</b> relative to the joints inside a
+half: 2.95 against 4.98&nbsp;strips, 1.8&nbsp;mm at r&nbsp;=&nbsp;22&nbsp;cm. Both seams
 are wide by the same amount, which excludes a relative rotation of one half against the
 other. The half boundary is the x&nbsp;=&nbsp;0 plane and the seams sit on the &plusmn;y
 axes, so an x separation of the halves opens both equally and falls like 1/r, while a
-tighter wedge packing inside each half opens both equally and is flat in angle. Over the
-three well-measured radial bands the <b>x separation fits 2.2&times; better, at
-1.01&nbsp;mm per half</b>; it is favoured, not settled (&sect;5a).</li>
+tighter wedge packing inside each half opens both equally and is flat in angle. Over all
+four radial bands <b>the flat-in-angle reading fits better &mdash; 2.5&times; on the route
+that cannot see the straddle population</b>, so a tighter wedge packing is favoured and an
+x separation is not supported; that points at <tt>fstWedgeOnHss</tt> rather than
+<tt>hssOnFst</tt> (&sect;5a).</li>
 
 <li><b>Wedges alternate by 0.018&deg; = 0.31&nbsp;mrad</b>, 69&nbsp;&micro;m at
 r&nbsp;=&nbsp;22&nbsp;cm, in phase on all three disks. The period and the phase match the
@@ -1042,7 +1109,7 @@ written to <tt>fwo_peak.root</tt>. The plotting and table macros read that file 
 re-measure anything, so a figure on this page cannot disagree with a table on it.</p>
 
 <HR>
-<p><i>Akio Ogawa, 2026-11-19 &mdash; STAR forward upgrade, FST geometry and mapping.</i></p>
+<p><i>Akio Ogawa, 2026-11-23 &mdash; STAR forward upgrade, FST geometry and mapping.</i></p>
 
 </BODY>
 </HTML>

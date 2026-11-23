@@ -26,14 +26,16 @@ the average threw away. No tracking: hits only, zero field.</p>
 <p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
 <b>Result 1 &mdash; the half-support seams.</b> The two junctions where the two half
 support structures meet, junction&nbsp;6 (wedges&nbsp;6|7) and junction&nbsp;12
-(wedges&nbsp;12|1), have <b>2.09&nbsp;strips = 0.490&deg; less outer overlap</b> than the
-ten joints inside a half: 2.86 strips against 4.95, about 1.9&nbsp;mm at
+(wedges&nbsp;12|1), have <b>2.03&nbsp;strips = 0.475&deg; less outer overlap</b> than the
+ten joints inside a half: 2.95 strips against 4.98, about 1.8&nbsp;mm at
 r&nbsp;=&nbsp;22&nbsp;cm. The two seams are wide by the <i>same</i> amount (2.78 and 2.85
 on disk&nbsp;1, 2.89 and 2.84 on disk&nbsp;2), which <b>excludes a relative rotation</b> of
 one half against the other &mdash; that would widen one seam and narrow the other. What is
-left is either the six wedges of each half packed tighter than 30&deg;, or <b>the two
-halves pulled apart along x by about 1&nbsp;mm each</b>. The two differ only in their
-radial behaviour, and the radial behaviour favours the x offset (&sect;5a).</p>
+left is either <b>the six wedges of each half packed tighter than 30&deg;</b>, or the two
+halves pulled apart along x by about 0.8&nbsp;mm each. The two differ only in their radial
+behaviour, and over all four bands the radial behaviour favours the tighter packing
+&mdash; by 2.5&times; on the route that cannot see the boundary-straddling population
+(&sect;5a).</p>
 
 <p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
 <b>Result 2 &mdash; wedges alternate.</b> Odd-numbered junctions carry
@@ -207,13 +209,32 @@ next, around every disk, is &sect;6 before any arithmetic. Seam rows are shaded 
 <p>Per cell: correct for the folded per-wedge strip efficiency, project onto s as a
 density, subtract a straight pedestal drawn between the density two bins below and three
 bins above the ridge, and take the pedestal-subtracted centroid of the three bins around
-it. W&nbsp;=&nbsp;that&nbsp;+&nbsp;1. A ridge whose true position falls between two
+it. W&nbsp;=&nbsp;that&nbsp;+&nbsp;1.
+
+<p style="background-color:#eeeeff; padding:8px; border:1px solid #99a;">
+<b>When the ridge sits at the bottom of the range the pedestal is taken from above it
+only.</b> s&nbsp;=&nbsp;0 is where a cluster straddling the physical wedge boundary lands,
+so it can be the biggest bin in the map without being a ridge &mdash; 8000&ndash;10&nbsp;000
+per cell in the r&nbsp;=&nbsp;17.9&nbsp;cm band against a pedestal of 500&ndash;900. A
+pedestal anchored two bins below a ridge at s&nbsp;=&nbsp;2 lands on that spike, which
+inflates the pedestal tenfold and makes the factor-2 test reject a perfectly good ridge.
+So when the lower anchor would fall there, both anchors are taken above the ridge
+(s&nbsp;=&nbsp;ip+3 and ip+5) and the line is extrapolated back. This is what lets the
+seams be measured in the lowest outer band, where the overlap is narrow enough that the
+ridge sits at s&nbsp;=&nbsp;2; it changes nothing anywhere else, and the inner bands keep
+the old rule throughout, because <b>their</b> narrow low-s peak is the straddle population
+itself rather than an overlap &mdash; they have no overlap to measure. The one-sided
+pedestal is an extrapolation under a convex tail, so it understates the pedestal slightly
+and therefore over-subtracts; the four interpolations below bracket what that is worth. A ridge whose true position falls between two
 integers splits its counts between those two bins, so a centroid is the natural
 interpolation. A cell whose ridge does not stand at least a factor&nbsp;2 above its own
 pedestal is reported as <b>no ridge</b> and no number is quoted for it.</p>
 
-<p>The per-junction number is the mean over the three outer bands r5&ndash;r7 &mdash; the
-bands every junction has, seams included. <b>No fit.</b> A two-parameter fit of
+<p>The per-junction number is the mean over the three outer bands r5&ndash;r7. The
+r&nbsp;=&nbsp;17.9&nbsp;cm band is measured too, and the band-by-band tables use it, but it
+is the band where the straddle population is an order of magnitude larger than the
+pedestal, so it is the least clean of the four and is kept out of the per-junction average.
+<b>No fit.</b> A two-parameter fit of
 W(r)&nbsp;=&nbsp;A&nbsp;+&nbsp;P&middot;K/r over four bands whose lever arm only runs from
 K/r&nbsp;=&nbsp;7.9 to 5.2 is badly degenerate, and trades A against P by &plusmn;2 strips.
 The bands themselves are not degenerate at all, so junctions are compared band by band and
@@ -276,10 +297,18 @@ looked at.</TD></TR>
 
 @@TAB_SEAM@@
 
-<p>The deficit is <b>2.09&nbsp;strips = 0.490&deg;</b> on the r5&ndash;r7 junction means:
-2.86&nbsp;strips at a seam against 4.95 inside a half. It is present in every radial band
+<p>The deficit is <b>2.03&nbsp;strips = 0.475&deg;</b> averaged over all four bands:
+2.95&nbsp;strips at a seam against 4.98 inside a half. It is present in every radial band
 and on every disk, and it is larger than the full spread of the thirty within-half
 junctions by a factor of about ten.</p>
+
+<p>One systematic to keep in sight, now that both routes can read a seam: route&nbsp;1,
+which throws away slot&nbsp;0 on both sides and so cannot see the straddle population at
+all, reads the seams <b>0.25&ndash;0.35&nbsp;strips wider</b> than route&nbsp;0 does
+(3.10/3.19 against 2.78/2.85 on disk&nbsp;1, &sect;11b; 0.24&ndash;0.35 across the five
+measured seams). That is up to 0.08&deg;, about 15% of the deficit. It shrinks the deficit,
+it does not remove it &mdash; route&nbsp;1 still has the seams 1.8&nbsp;strips below the
+within-half joints.</p>
 
 <H2>5a. Is it an angle, or an offset in x?</H2>
 
@@ -318,27 +347,45 @@ half-circles pulled apart, and it is symmetric by construction. A displacement a
 
 @@TAB_SEAMSHAPE@@
 
-<p>Over the three bands where all five seams are measured, <b>the length reading fits
-2.2&times; better</b> than the angle reading (residual rms 0.041&deg; against 0.090&deg;),
-and gives <b>1.01&nbsp;mm per half, 2.02&nbsp;mm total, along x</b>. Including the
-r&nbsp;=&nbsp;17.9&nbsp;cm band flips the verdict the other way &mdash; but that band has
-only one of the five seams measured, and that one seam is the highest of the five
-(3.57&nbsp;strips against 2.4&ndash;3.3 elsewhere). <b>So: an x offset is favoured, by
-three well-measured bands against one poorly-measured one.</b> It is not settled, and the
-fix is the same as for &sect;8: more radial bands.</p>
+<p>All four bands carry all five measurable seams, and both routes come down the same
+way: <b>a constant angle fits better than a constant length</b>. On route&nbsp;0 it is
+only 1.13&times;, a tie, and one band is responsible &mdash; r5, whose deficit comes out
+0.609&deg; against 0.39&ndash;0.47&deg; at the other three radii. Route&nbsp;1 has no such
+outlier (0.361, 0.422, 0.439, 0.384&deg;) and prefers the constant angle by
+<b>2.50&times;</b>.</p>
+
+<p><b>Route&nbsp;1 is the better map for this particular question, and for a specific
+reason.</b> At r5 the seam ridge sits half in s&nbsp;=&nbsp;1 and half in
+s&nbsp;=&nbsp;2 &mdash; the two bins hold 8304 and 8289 per cell, within 0.2% of each
+other &mdash; and s&nbsp;=&nbsp;1 is the one bin that carries the asymmetric half of the
+boundary-straddling population. Route&nbsp;1 drops slot&nbsp;0 and that population with
+it, and reads the r5 seams <b>0.8&nbsp;strips wider</b> than route&nbsp;0, against
+0.24&ndash;0.35&nbsp;strips at the other three radii. The r5 outlier is a property of the
+contaminated bin, not of the detector.</p>
+
+<p style="background-color:#ddffdd; padding:8px; border:1px solid #393;">
+<b>So a tighter wedge packing inside each half is favoured, and an x separation of the
+halves is not supported.</b> That is the opposite of what this section said when only
+three bands could be used: the lowest band could not then be measured at all, and it was
+its absence &mdash; not the data &mdash; that made the length reading win. The deficit
+corresponds to each half spanning <b>179.60&deg;</b> rather than 180&deg;. It is a
+2.5&times; preference over four bands, not a proof, and the relative <i>rotation</i> of
+the two halves remains the one mechanism excluded outright.</p>
 
 <p>On the angular reading the same number says each wedge-to-wedge step inside a half is
-29.918&deg; and each seam step is 30.408&deg;, so the six wedges of a half span
-179.51&deg; rather than 180&deg;. Both readings describe the identical measurement; they
-differ only in what they say is moving.</p>
+29.93&deg; and each seam step is 30.33&deg; (29.92&deg; and 30.40&deg; on route&nbsp;0), so
+the six wedges of a half span 179.60&deg; rather than 180&deg;. Both readings describe the
+identical measurement; they differ only in what they say is moving.</p>
 
 <p style="background-color:#ffffdd; padding:8px; border:1px solid #993;">
-<b>Which DB table this belongs in depends on which reading is right.</b> A rigid
-translation of each half along x is exactly what <tt>hssOnFst</tt> is for, and on the
-favoured reading that is where it goes. A common tightening of the six wedges of a half is
-not a rigid motion of the half and would have to go into <tt>fstWedgeOnHss</tt> instead.
-Only the relative <i>rotation</i> of the two halves is excluded outright. Settling the
-radial dependence therefore decides the table as well as the physics.</p>
+<b>Which DB table this belongs in follows from which reading is right.</b> A common
+tightening of the six wedges of a half is not a rigid motion of the half, so on the
+favoured reading it belongs in <tt>fstWedgeOnHss</tt>, as a per-wedge &phi; offset &mdash;
+the same table &sect;7's per-wedge rotations would go into, and the two would be written
+together. A rigid translation of each half along x is what <tt>hssOnFst</tt> is for, and
+that is now the disfavoured reading. The relative <i>rotation</i> of the two halves stays
+excluded outright. The preference is 2.5&times; on four radial bands, which is enough to
+choose the table but not enough to stop checking it.</p>
 
 <HR>
 <a name="alt"></a>
@@ -473,7 +520,7 @@ about 2&nbsp;strips narrower than a within-half joint.</TD></TR>
 <TD>that the two seams of a disk are alike</TD>
 <TD>On the two disks where both seams are measured they agree to 0.07 and
 0.05&nbsp;strips (2.78/2.85 and 2.89/2.84), against a seam-to-within-half difference of
-2.09.</TD></TR>
+2.03.</TD></TR>
 </TABLE>
 
 <p>The second is used. It is an assumption and not a measurement, so the figure above shows
@@ -666,8 +713,9 @@ the result one way; a survey or tracks would be needed to separate them.</TD></T
 <TD>An azimuthal overlap is blind to all of them to first order.</TD></TR>
 <TR><TD>A separation of the two halves along <b>y</b></TD>
 <TD>The seams sit on the &plusmn;y axes, where a y displacement is purely radial and
-changes no azimuth at all. The seam measures the x separation of the halves and nothing
-else (&sect;5a).</TD></TR>
+changes no azimuth at all. Of the two halves' relative position the seam sees x and
+nothing else &mdash; and it does not favour an x motion over a tighter wedge packing of
+the same angular size (&sect;5a).</TD></TR>
 <TR><TD>Inner-sensor geometry</TD><TD>Inner sensors have no overlap by design, so they
 carry no ridge and no information (&sect;2a).</TD></TR>
 </TABLE>
@@ -709,14 +757,16 @@ and then rising, with no ridge anywhere.</TD></TR>
 <H1>12. Conclusions, and what to do next</H1>
 
 <ol>
-<li><b>The two half-support seams open by 0.490&deg;</b> relative to the joints inside a
-half: 2.86 against 4.95&nbsp;strips, 1.9&nbsp;mm at r&nbsp;=&nbsp;22&nbsp;cm. Both seams
+<li><b>The two half-support seams open by 0.475&deg;</b> relative to the joints inside a
+half: 2.95 against 4.98&nbsp;strips, 1.8&nbsp;mm at r&nbsp;=&nbsp;22&nbsp;cm. Both seams
 are wide by the same amount, which excludes a relative rotation of one half against the
 other. The half boundary is the x&nbsp;=&nbsp;0 plane and the seams sit on the &plusmn;y
 axes, so an x separation of the halves opens both equally and falls like 1/r, while a
-tighter wedge packing inside each half opens both equally and is flat in angle. Over the
-three well-measured radial bands the <b>x separation fits 2.2&times; better, at
-1.01&nbsp;mm per half</b>; it is favoured, not settled (&sect;5a).</li>
+tighter wedge packing inside each half opens both equally and is flat in angle. Over all
+four radial bands <b>the flat-in-angle reading fits better &mdash; 2.5&times; on the route
+that cannot see the straddle population</b>, so a tighter wedge packing is favoured and an
+x separation is not supported; that points at <tt>fstWedgeOnHss</tt> rather than
+<tt>hssOnFst</tt> (&sect;5a).</li>
 
 <li><b>Wedges alternate by 0.018&deg; = 0.31&nbsp;mrad</b>, 69&nbsp;&micro;m at
 r&nbsp;=&nbsp;22&nbsp;cm, in phase on all three disks. The period and the phase match the
