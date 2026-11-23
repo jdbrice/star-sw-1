@@ -4,11 +4,29 @@ akio + Claude, 2026-11-23.
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -1 fwd-utils-qa-makers      # 29f86c008f
+    git log --oneline -1 fwd-utils-qa-makers      # 7453725c1e
     git push star fwd-utils-qa-makers
     # open against MAIN -- no dependencies, nothing stacked under it
 
-11 files, +2601, branched from main at 4f70cd94fb (which includes #9).
+11 files, +2622, branched from main at 4f70cd94fb (which includes #9).
+Re-checked against star/main after #73 went up: 0 behind, no conflicts.
+
+VERIFIED, not just compiled
+    cons +StFwdTrackMaker +StFwdUtils        clean
+    all 5 files at -O2 -Werror               clean (CI settings)
+    dlopen + dictionaries                    all five classes resolve
+
+The dlopen test is the one that mattered. libStFwdUtils.so now carries genfit
+symbols, because the alignment maker refits tracks, and a .so links without
+resolving them -- so loading it in the wrong order fails with
+
+    undefined symbol: _ZTVN6genfit12StateOnPlaneE
+
+That is pre-existing STAR load order, not something this branch broke:
+libStFwdTrackMaker.so fails the same way without libgenfit2 first. But it IS a
+change for users of this package -- before the alignment maker arrived,
+StFwdUtils loaded on its own -- so the required order is now written into the
+README and verified working.
 
 TITLE
     FWDTRK: StFwdUtils gains the forward analysis/QA makers
