@@ -1,0 +1,73 @@
+PR: FWDTRK -- the FTT cluster centroid comes from the strip map, not the formula
+akio + Claude, 2026-11-23.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-ftt-cluster-stripcenter   # 560d34410f
+    git push star fwd-ftt-cluster-stripcenter
+    # open against MAIN -- independent of #76, see below
+
+1 file, +43/-9, branched from main at 4f70cd94fb.
+
+THIS IS THE 17.55 mm FIX, and it is one function
+
+Everything it needs was already merged, and already used in this same function:
+
+    StFttRawHit::mStripCenter               in main, ClassDef 5
+    StFttDb::hardwareMap() fills it         in main, every raw hit
+    setMaxStripCenter( h->stripCenter() )   in main, from #9, 15 lines below
+
+So since #9 a cluster has carried a CORRECT maxStripCenter and an x() that was
+17.55 mm short -- from the same hits. Only the centroid still used the analytic
+form, in both passes (the first moment and the variance).
+
+MEASURED, not asserted
+
+script/fttPointDump-style probe over 180 145 raw hits from a Run 22 production
+MuDst, stripCenter minus ( strip*3.2 - 1.6 ):
+
+    Horizontal   55 244 hits   17.5500 mm
+    Vertical     54 905 hits   17.5500 mm
+    DiagonalH    35 584 hits   26.7400 mm    rms 5e-6
+    DiagonalV    34 412 hits   26.7400 mm    rms 5e-6
+    no centre in the map:  0 of 180 145
+
+The analytic form puts strip 0 at -1.6 mm; the map puts it at +15.95. The gap is
+the real distance from the quadrant-local origin -- the pentagon corner, which
+StFttDb's origin sits on to 0.000 mm (script/fttOriginProbe.C) -- out to the
+first strip's leading edge. Every reconstructed FTT cluster has been short by it
+in the precision coordinate, and the sTGC alignment has been absorbing it as a
+per-quadrant translation.
+
+The two offsets DIFFER, which is why this cannot be a constant added downstream
+and has to be the lookup.
+
+THE ONE SUBTLETY
+
+A strip whose centre is missing from the map has no position and must stay out
+of the centroid -- but its charge is real, and sumAdc has to remain the FULL
+cluster charge because StFttChargeSharingMaker's X-U ratios are built on it. So
+the position weight w0Sum is accumulated separately from m0Sum, and the centroid
+and the variance divide by w0Sum. In practice they are identical: 0 of 180 145
+hits had no centre, and no production log has ever shown StFttDb's "Cannot find
+StripCenter".
+
+INDEPENDENT OF #76
+
+hardwareMap() already fills the raw-hit field, so this needs none of the
+StFttDb strip API. My earlier note that the 17.55 mm chain stacks on #76 was
+wrong -- they are parallel.
+
+VERIFIED
+    cons +StFttClusterMaker      clean
+    -O2 -Werror (CI settings)    clean
+    offset probe on real data    as tabulated above
+
+WHAT THIS CHANGES DOWNSTREAM
+
+Every FTT point moves by 17.55 mm (XY) or 26.74 mm (diagonal) in its precision
+coordinate. That is the POINT -- but it means the existing sTGC alignment
+constants were fitted against the old positions and will need re-deriving, which
+is a DB exercise and not part of this PR. In fcstrk11 the same change was
+confirmed on data to 0.44 mm over 25 coordinates after re-alignment.
