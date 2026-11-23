@@ -1,5 +1,14 @@
-SCOPING: renaming StFttHitCalibMaker::SetMode -> SetCalibMode
-2026-11-23.  NOT built, NOT pushed -- this is the answer to "what else do we need".
+PR: FWDTRK -- StFttHitCalibMaker::SetMode -> SetCalibMode
+akio + Claude, 2026-11-23.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -1 fwd-ftt-setcalibmode    # f281665b56
+    git push star fwd-ftt-setcalibmode
+    # open AGAINST fwd-werror-clean, NOT main -- it is stacked on it
+
+2 files, +26/-8 over fwd-werror-clean.
 
 WHY
 
@@ -44,6 +53,32 @@ WHAT WE CHECKED, so the list can be trusted
     enum -- zero references to SetMode or CalibMode. The rename merges cleanly
     with it, so there is no ordering constraint.
 
+WHAT TESTING FOUND THAT THE SCOPING DID NOT PREDICT
+
+The rename alone does NOT make a stale call fail. This still compiles:
+
+    fttHitCalib->SetMode( StFttHitCalibMaker::CalibMode::Calibration );
+
+because the enum decays to int, StMaker::SetMode(Int_t) takes it, and the call
+goes quietly to the wrong place -- the exact bug the rename exists to remove,
+now wearing the old spelling. So the old overload is explicitly deleted:
+
+    void SetMode( StFttHitCalibMaker::CalibMode ) = delete;
+
+and "using StMaker::SetMode;" is KEPT, because declaring any SetMode here --
+even a deleted one -- hides the base method again and brings
+-Woverloaded-virtual back. All three properties verified together:
+
+    old spelling          -> compile error naming the deleted function
+    new spelling + int    -> clean at -Werror -Woverloaded-virtual
+    package              -> builds warning-free, loads, dictionary intact
+
+The guard is behind #ifndef __CINT__ and cannot cover interpreted macros: CINT
+has no notion of a deleted function, so there SetMode(<a CalibMode>) still
+decays to int. Nothing in the tree does that any more; a user macro written
+against the old API goes wrong quietly rather than loudly, and the header says
+so in place.
+
 THE ONE THING THAT IS NOT MECHANICAL
 
 It is a public API change on a maker users can add by hand. A user macro calling
@@ -53,7 +88,6 @@ recent and the only in-tree caller is ours) but it is the reason this should be
 its own small PR with the rename in the title, rather than folded quietly into a
 warnings cleanup.
 
-SUGGESTED ORDER
-  fwd-werror-clean first (it is behaviour-neutral and unblocks CI), then this on
-  top of it -- the rename then shows up as a two-line diff that also deletes the
-  "using" line, which makes the intent obvious to a reviewer.
+ORDER
+  fwd-werror-clean first (behaviour-neutral, unblocks CI), this stacked on top.
+  Opening this against main instead would drag the -Werror fixes into it.
