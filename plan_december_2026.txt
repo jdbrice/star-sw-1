@@ -227,9 +227,15 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
   found 18 sites in 8 files, in two tiers: 10 lines where the owner is ALREADY in
   main and nobody calls it (StFstDb's four FST volume_id decoders), and 8 sites
   needing the four StFttDb sTGC accessors that today exist only in fcstrk11.
-  One PR, "route the g2t volume_id decoding through StFxxDb", and it can carry
-  the two one-liners and the FcsTrackMatch option to keep the count at one.
-  This REPLACES the smaller "four StFttDb volume_id accessors" item.
+  SPLIT IN TWO after the collision check akio asked for. PR A now: tier 1, the
+  FST decoders -- no new API, so it touches neither StFstDb nor StFttDb, and
+  three of its four files are untouched by any open PR. It can carry the two
+  one-liners and the FcsTrackMatch option. PR B later: tier 2, the sTGC
+  accessors, HELD until #76/#60/#49 land or stacked on #76, because StFttDb.h is
+  already being edited by all three. This REPLACES the smaller "four StFttDb
+  volume_id accessors" item.
+  NOTE while you are in there: #76 and #60 both insert at StFttDb.h:230, so
+  whichever merges second conflicts. Trivial to resolve, better known in advance.
 
   Week of Dec 1  -- the meeting week
     * At the meeting, ask for review on the four that unblock the most, in this

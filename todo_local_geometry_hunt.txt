@@ -100,11 +100,63 @@ HOW TO VERIFY ANY OF THIS
     * for anything that reaches a position, script/fttStripMapDump.C is the
       pattern: dump per-hit values from two builds and diff.
 
-SUGGESTED PACKAGING
+COLLISION CHECK AGAINST THE OPEN PRs  (akio: "be careful with main since so many
+PRs are still up and running. We don't want to double correct them.")
 
-  One PR: "route the g2t volume_id decoding through StFxxDb". Tier 1 and tier 2
-  together -- same topic, same kind of change, 8 files, 4 new functions, and the
-  FST half needs no new API at all. It can carry the two one-liners already
-  scoped (StEventHelper.cxx:28, StFcsTrackMatchMaker.cxx:166) and the
-  FcsTrackMatch BFC option if we want to keep the PR count down.
+  Computed, not assumed: for every target file, the changed line ranges of every
+  open fwd-* branch against its own merge-base with main, compared with the
+  target lines (+-5 lines of slack).
+
+  RESULT: no line clashes anywhere. But the FILE-level overlap is uneven, and it
+  splits the job in two.
+
+  Clean -- no open PR touches the file at all:
+      StFstSimMaker/StFstSlowSimMaker.cxx      (4 of the tier-1 sites)
+      StFwdTrackMaker/StFwdClosureMaker.cxx    (377, 413, 435)
+      StFttSimMaker/StFttFastSimMaker.cxx      (59)
+
+  Same file, comfortably distant lines:
+      StFstSimMaker/StFstFastSimMaker.cxx   #27 at 8 and 394-395; targets 204-206
+      StFwdTrackMaker/StFwdHitLoader.cxx    #66 at ~600, #49 at 3/149/157,
+                                            #75 at 49; targets 214 and 489
+      StFttSimMaker/StFttSlowSimMaker.cxx   #76 at 209 and 330-346;
+                                            targets 135-163
+
+  CONTESTED, and this is what decides the packaging:
+      StFttDbMaker/StFttDb.h and .cxx are being edited by THREE open PRs right
+      now -- #76 (.h:230, .cxx:665-733), #49 (.h:15,202, .cxx:891-928) and
+      #60 (.h:18,230, .cxx:975). Adding four accessors there makes us a fourth
+      concurrent editor of the same two files.
+
+REVISED PACKAGING -- SPLIT IT
+
+  PR A, now:  tier 1 only, the FST volume_id decoders.
+      It adds NO new API, so it does not touch StFstDb or StFttDb at all -- it
+      only deletes local arithmetic and calls functions already in main. Three of
+      its four files are untouched by any open PR and the fourth is distant.
+      This is the safe half and it is also the more embarrassing one to leave
+      (the owner is upstream and nobody calls it).
+      Can carry the two one-liners (StEventHelper.cxx:28,
+      StFcsTrackMatchMaker.cxx:166) and the FcsTrackMatch BFC option.
+
+  PR B, later: tier 2, the sTGC accessors.
+      HOLD until #76, #60 and #49 have landed, or stack it on #76. Not because
+      of a line clash -- there is none -- but because four PRs editing StFttDb.h
+      concurrently is how a stacked series starts conflicting, and #76 and #60
+      already demonstrate it (see below).
+
   Tier 3 stays out, explicitly, with the reason.
+
+A COLLISION THAT ALREADY EXISTS, BETWEEN TWO OF OUR OWN OPEN PRs
+
+  #76 and #60 both insert at the SAME point in StFttDb.h -- immediately after
+  getGloablOffset_ClusterPoint, main's line 230:
+
+      #76   @@ -229,4 +229,77 @@   the five strip declarations
+      #60   @@ -229,4 +230,22 @@   the getGlobal declarations
+
+  Different content at one insertion point, so whichever merges second WILL
+  report a conflict there. It is trivial to resolve -- keep both, order does not
+  matter -- but per our own rule the way to do it is: merge main into the loser,
+  push, and decide by the ancestor test rather than by reading hunks. Worth
+  knowing before a reviewer hits it mid-review rather than after.
