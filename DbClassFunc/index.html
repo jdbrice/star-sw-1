@@ -31,6 +31,18 @@ or the geometry is not loaded.
 </P>
 
 <P>
+<B>Availability.</B> This table is the API of the open pull-request series, not
+only of what is already merged. Most of it is in <TT>main</TT> now; the two
+groups that are not are the StFstDb flat sensor index and the placement-matrix
+accessors (<TT>sensorIndex</TT>, <TT>decodeSensorIndex</TT>,
+<TT>sensorIndexWedge</TT>, <TT>sensorIndexSensor</TT>, <TT>matrixOrigin</TT>,
+<TT>matrixLocalX/Y/Z</TT>, <TT>sensorPlacementByIndex</TT>,
+<TT>setApplySurvey</TT>), which arrive with the StFstDb sensor-placement PR, and
+<TT>StFttDb::chamberCentre</TT>, which arrives with the sTGC tracker-geometry
+PR. Everything else listed can be called against <TT>main</TT> today.
+</P>
+
+<P>
 <B>Watch the units.</B> Strip geometry and the quadrant offsets are in
 <B>mm</B>; everything that goes through TGeo -- <TT>quadToGlobal</TT>,
 <TT>localToGlobal</TT>, <TT>globalToLocal</TT> and the FST sensor-local pair --
@@ -77,6 +89,43 @@ rescale, so it is in whatever the caller used.
 <TR><TD><TT>decodeSensorSurveyId</TT> (static)</TD>
     <TD>Id</TD><TD>bool; wedge(1-36), sensor(0-2)</TD>
     <TD>Reading <TT>fstSensorOnWedge</TT> back: which sensor a given row is for.</TD></TR>
+
+<TR><TD COLSPAN=4 BGCOLOR="#eeeeff"><B>Writing a misalignment table out as a StarDb
+    <TT>.C</TT> file</B> &nbsp; this is the Misalign-table generator &mdash; no
+    separate macro owns the format</TD></TR>
+
+<TR><TD><TT>writeSurveyTableC</TT> (static)</TD>
+    <TD>fileName, tableName, nRows,<BR>
+        <TT>par</TT> = FLAT 6*nRows, row-major, each row
+        { du, dv, dw, alpha, beta, gamma } in { cm, cm, cm, rad, rad, rad };<BR>
+        <TT>sig</TT> (optional) = FLAT 6*nRows in the SAME order, 1-sigma;
+        0 writes zeros and says so in the file;<BR>
+        <TT>ids</TT> (optional) = nRows Survey <TT>Id</TT> values, 0 = this
+        table's default rule;<BR>
+        <TT>provenance</TT> (optional) = free text recorded in the file</TD>
+    <TD>bool</TD>
+    <TD>Writes ONE <TT>Geometry/fst</TT> Survey table as a StarDb <TT>.C</TT>
+        file. Writes the EXACT rotation matrix, not the first-order
+        approximation, so a large angle stays correct. Returns false and writes
+        NOTHING if the parameters fail <TT>checkSurveyPars</TT> &mdash; a refusal
+        is never a partially written file. Take the <TT>(du,dv,dw)</TT> /
+        <TT>(alpha,beta,gamma)</TT> convention from the block comment over the
+        declaration before filling <TT>par</TT>.</TD></TR>
+
+<TR><TD><TT>surveyFileName</TT> (static)</TD>
+    <TD>dir, tableName, beginDate (yyyymmdd), beginTime (hhmmss, optional)</TD>
+    <TD>TString</TD>
+    <TD><TT>&lt;dir&gt;/&lt;table&gt;.&lt;yyyymmdd&gt;.&lt;hhmmss&gt;.C</TT>. The
+        timestamp IS the table's <TT>beginTime</TT>, so it picks the run year AND
+        the lane. Per Gene's rule the SECONDS field is the lane: &minus;15
+        baseline, <B>&minus;16 the alignment lane</B>, &minus;20 spare.
+        <TT>beginTime = 0</TT> gives &minus;16.</TD></TR>
+
+<TR><TD><TT>checkSurveyPars</TT> (static)</TD>
+    <TD>tableName, nRows, par</TD><TD>bool</TD>
+    <TD>Sanity-checks before anything is written: every value finite, angles
+        small enough for the first-order picture to mean anything, translations
+        not absurd. Prints EVERY offending row rather than the first.</TD></TR>
 
 <TR><TD COLSPAN=4 BGCOLOR="#eeeeff"><B>Where the silicon actually sits in z</B> &nbsp; cm &nbsp;
     a wedge is mounted FRONT or BACK, alternating, and the parity is inverted on disk 2</TD></TR>
@@ -438,6 +487,17 @@ built from <TT>kFstphiStart/kFstphiStop</TT>.</FONT></P>
     <TD>Rebuild the transforms from the current offsets. The loaders call it;
         public so a test can force it after poking the shifts.</TD></TR>
 
+<TR><TD><TT>chamberCentre</TT></TD>
+    <TD>row = 4*station + pent (0-15)</TD><TD>bool; TVector3 origin [cm]</TD>
+    <TD>Origin of one sTGC chamber plane, for the tracker to build its genfit
+        plane from. That <TT>row</TT> is three indices that used to be known
+        separately in three places &mdash; the survey row, the AGML chamber
+        number <TT>STFM_&lt;row+1&gt;</TT>, and the genfit plane index the
+        tracker keeps in <TT>FwdHit::_genfit_plane_index</TT>. This is their
+        owner; build it with <TT>surveyRow(station, quad)</TT> and take it apart
+        with <TT>surveyRowToStationQuad()</TT>. The planes are axis-aligned
+        (normal along z), so no rotation is needed. False on a bad row.</TD></TR>
+
 <TR><TD COLSPAN=4 BGCOLOR="#eeeeff"><B>The offsets actually in use</B>
     &nbsp; prefer these over the statics once the DB is in play</TD></TR>
 
@@ -460,6 +520,18 @@ built from <TT>kFstphiStart/kFstphiStop</TT>.</FONT></P>
         <B>dz is the pentagon centre plus the foil offset for the orientation
         given</B>; the default adds no foil offset, so a caller that only wants
         the x/y reflection is unaffected.</TD></TR>
+
+<TR><TD><TT>getGlobal</TT></TD>
+    <TD>either an <TT>StFttPoint*</TT> (it carries plane, quadrant and local
+        x,y in mm), or plane(0-3), quad(0-3), xLocal [mm], yLocal [mm],
+        zLocal [cm] (default 0)</TD>
+    <TD>StThreeVectorD [cm]</TD>
+    <TD><B>The whole offset-form transform in one call, and the only copy of the
+        expression.</B> Prefer it to calling <TT>getGloablOffset</TT> and doing
+        the arithmetic: x,y scale by 1/10 and z does not, and the reflection
+        applies to the LOCAL coordinate only &mdash; dx,dy are already in the
+        reflected frame, so reflecting the SUM displaces the quadrant by 2|d|,
+        up to 21 cm. A null point gives (0,0,0) and a warning.</TD></TR>
 
 <TR><TD COLSPAN=4 BGCOLOR="#eeeeff"><B>Quadrant local &lt;-&gt; global, as a real transform</B>
     &nbsp; cm. Composes the survey levels as matrix PRODUCTS, so a row with a real
