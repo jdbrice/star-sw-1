@@ -67,20 +67,51 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
           ftt-cluster-sigma*, ftt-cluster-maxstrip-held are stale: delete them.
 
   WAVE 3  3 of 4 code PRs merged (#20, #22, #23); #24 still open.
-          The StarDb -> MySQL route of the plan: steps 1-3 DONE.
-            Geometry_fst   8 slots x 4 tables, pushed 2026-10-15
-            Geometry_ftt  16 slots x 3 tables, 336 rows, pushed 2026-11-11
-          Step 4 -- REMOVE StarDb/Geometry/{fst,stgc} from the repo -- NOT STARTED
-          and now the most overdue item in this wave: while the release files are
-          there, a release file with a later beginTime out-ranks our DB rows.
-          The three macro PRs (#29, #30, #46) are the plan's step 2 and are open.
+          The StarDb -> MySQL route of the plan: ALL FOUR STEPS WRITTEN.
+            steps 1-3  Geometry_fst   8 slots x 4 tables, pushed 2026-10-15
+                       Geometry_ftt  16 slots x 3 tables, 336 rows, 2026-11-11
+            step 4     IS #30 AND #46 -- corrected 2026-11-24, akio. They do not
+                       merely add macros, they MOVE the tables out of the repo:
+                         #30  StarDb/Geometry/fst/*.20211110.000001.C   (4 files)
+                              -> StRoot/StFstDbMaker/macro/fst/*.20211010.000000.C
+                         #46  StarDb/Geometry/stgc/*.20221220.000000.C  (3 files)
+                              -> StRoot/StFttDbMaker/macro/Geometry/ftt/*
+                       Both are R100 renames (content byte-identical), and main has
+                       exactly those 4 + 3 files, so the two together empty
+                       StarDb/Geometry of everything of ours. Verified by
+                       git diff --name-status against star/main.
+          So nothing in wave 3 is unwritten; it is all in review.
+
+          WHAT THE MOVE ACTUALLY BUYS, measured 2026-11-24, because it is not the
+          same for the two detectors:
+            FST  the release file at 2021-11-10 out-ranks our MySQL rows at
+                 2021-10-10/-15 (latest beginTime <= wins), so production reads
+                 our numbers from the FILE today, not from the DB. Content is
+                 identical, so nothing is wrong now -- it goes wrong the first time
+                 we push a new FST alignment iteration, which the stale file would
+                 silently mask. #30 is what makes the DB the live source.
+            sTGC the release files are in the OLD Geometry/stgc namespace, which
+                 main's code no longer asks for (#20/#23 moved it to Geometry/ftt),
+                 so they can never be read. #46 is cleanup, not a functional fix.
+
+          AND THE HAZARD THAT WOULD HAVE MADE #30 DANGEROUS IS GONE. The eleven
+          Geometry_fst identity entries at 2021-10-25 (t=0 on all 438 rows) would
+          have out-ranked our 2021-10-10/-15 slots for real data once the release
+          file was removed. Checked in MySQL today: all eleven, across all four
+          tables, carry deactive = 1792163577 = 2026-10-16 15:12:57 UTC -- Dmitry
+          did it the day after we asked, and we never recorded the confirmation.
+          So the agreed order (push -> deactivate -> remove the release files) is
+          satisfied and #30 is safe to merge.
 
   WAVE 4  2 of 3 merged (#25, #26); #27 open.  Effectively done.
 
-  WAVE 5  8 of 9 proposed: #58, #59, #62, #63, #64, #65, #66, #73.
-          MISSING ENTIRELY: "beamline position from DB" (fork PR #17 / pr5, 10
-          files, +471/-86). No branch, no PR, no blocker. This is the only piece
-          of the tracker core with nothing at all written.
+  WAVE 5  FULLY PROPOSED -- 9 of 9: #58, #59, #62, #63, #64, #65, #66, #73.
+          CORRECTED 2026-11-24, akio: "beamline position from DB" is NOT missing,
+          it is part of #64. Verified in the diff -- StFcsDb gains
+          getBeamlineX/Y/DxDz/DyDz reading Calibrations/rhic/vertexSeed, and
+          StFwdTrackMaker calls setBeamline() behind mUseBeamlineFromDB. #64 is
+          also the stack tip: it carries #58 (DCA target) and #63 (reuse the
+          global fit) as its first two commits.
           Still HELD by design: the FST phi-sigma warm-start refit (pr2 commit
           462cb6b536) -- decide on evidence after the rest lands, as planned.
           magfield: the code half is #35 (merged); the macro half (no
@@ -114,15 +145,35 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
        StFttChargeSharingMaker -> StFwdUtils                gate: #76
        the diagonal frame rotation (D) + 2 new StFttDb fns  gate: #47
 
-  c) NOT WRITTEN -- 8
-       beamline from DB (wave 5, the only missing core piece)   no gate
-       StarDb/Geometry removal from the release (wave 3 step 4) no gate
-       afterburner macro + StarMagField instance (wave 7)       needs #47
-       #759/#796 additive BFC options (wave 7)                  no gate
-       StEventHelper include path (one line)                    no gate
-       StFcsTrackMatchMaker LOG_INFO (one line)                 no gate
-       macro -> macros rename                                   gate: #29/#30/#46
-       getGloablOffset rename, 24 occurrences / 11 files        gate: #47 + #49
+  c) NOT WRITTEN -- 6, and only THREE of them are ungated
+       UNGATED, doable in one sitting:
+         StEventHelper include path                             one line
+           star/main StEventUtilities/StEventHelper.cxx:28 still has
+           #include "StEvent.h"; it wants "StEvent/StEvent.h"
+         StFcsTrackMatchMaker per-track LOG_INFO                one line
+           star/main StFcsTrackMatchMaker.cxx:166,
+           LOG_INFO << "nProjections: " << trk->mProjections.size()
+           -- fires once per track. Exact line found by diffing against the
+           frozen GitHub main, not guessed.
+         the two remaining BFC options                          one file
+           main has fstSlowSim (#25), fttSlowSim (#26 -- note the plan calls this
+           one "FttSimHit", which is not the name that shipped), PicoVtxless,
+           FttDat, FttHitCalib. MISSING: FcsTrackMatch and fttSim.
+             FcsTrackMatch  clean and useful -- StFcsTrackMatchMaker IS in main,
+                            so FCS track matching cannot be run from BFC today.
+             fttSim         akio202607's own block names StFttFastSimulatorMaker,
+                            WHICH DOES NOT EXIST ANYWHERE. The maker is
+                            StFttFastSimMaker (in main). Fix the name or drop the
+                            option -- and ask whether we even want a chain option
+                            for the FAST sim now that #26 shipped the slow one.
+           FttClusterPoint is the third option owed and rides with #47.
+
+       GATED -- not weekend work, whatever the list says:
+         afterburner macro + StarMagField instance (wave 7)     needs #47
+           it calls StFttClusterPointMaker, which is #47's content
+         macro -> macros rename                                 gate: #29/#30/#46
+           those three PRs are what create the macro/ contents being renamed
+         getGloablOffset rename, 24 occurrences / 11 files      gate: #47 + #49
 
   d) NOT PR WORK AT ALL, and this is where the physics is
        the FTT chi2 x36.7 / pull ~2 after background removal -- issue #72,
@@ -144,8 +195,14 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
   So December is NOT about opening more. Three rules:
 
     R1  Open a new PR only if it (i) unblocks built work, or (ii) was promised in
-        a review thread. By that test December has exactly TWO: the StPicoEvent
-        ClassDef PR (promised), and beamline-from-DB (the last core gap).
+        a review thread. By that test December has exactly ONE: the StPicoEvent
+        ClassDef PR (promised in #19's thread). Beamline-from-DB turned out to be
+        inside #64 already.
+    R1b The three ungated small items in 3c are not covered by R1 and should not
+        become three PRs. One PR, three files, itemized -- StEventHelper,
+        StFcsTrackMatchMaker, BigFullChain.h. All three are "found while
+        integrating", none is forward-package code, and the alternative is three
+        single-line PRs in a queue that is already 20 deep.
     R2  Every gated follow-up is prepared NOW and pushed the day its blocker
         merges, not discovered then. Three are already built (3b).
     R3  Slack goes to section 3d, not to more PRs.
@@ -153,8 +210,10 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
   Week of Dec 1  -- the meeting week
     * At the meeting, ask for review on the four that unblock the most, in this
       order: #49 (releases the 23-commit planar work), #47 (releases D, the
-      getGloablOffset rename and the wave-7 macro), #76, then #64 + #73 (what
-      production needs for dilepton/FCSTRK).
+      getGloablOffset rename and the wave-7 afterburner macro), #76, then
+      #64 + #73 (what production needs for dilepton/FCSTRK, and #64 is the whole
+      #58/#63/#64 stack in one review). #30 belongs in this list too -- see
+      wave 3.
     * Swap the no-DB-fallback paragraph in #76's body for the corrected one in
       PR_fttdb_strip_api.txt.
     * Write the StPicoEvent ClassDef PR. Prefer disjoint version spaces
@@ -162,12 +221,10 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
       leaves existing files alone and no future bump can collide.
 
   Week of Dec 8
-    * Build beamline-from-DB off pr5, diffed against akio202607 first (the plan's
-      own rule: the branch is a starting point, not the answer).
-    * The StarDb/Geometry removal PR -- mechanical, no gate, and it is what makes
-      the MySQL push we already did actually effective for production.
-    * Fold in the two one-liners (StEventHelper, StFcsTrackMatchMaker) with it or
-      with any FCS PR, not as PRs of their own.
+    * The one small PR of R1b: the two one-liners plus FcsTrackMatch (and fttSim
+      only if the maker name is fixed and we actually want it).
+    * Push for #30's review specifically. It is the PR that makes the FST DB rows
+      the live source, and the deactivation it depended on is already done.
 
   Week of Dec 15
     * Whatever merged in the first half: execute the matching follow-up from 3b
