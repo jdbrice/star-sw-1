@@ -32,14 +32,61 @@ or the geometry is not loaded.
 
 <P>
 <B>Availability.</B> This table is the API of the open pull-request series, not
-only of what is already merged. Most of it is in <TT>main</TT> now; the two
-groups that are not are the StFstDb flat sensor index and the placement-matrix
-accessors (<TT>sensorIndex</TT>, <TT>decodeSensorIndex</TT>,
-<TT>sensorIndexWedge</TT>, <TT>sensorIndexSensor</TT>, <TT>matrixOrigin</TT>,
-<TT>matrixLocalX/Y/Z</TT>, <TT>sensorPlacementByIndex</TT>,
-<TT>setApplySurvey</TT>), which arrive with the StFstDb sensor-placement PR, and
-<TT>StFttDb::chamberCentre</TT>, which arrives with the sTGC tracker-geometry
-PR. Everything else listed can be called against <TT>main</TT> today.
+only of what is already in <TT>main</TT>. Of the 80 functions listed, 43 can be
+called against <TT>main</TT> today. The rest arrive with a specific pull request,
+or are not proposed yet:
+</P>
+
+<TABLE BORDER=1 CELLPADDING=4 CELLSPACING=0>
+<TR BGCOLOR="#ccccee"><TH ALIGN=LEFT>Where it comes from</TH><TH ALIGN=LEFT>Functions</TH></TR>
+
+<TR><TD><B>in <TT>main</TT> now</B></TD>
+    <TD>the raw-hit mapping, orientations, time windows and anchors, the quadrant
+        offsets (<TT>getGloablOffset</TT>, <TT>getGloablOffset_ClusterPoint</TT>,
+        <TT>xShift</TT>/<TT>yShift</TT>/<TT>zLoc</TT>), the DB-geometry switch and
+        loader, and the FST Id/volume_id mappings &mdash; 43 in all</TD></TR>
+
+<TR><TD>StFstDb sensor placement<BR>(<TT>fwd-fst-db-sensor-placement</TT>)</TD>
+    <TD><TT>sensorPlacement</TT>, <TT>sensorPlacementByIndex</TT>,
+        <TT>getSurveyDeltaSensorOnGlobal</TT>, <TT>sensorNominalToSurveyed</TT>,
+        <TT>surveyedToSensorNominal</TT>, <TT>wedgeAzimuth</TT>,
+        <TT>setApplySurvey</TT>, <TT>applySurvey</TT></TD></TR>
+
+<TR><TD>sTGC tracker geometry<BR>(<TT>fwd-fttdb-tracker-geometry</TT>)</TD>
+    <TD><TT>quadToPent</TT>, <TT>pentToQuad</TT>, <TT>surveyRow</TT>,
+        <TT>surveyRowToStationQuad</TT>, <TT>chamberCentre</TT></TD></TR>
+
+<TR><TD>StFttDb strip API<BR>(<TT>fwd-fttdb-strip-api</TT>)</TD>
+    <TD><TT>stripCenter</TT>, <TT>stripEdges</TT>, <TT>stripFromLocal</TT>,
+        <TT>stripSegment</TT>, <TT>stripsCross</TT></TD></TR>
+
+<TR><TD>StFttPointMaker units<BR>(<TT>fwd-fttpoint-units</TT>)</TD>
+    <TD><TT>getGlobal</TT></TD></TR>
+
+<TR BGCOLOR="#ffeeee"><TD><B>not in any pull request yet</B></TD>
+    <TD>the matrix transform family &mdash; <TT>quadToGlobal</TT>,
+        <TT>localToGlobal</TT>, <TT>globalToLocal</TT>,
+        <TT>agmlQuadLocalToDbLocal</TT>, <TT>dbLocalToAgmlQuadLocal</TT>,
+        <TT>buildQuadMatrices</TT>; the sTGC g2t volume_id decoders
+        (<TT>getStationFromG2TVolumeId</TT>, <TT>getQuadFromG2TVolumeId</TT>,
+        <TT>getLayerFromG2TVolumeId</TT>, <TT>getOrientationFromG2TVolumeId</TT>);
+        the foil/layer z helpers (<TT>foilZOffset</TT>,
+        <TT>layerFromOrientation</TT>, <TT>layerZOffset</TT>,
+        <TT>orientationZOffset</TT>); and the StFstDb survey-table writer
+        (<TT>writeSurveyTableC</TT>, <TT>surveyFileName</TT>,
+        <TT>checkSurveyPars</TT>)</TD></TR>
+
+<TR BGCOLOR="#ffeeee"><TD><B>superseded upstream</B></TD>
+    <TD><TT>loadStripCenterFromFile</TT>, <TT>loadStripEdgeFromFile</TT>,
+        <TT>loadStripLengthFromFile</TT> read the <TT>Row*.txt</TT> files.
+        <TT>main</TT> does not have them: it carries the same numbers as compiled
+        arrays behind <TT>initStripGeometry()</TT>. Use that upstream; the
+        file-reading path is the older local one.</TD></TR>
+</TABLE>
+
+<P>
+Availability was computed per function against the branches, not maintained by
+hand, so it is worth recomputing it whenever one of these pull requests merges.
 </P>
 
 <P>
