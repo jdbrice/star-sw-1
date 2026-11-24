@@ -1444,6 +1444,27 @@ void StFttDb::getGloablOffset( UChar_t plane, UChar_t quad,
 
 }
 
+StThreeVectorD StFttDb::getGlobal( UChar_t plane, UChar_t quad,
+                                   double xLocal, double yLocal, double zLocal ){
+    float dx = 0, dy = 0, dz = 0, sx = 1, sy = 1, sz = 1;
+    getGloablOffset( plane, quad, dx, sx, dy, sy, dz, sz );
+    // The only copy of this expression. x,y are mm on both sides and the result is
+    // cm, so they scale by 1/10; z is cm on both sides and does not. The reflection
+    // is applied to the LOCAL coordinate only -- see the block over the declaration.
+    return StThreeVectorD( ( ( xLocal * sx ) + dx ) / 10.0,
+                           ( ( yLocal * sy ) + dy ) / 10.0,
+                           zLocal + dz );
+}
+
+StThreeVectorD StFttDb::getGlobal( const StFttPoint *point ){
+    if ( !point ) {
+        LOG_WARN << "StFttDb::getGlobal called with a null point" << endm;
+        return StThreeVectorD( 0, 0, 0 );
+    }
+    // Local z is 0: a point has no z of its own, the geometry supplies it.
+    return getGlobal( point->plane(), point->quadrant(), point->x(), point->y(), 0.0 );
+}
+
 void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, 
                                 float &dx, float &sx,
                                 float &dy, float &sy, 

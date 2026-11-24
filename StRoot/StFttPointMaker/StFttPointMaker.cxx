@@ -144,7 +144,11 @@ void StFttPointMaker::MakeLocalPoints(){
                     for ( size_t iV = 0; iV < nV; iV++ ){
                         auto cluV = clusters[ iRob ][ iRowV ][ kFttVertical ][ iV ];
 
-                        StFttPoint * p = makePoint( cluH, cluV );
+                        // makePoint() adds the point to the collection itself
+                        // and the returned pointer is not wanted here, so it is
+                        // not taken -- an unused local trips -Werror, which CI
+                        // builds with.
+                        makePoint( cluH, cluV );
                     } // iV
                 } // iH
             } // iRowV
@@ -153,30 +157,12 @@ void StFttPointMaker::MakeLocalPoints(){
 } // MakeLocalPoints
 
 void StFttPointMaker::MakeGlobalPoints() {
+    // The transform itself lives in StFttDb, which owns the geometry: units,
+    // quadrant offsets and the order of the reflection are its business, not this
+    // maker's. This loop used to carry its own copy of the expression -- see
+    // StFttDb::getGlobal() for the units and the reflection order.
     for ( StFttPoint * p : mFttCollection->points() ){
-
-        float x = p->x();
-        float y = p->y();
-        float z = 0.0;
-        StThreeVectorD global;
-
-        // dx is a local shift
-        float dx = 0, dy = 0, dz = 0;
-        // sx is only {1,-1} -> reflected or normal
-        float sx = 1, sy = 1, sz = 1;
-        mFttDb->getGloablOffset( p->plane(), p->quadrant(), dx, sx, dy, sy, dz, sz );
-
-        // UNITS and ORDER. getGloablOffset() hands back dx,dy in MILLIMETRES (they
-        // are added to a quadrant-local x,y, which is mm everywhere in the FTT
-        // chain) and dz in CENTIMETRES (it is added to a STAR z) -- see the block
-        // over the declaration in StFttDb.h. StFttPoint::xyz() is cm, so x,y need
-        // the /10 and z does not. The reflection applies to the LOCAL coordinate
-        // only: dx,dy are already expressed in the reflected (global) frame, so
-        // reflecting the sum flips the shift too and lands the quadrant 2*|d| away
-        // -- up to 21.5 cm, since the shifts are 3.7 to 113.5 mm. Same expression
-        // as StFttClusterPointMaker, which is the version checked against data.
-        global.set( ((x*sx)+dx)/10.0, ((y*sy)+dy)/10.0, z+dz );
-        p->setXYZ( global );
+        p->setXYZ( mFttDb->getGlobal( p ) );
     }
 }
 

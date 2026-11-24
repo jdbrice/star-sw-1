@@ -18,6 +18,7 @@
 #include "TVector3.h"
 #include <map>
 #include <vector>
+#include "StThreeVectorD.hh"
 
 
 class StFttRawHit;
@@ -254,6 +255,24 @@ public:
     // measurement was made on.
     void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz,
                                        UChar_t orientation = kFttUnknownOrientation );
+
+    /// Quadrant-local -> global STAR position, in cm: the whole transform, once.
+    ///
+    /// Prefer this to calling getGloablOffset() and doing the arithmetic. It is the
+    /// same expression the comment above prescribes, in the one place that owns the
+    /// geometry, so a caller cannot get the unit scaling or the order of the
+    /// reflection wrong -- and the order matters: dx,dy are already expressed in the
+    /// reflected (global) frame, so reflecting the SUM displaces the quadrant by
+    /// 2*|d|, which is up to 21 cm.
+    ///
+    /// \param point a point carrying its own plane, quadrant and local x,y in mm
+    /// \return global position in cm; (0,0,0) for a null point
+    StThreeVectorD getGlobal( const StFttPoint *point );
+
+    /// The same transform for a caller that has no StFttPoint.
+    /// \param xLocal,yLocal quadrant-local, in MILLIMETRES
+    /// \param zLocal in CENTIMETRES, normally 0 -- the global z comes from the geometry
+    StThreeVectorD getGlobal( UChar_t plane, UChar_t quad, double xLocal, double yLocal, double zLocal = 0.0 );
 
     // ---- quadrant local <-> global, as a real transform ------------------------
     // getGloablOffset_ClusterPoint() returns (d,s) pairs with s = +-1, i.e. a
