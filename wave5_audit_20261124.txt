@@ -1,0 +1,138 @@
+================================================================================
+ Is wave 5 actually closed?  No.  An audit, 2026-11-24
+ A. Ogawa + Claude.  Triggered by akio: "not confident that we closed all others
+ in wave 5".  He was right.
+================================================================================
+
+SHORT ANSWER
+
+The eight open PRs (#58, #59, #62, #63, #64, #65, #66, #73) carry the wave-5 BUG
+FIXES. They do not carry everything the tracker core does in akio202607. Counting
+only CODE lines (comments and braces excluded) that akio202607 adds to
+StRoot/StFwdTrackMaker relative to star/main:
+
+    1824  code lines added vs main
+     431  already in one of the open PRs
+     589  Daniel's dev layer, or the planar branch (fwd-integration-20261109)
+     804  OURS, and in NOTHING -- not main, not any PR, not dev, not planar
+
+So "wave 5 is 9 of 9 proposed" is true of the fix list and false of the code.
+
+METHOD, AND TWO WRONG ANSWERS I GOT FIRST
+
+  * Diffing akio202607 against main says 84% uncovered. WRONG -- akio202607 is
+    dev + our work, so that number is mostly Daniel's unmerged dev layer. Subtract
+    refs to dev before believing any such count.
+  * Line-matching the fork branches pr1..pr7 against the open PRs says nothing is
+    covered. ALSO WRONG -- our upstream PRs were rewritten from akio202607 rather
+    than cherry-picked from the fork, so the text differs even where the fix is
+    identical. The fork branches reproduce the plan's table exactly (pr1 3 commits
+    +214/-56, pr2 6/+181-14, pr4 7/+29-10, pr5 8/+471-86, pr6 11/+473-29,
+    pr7 12/+1354-117, magfield 2/+132-19) and are still the right provenance
+    record, but they are the wrong instrument for a coverage check.
+  * Comments must be excluded. Our files carry long explanatory comments the
+    rewritten PRs do not; counting them inflates the residual from 804 to 1643.
+
+WHAT THE 804 LINES ARE.  Five groups, by file, with a disposition.
+
+1. FwdGeomUtils FST sensor map from TGeo                             92 lines
+       fttChamberIndex(), walkFstSensors(), buildFstSensorMap(),
+       getFstSensorOrigin()
+   DISPOSITION: will NOT be proposed. The standing decision is that StFstDb owns
+   FST geometry and FwdGeomUtils should be DELETED, not fixed -- the handover is
+   blocked on StFstHitMaker, not on the tracker. So this is 92 lines we are
+   carrying deliberately and will drop.
+
+2. FST wedge alignment / gap / mirror switches                      109 lines
+       StFwdHitLoader.h   FstWedgeAligner, kWedgePhiCorrection[3][12],
+                          wedgePhiBin(), correctPhi(),
+                          setApplyFstWedgeAlignment/GapFix/Mirror, 3 bool members
+       StFwdHitLoader.cxx the per-sensor sign/phase arithmetic that uses them
+       StFwdTrackMaker.h  the three forwarding setters
+   All default OFF. This is alignment RESEARCH tooling with hardcoded per-wedge
+   phi corrections, and it sits in the tracker because that is where the hit
+   loader is.
+   DISPOSITION: decide. Either propose it behind the switches as a diagnostics
+   feature, or retire it once StFstDb owns the wedge phase (same handover as 1).
+   It should not go upstream as a silent hardcoded table.
+
+3. The FST half of planar mode                                      106 lines
+       TrackFitter.h  mUseSpacePoints, mFstSensorPhi1/Phi2/Rmin/Rmax,
+                      the strip-native r and phi decode (pitchR, iR, nStrip,
+                      pitch, sLocal, phiLocal), getFstSensorOrigin() call
+   NOT in the planar branch -- fwd-integration-20261109 covers the FTT half.
+   DISPOSITION: this is the real reason FST planar cannot be proposed yet, and it
+   is NOT #49: it calls FwdGeomUtils::getFstSensorOrigin, which is group 1, the
+   thing we intend to delete. It has to be re-based on StFstDb first. That
+   dependency is not in fwd_code_integration_plan.txt at all.
+
+4. FwdTracker.h                                                     425 lines
+   a) the FTT-blind matching diagnostic
+        fwdDiagFill(), fwdDiagPrevFtt(), fwdDiagCurFtt(), fwdDiagFttFingerprint(),
+        mFttDiagType, mFttDiagMix, mWedgePhaseBin
+      This is what measured the ~40% matched-hit contamination in the July
+      reprocessing. Diagnostics, so it belongs with StFwdUtils (#74) or stays
+      local -- but it is currently wired into the tracker, which is why it has
+      never been separable.
+   b) BLC-vertex machinery beyond #64
+        doBeamlineTrackFitting(), doSecondaryTrackFitting(), the knobs
+        blcVtxLooseDcaZ (150), blcVtxMaxDcaXY (10), blcVtxSigmaZSingle (30)
+      #64 proposes the FEATURE; we RUN it with tunable cuts #64 does not have.
+      Whatever #64 merges with is what production gets, so these values need to
+      be either defended and included, or dropped on purpose.
+   c) RAVE vertexing config: raveVerbosity, raveMethod, fwdVertexBeamConstraint.
+   d) the warm start -- see below.
+
+5. Small, independent, proposable as-is
+       StFwdTrackMaker.cxx  49  FCS shower-max projection: getShowerMaxZ(),
+                                getDetectorAngle(), the North/South sign
+                                (det%2==0 ? -1 : +1). Touches where an FCS
+                                projection lands, so it is physics and wants its
+                                own PR and its own argument -- NOT weekend work.
+       GenfitTrackResult.h  14  dominantContribution(): the idTruth QA fraction.
+       StFwdClosureMaker     4  leftovers of #38.
+       ObjExporter.h         2  sentinel handling.
+
+THE WARM START, since this is the one akio remembered
+
+  It IS in akio202607 and it is NOT in any PR and NOT in main. It is already
+  switchable, which means the A/B costs one flag:
+
+      TrackFitter:warmFitFstTightSigma     default TRUE
+      FwdTracker.h:819 gates the call; TrackFitter.h:1153 is warmFitFstTightSigma()
+
+  The comment at FwdTracker.h:813 already records the open question in the exact
+  terms akio remembers: "FwdVtx entries dropped 57 -> 23 when this was added and
+  nobody established whether that was losing bad vertices or breaking good
+  tracks."
+
+  So the test is a two-run A/B on one sample with the flag on and off, comparing
+  (a) FwdVtx multiplicity, (b) how many of the LOST vertices had nTrk > 1 -- note
+  every fwd RAVE vertex currently has nTrk = 1, which is its own known defect, so
+  "fewer vertices" may well be "fewer junk vertices"; (c) pT resolution, which is
+  what the warm start was added for in the first place; (d) the blind residual
+  regression numbers, which must not move.
+  Until that is run, do not propose it and do not remove it. It is the one item
+  the plan correctly held.
+
+ONE SUSPICION THAT TURNED OUT FINE
+
+  #62 does not merely re-add our mFttNoAdd/mFstNoAdd bools -- it generalises them
+  to per-track-type bitmasks (mFttAddTypes/mFstAddTypes/mEpdAddTypes) while
+  KEEPING the config keys fttNoAdd/fstNoAdd/epdNoAdd. So it is a strict superset
+  and every existing script keeps working. No divergence.
+
+WHAT THIS CHANGES
+
+  Nothing about the December plan's priority order -- the open PRs still need
+  review first. What it changes is the claim: wave 5 is not a wave we can tick
+  off when those eight merge. After they merge there is still
+
+      group 1   92 lines to DELETE (not propose), gated on the StFstDb handover
+      group 2  109 lines to decide about
+      group 3  106 lines that need re-basing on StFstDb before they can be a PR
+      group 4  425 lines that split into diagnostics (-> StFwdUtils) and
+               BLC-vertex tuning that has to be settled WITH #64
+      group 5   69 lines, two of them a real PR
+
+  and the warm-start A/B, which is one flag and should simply be run.

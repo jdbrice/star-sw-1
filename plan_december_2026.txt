@@ -105,7 +105,20 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
 
   WAVE 4  2 of 3 merged (#25, #26); #27 open.  Effectively done.
 
-  WAVE 5  FULLY PROPOSED -- 9 of 9: #58, #59, #62, #63, #64, #65, #66, #73.
+  WAVE 5  the FIX LIST is fully proposed -- 9 of 9: #58, #59, #62, #63, #64, #65,
+          #66, #73 -- but the WAVE IS NOT CLOSED. Audited 2026-11-24 after akio
+          said he was not confident it was: of the 1824 CODE lines akio202607 adds
+          to StRoot/StFwdTrackMaker over main, 431 are in those PRs, 589 are
+          Daniel's dev or the planar branch, and 804 are ours and in nothing at
+          all -- the FwdGeomUtils FST sensor map (92, to be DELETED not proposed),
+          the FST wedge alignment/gap/mirror switches (109, undecided), the FST
+          half of planar (106, which needs re-basing off FwdGeomUtils onto StFstDb
+          and is NOT gated on #49), the FTT-blind diagnostic plus BLC-vertex cut
+          knobs #64 does not carry (425), and ~69 lines of small independent
+          fixes. Full inventory and dispositions in wave5_audit_20261124.txt.
+          The warm start is in akio202607 behind TrackFitter:warmFitFstTightSigma
+          (default true), in no PR, with the FwdVtx 57 -> 23 question recorded at
+          FwdTracker.h:813 -- a two-run A/B, worth simply doing.
           CORRECTED 2026-11-24, akio: "beamline position from DB" is NOT missing,
           it is part of #64. Verified in the diff -- StFcsDb gains
           getBeamlineX/Y/DxDz/DyDz reading Calibrations/rhic/vertexSeed, and
