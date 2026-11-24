@@ -67,14 +67,24 @@ or are not proposed yet:
     <TD>the matrix transform family &mdash; <TT>quadToGlobal</TT>,
         <TT>localToGlobal</TT>, <TT>globalToLocal</TT>,
         <TT>agmlQuadLocalToDbLocal</TT>, <TT>dbLocalToAgmlQuadLocal</TT>,
-        <TT>buildQuadMatrices</TT>; the sTGC g2t volume_id decoders
-        (<TT>getStationFromG2TVolumeId</TT>, <TT>getQuadFromG2TVolumeId</TT>,
-        <TT>getLayerFromG2TVolumeId</TT>, <TT>getOrientationFromG2TVolumeId</TT>);
+        <TT>buildQuadMatrices</TT> &mdash; nothing in <TT>main</TT> has these,
+        although <TT>main</TT>'s own <TT>StFstDb.h</TT> already refers to two of
+        them in a comment;
         the foil/layer z helpers (<TT>foilZOffset</TT>,
         <TT>layerFromOrientation</TT>, <TT>layerZOffset</TT>,
         <TT>orientationZOffset</TT>); and the StFstDb survey-table writer
         (<TT>writeSurveyTableC</TT>, <TT>surveyFileName</TT>,
         <TT>checkSurveyPars</TT>)</TD></TR>
+
+<TR BGCOLOR="#ffffee"><TD><B>the arithmetic is upstream, the<BR>accessors are not</B></TD>
+    <TD><TT>getStationFromG2TVolumeId</TT>, <TT>getQuadFromG2TVolumeId</TT>,
+        <TT>getLayerFromG2TVolumeId</TT>, <TT>getOrientationFromG2TVolumeId</TT>.
+        <TT>main</TT> does the same decode INLINE in
+        <TT>StFttSlowSimMaker::Make()</TT> &mdash; same
+        <TT>100*station + 10*pentagon + layer</TT> convention, same range check,
+        same A,D,C,B &rarr; A,B,C,D permutation <TT>{0,3,2,1}</TT>, same
+        even&nbsp;=&nbsp;vertical rule. So the logic is in <TT>main</TT>; only
+        these four names are local.</TD></TR>
 
 <TR BGCOLOR="#ffeeee"><TD><B>superseded upstream</B></TD>
     <TD><TT>loadStripCenterFromFile</TT>, <TT>loadStripEdgeFromFile</TT>,
