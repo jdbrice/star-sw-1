@@ -220,6 +220,17 @@ HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
         merges, not discovered then. Three are already built (3b).
     R3  Slack goes to section 3d, not to more PRs.
 
+  ADDED 2026-11-24 (akio): "we still need to search and hunt down locally
+  implemented geometry codes and delete them, and replace them with StFxxDb
+  functions. Make another PR for it over the weekend or next week."
+  DONE as a survey -- todo_local_geometry_hunt.txt. The sweep over star/main
+  found 18 sites in 8 files, in two tiers: 10 lines where the owner is ALREADY in
+  main and nobody calls it (StFstDb's four FST volume_id decoders), and 8 sites
+  needing the four StFttDb sTGC accessors that today exist only in fcstrk11.
+  One PR, "route the g2t volume_id decoding through StFxxDb", and it can carry
+  the two one-liners and the FcsTrackMatch option to keep the count at one.
+  This REPLACES the smaller "four StFttDb volume_id accessors" item.
+
   Week of Dec 1  -- the meeting week
     * At the meeting, ask for review on the four that unblock the most, in this
       order: #49 (releases the 23-commit planar work), #47 (releases D, the

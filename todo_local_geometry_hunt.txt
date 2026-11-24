@@ -1,0 +1,110 @@
+================================================================================
+ Locally implemented geometry: the hunt list
+ A. Ogawa + Claude, 2026-11-24.  akio: "search and hunt down locally implemented
+ geometry codes and delete them, and replace them with StFxxDb functions."
+================================================================================
+
+Swept star/main (not fcstrk11 -- a PR targets main) over StFtt*, StFst*, StFwd*
+and StFcsTrackMatchMaker for geometry arithmetic done in place: g2t volume_id
+decoding, strip <-> position, quadrant offsets, the pentagon permutation, FST
+phi/strip packing. Line numbers are star/main at 4f70cd94fb.
+
+TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
+           mechanical, and a no-op by construction. Do this one first.
+
+  FST g2t volume_id -> disk / wedge / sensor.
+  Owner, in main today:  StFstDb::getDiskFromG2TVolumeId()
+                         StFstDb::getModuleFromG2TVolumeId()
+                         StFstDb::getWedgeFromG2TVolumeId()
+                         StFstDb::getSensorFromG2TVolumeId()
+  Sites that re-derive it instead:
+      StFstSimMaker/StFstFastSimMaker.cxx:204   disk   = volume_id / 1000
+                                          :205   wedge  = (volume_id % 1000) / 10
+                                          :206   sensor = volume_id % 10
+      StFstSimMaker/StFstSlowSimMaker.cxx:249   diskRaw = volume_id / 1000
+                                         :322   diskRaw = volumeId / 1000
+                                         :323   gw      = (volumeId % 1000) / 10
+                                         :345   s       = volumeId % 10
+      StFwdTrackMaker/StFwdClosureMaker.cxx:377  d = volume_id / 1000
+      StFwdTrackMaker/StFwdHitLoader.cxx:489     d = volume_id / 1000
+
+  10 lines, 4 files, 1 owner, zero new API. This is the cleanest instance of the
+  rule we have found: the function exists upstream and nobody calls it.
+
+TIER 2 -- THE OWNER DOES NOT EXIST UPSTREAM; THE PR ADDS IT AND ROUTES CALLERS
+
+  sTGC g2t volume_id -> station / quadrant / layer / orientation.
+  Owner: four accessors that exist in fcstrk11 only --
+      StFttDb::getStationFromG2TVolumeId()      volume_id / 100, range-checked
+      StFttDb::getQuadFromG2TVolumeId()         (volume_id/10)%10, then the
+                                                A,D,C,B -> A,B,C,D permutation
+                                                {0,3,2,1}
+      StFttDb::getLayerFromG2TVolumeId()        volume_id % 10, must be 1 or 2
+      StFttDb::getOrientationFromG2TVolumeId()  even = kFttVertical, odd = kFttHorizontal
+  Sites that re-derive it instead:
+      StFttSimMaker/StFttSlowSimMaker.cxx:135   station_id = volume_id / 100
+                                         :136   agmlQuad   = (volume_id/10)%10
+                                         :139   orientation from the parity
+                                         :163   kAgmlToDbQuadrant[4] = {0,3,2,1}
+      StFttSimMaker/StFttFastSimMaker.cxx:59    volume_id % 2 == 0
+      StFwdTrackMaker/StFwdHitLoader.cxx:214    volume_id % 2 == 0
+      StFwdTrackMaker/StFwdClosureMaker.cxx:413 volume_id % 2 == 0
+                                           :435 volume_id % 2 == 0
+
+  The slow sim's copy is the full one and is correct -- same convention, same
+  range check, same measured permutation -- so routing it through the accessors
+  is a refactor, not a fix. The other four sites only test the parity, which is
+  the ORIENTATION question, and that is what makes them worth touching: a reader
+  cannot tell from "volume_id % 2 == 0" that it means "vertical strips".
+
+  8 sites, 4 files, 4 new functions lifted verbatim from fcstrk11.
+
+ALREADY COVERED, do not include
+
+  StFttClusterMaker.cxx:387,412   strip()*3.2 - 1.6            -> #76 commit 4
+  StFttSlowSimMaker.cxx:342,346,364,365  the analytic inverse   -> #76 commit 3
+  StFttPointMaker MakeGlobalPoints   its own local->global copy -> #60
+  StFttDb::hardwareMap   its own copy of stripEdges            -> #76 commit 2
+
+TIER 3 -- NEEDS A DECISION FIRST, NOT MECHANICAL
+
+  FST phi/strip and geoId packing:
+      StFstSimMaker/StFstSlowSimMaker.cxx:442  sensor from the phi-strip guess
+                                         :449  +- 0.5 * kFstStripGapPhi
+                                         :467  geoId % 1024 -> sg, sg % 128, sg / 128
+                                         :470  the geoId composition
+      StFstQAMaker/StFstQAMaker.cxx:287        (wedge-1)*kFstNumPhiSegPerWedge + ...
+  Part of this is the sim's own geoId construction, which legitimately belongs to
+  the sim. The part that is geometry -- which sensor a phi strip falls on, and
+  the half-gap sign -- is the same question as the kFstStripGapPhi sign bug, so
+  it should not be moved until that is settled.
+
+  The FwdGeomUtils FST sensor map (fcstrk11 only, 92 lines) is NOT on this list:
+  the decision there is to DELETE it in favour of StFstDb, not to route callers
+  through it. See wave5_audit_20261124.txt group 1.
+
+  The matrix transform family (quadToGlobal, localToGlobal, globalToLocal,
+  agmlQuadLocalToDbLocal, dbLocalToAgmlQuadLocal, buildQuadMatrices) is in
+  fcstrk11 only and in no PR -- so there is nothing upstream to route TO yet.
+  Landing those is its own PR and comes first. Note that main's own
+  StFstDb.h:232 already refers to StFttDb::localToGlobal()/globalToLocal() in a
+  comment, so upstream documents an API it does not have.
+
+HOW TO VERIFY ANY OF THIS
+
+  The same way the hardwareMap delegation was verified: the replacement must
+  produce the same numbers, measured, not argued.
+    * tier 1 and 2 are pure integer decodes, so an exhaustive A/B over the whole
+      volume_id domain is cheap -- the pattern is script/fttStripEdgesAB.C, which
+      compared 10 656 inputs with both paths in one process.
+    * for anything that reaches a position, script/fttStripMapDump.C is the
+      pattern: dump per-hit values from two builds and diff.
+
+SUGGESTED PACKAGING
+
+  One PR: "route the g2t volume_id decoding through StFxxDb". Tier 1 and tier 2
+  together -- same topic, same kind of change, 8 files, 4 new functions, and the
+  FST half needs no new API at all. It can carry the two one-liners already
+  scoped (StEventHelper.cxx:28, StFcsTrackMatchMaker.cxx:166) and the
+  FcsTrackMatch BFC option if we want to keep the PR count down.
+  Tier 3 stays out, explicitly, with the reason.
