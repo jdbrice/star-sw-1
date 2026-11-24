@@ -162,15 +162,30 @@ Confirmed on data in fcstrk11: the per-quadrant blind residual moved by exactly
 the predicted 1.755*(sx,sy) over 25 independently fitted coordinates, mean
 +0.040 mm, rms 0.44 mm, at 4.8-175 sigma.
 
-ONE EXPOSURE COMMIT 4 CREATES, deliberately not fixed here
+THE NO-DB FALLBACK -- WHAT IT IS, AND A CLAIM TO WALK BACK
 
 When pentOnStation cannot be reached, StFttDb falls back to the hardcoded
-X_shift_Quad*/Y_shift_Quad* origins (resetGeometryToHardcoded) -- an absolute
-origin, not a delta, and never re-derived. That path was self-consistent with
-the analytic centroid and is 17.55 mm off with the new one. The values are
-byte-identical in main and in fcstrk11, so it is pre-existing, and their
-provenance is not established: naming it rather than changing it under this
-title.
+X_shift_Quad*/Y_shift_Quad* origins (resetGeometryToHardcoded): an absolute
+origin, not a delta, byte-identical in main and fcstrk11, last touched by
+Daniel on 2025-05-08 and never re-derived since.
+
+I first wrote that commit 4 leaves that path 17.55 mm off. The numbers do not
+support it. Against the DB-driven geometry the same chain builds -- the
+"quadrant offsets built from AGML placeholder + DB survey tables" log line --
+the hardcoded origins already sit:
+
+    dx, hardcoded - DB [mm]   quad A   +4.5  +17.4   +6.5   +7.5
+                              quad B   +6.0   +4.1   +5.3  +10.1
+                              quad C  -11.0  -11.0   -3.9   -8.0
+                              quad D  -10.1  -10.9  -10.9  -11.5
+
+No uniform offset, no per-quadrant sign pattern. So the fallback is NOT a
+pre-fix version of the aligned geometry -- it is an unaligned placeholder that
+disagrees with it by up to 17 mm either way, which is what the log line
+"hardcoded origins NOT used" is there to say. Commit 4 moves that path by a
+further 17.55 mm along the measured axis, but it is not a regression from a
+working state: no real-data job should ever be on it. Named here only so nobody
+reads the fallback as a sane default.
 
 WHAT IS DELIBERATELY NOT HERE
 
