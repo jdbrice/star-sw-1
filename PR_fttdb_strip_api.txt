@@ -1,14 +1,19 @@
 PR: FWDTRK -- StFttDb answers where a strip is
-akio + Claude, 2026-11-23.
+akio + Claude, 2026-11-23, extended 2026-11-24.
 
-BUILT, NOT PUSHED.  Branch in the PR staging tree:
+#76 IS ALREADY OPEN at e1c2f82f9f (commit 1 below). Commits 2 and 3 are new and
+sit directly on it, so publishing them is a FAST-FORWARD -- no force push, which
+matters with Reviewers assigned:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -1 fwd-fttdb-strip-api     # e1c2f82f9f
+    git log --oneline -3 fwd-fttdb-strip-api     # edd36d830a
     git push star fwd-fttdb-strip-api
-    # open against MAIN -- NOT stacked on #49, see below
 
-2 files, +293, branched from main at 4f70cd94fb.
+3 commits, 4 files, branched from main at 4f70cd94fb.
+
+    e1c2f82f9f  StFttDb answers where a strip is -- stripCenter + four siblings
+    5aefb5a8be  hardwareMap asks StFttDb where the strip is instead of working it out
+    edd36d830a  the slow sim inverts the strip map instead of the formula
 
 NOT IN #49, AND IT SHOULD NOT BE
 
@@ -31,7 +36,8 @@ long as it did: StFttClusterMaker used the analytic (strip-0.5)*pitch while the
 maps say 17.5500 mm more for XY strips and 26.7400 mm more for diagonals, and
 nothing in the code could notice them disagreeing.
 
-THE FIVE, all const, all lifted verbatim from fcstrk11 (in use since 2026-10-24)
+COMMIT 1 -- THE FIVE, all const, all lifted verbatim from fcstrk11 (in use
+since 2026-10-24)
 
     stripCenter      the precision coordinate of one strip -- THE place that
                      answers "where is strip N"
@@ -47,28 +53,76 @@ THE FIVE, all const, all lifted verbatim from fcstrk11 (in use since 2026-10-24)
                      area or they cannot share a particle: a geometric gate on
                      any cluster pairing
 
-ADDITIVE ONLY
+COMMIT 2 -- hardwareMap() stops keeping its own copy
 
-Nothing in main calls them, so this cannot change behaviour. hardwareMap() keeps
-its inline copy of the stripEdges logic deliberately -- de-duplicating it is a
-behaviour-visible change on a per-event path and belongs with the 17.55 mm fix
-that needs it.
+Commit 1 created stripEdges() by lifting the logic out of hardwareMap() but left
+hardwareMap's copy in place, so main would carry the same computation twice --
+the exact duplication this API exists to remove. hardwareMap(StFttRawHit*) goes
+from 83 lines to 26; the 57 removed are character-for-character the body of
+stripEdges().
+
+Measured, not just inspected -- two independent checks, both zero:
+
+  * production A/B. script/fttStripMapDump.C dumps row/strip/orientation and the
+    resulting centre, both pad edges and length for every raw hit. Run against a
+    build with the inline block and a build with the delegation, on 200 events of
+    st_fwd_23081004_raw_6000003.MuDst.root: 1 793 872 hits, 11 752 distinct
+    (plane,quadrant,row,strip,orientation) combinations, md5-IDENTICAL dumps.
+    That includes the 1 663 hits whose orientation comes back Unknown and which
+    therefore exercise the -1 default path.
+
+  * exhaustive domain A/B. script/fttStripEdgesAB.C calls stripEdges() and a
+    temporary verbatim copy of the deleted block in ONE process, over every
+    (row -1..6, strip -1..220, orientation 0..5) triple: 10 656 inputs, 5 104
+    in the map and 5 552 outside it, ZERO disagreements. Data alone cannot cover
+    the off-map inputs, which is where the -1 defaults and the LOG_ERRORs live.
+
+Same maps, same pad-edge rule, same LOG_ERRORs, same -1 defaults for a strip
+that is not in the map. This is also how fcstrk11 has run it since 2026-10-24,
+where the strip-map positions were confirmed on data to 0.44 mm over 25
+coordinates after re-alignment.
+
+COMMIT 3 -- the slow sim inverts the map, not a formula
+
+StFttSlowSimMaker::computeRowStrip() turned a local coordinate into a strip
+number with lround((c + pitch/2)/pitch) in two places. That is the analytic form
+whose disagreement with the maps was the 17.55 mm bug, on the other side of the
+chain: the reco now reads strip positions out of the map, so the sim must put
+them in by inverting the same map or the two drift apart again by construction.
+Both inversions now call stripFromLocal(). The row BAND test stays local -- it
+reads YX_StripGroupEdge and duplicates nothing.
+
+This is also what makes the round trip testable: stripCenter() and
+stripFromLocal() are exact inverses by construction, so once the sim writes
+through the map and the reco reads through it, a simulated hit round-trips
+through strip space. script/fttStripRoundTrip.C can only check that when both
+sides use the same map.
 
 VERIFIED
 
-    cons +StFttDbMaker                 clean
-    -O2 -Werror (the CI settings)      clean
-    byte-identical to fcstrk11         md5 per method, all five IDENTICAL
+    cons +StFttDbMaker +StFttSimMaker, on the combined branch   clean
+    -O2 -Werror (the CI settings), both touched .cxx            clean
+    byte-identical to fcstrk11                                  md5 per method
+    stripEdges == the deleted hardwareMap body                  0 / 10 656
+    the same, on production data                                0 / 1 793 872
 
 and in fcstrk11 the behaviour is covered by script/fttStripRoundTrip.C
 (stripCenter and stripFromLocal are exact inverses over all 805 strips, three
 sub-strip probes each) and script/fttStripCenterCheck.C (both constant offsets
 measured over every strip, spread ~1e-13).
 
-WHAT STACKS ON IT, in fcstrk11 order
+WHAT IS DELIBERATELY NOT HERE
 
-    1. the 17.55 mm fix: StFttRawHit's position fields + hardwareMap filling
-       them + StFttClusterMaker using them instead of the analytic form
-    2. StFttSlowSimMaker::computeRowStrip
-    3. StFttChargeSharingMaker into StFwdUtils -- the maker #74 deliberately
-       left out, for exactly this reason
+  * the FTT cluster centroid (StFttClusterMaker) goes in its OWN PR against
+    main, branch fwd-ftt-cluster-stripcenter -- it is the one change that moves
+    every reconstructed FTT position by 17.55 / 26.74 mm and forces the
+    alignment constants to be re-derived. That consequence must not be buried
+    inside a bigger diff. It does not depend on this PR.
+
+  * the diagonal frame rotation, duplicated four times in StFttClusterPointMaker
+    and once inverted in the slow sim, waits for #47 -- every call site is in
+    #47, and it needs two new StFttDb methods (diagonalToLocal /
+    localToDiagonal) rather than an existing one.
+
+  * StFttChargeSharingMaker into StFwdUtils -- the maker #74 deliberately left
+    out -- still wants this PR merged first.

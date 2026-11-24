@@ -97,12 +97,43 @@ PACKAGING -- WHAT I WOULD DO
   but mixes "add an API", "change reco for every FTT hit" and "change the sim" in
   one diff, and C's alignment consequence would be buried. I would not.
 
-ONE THING I COULD NOT VERIFY TODAY
+DECIDED 2026-11-24 (akio)
 
-A's behaviour was argued from the text being identical, not measured. The probe I
-wanted -- call stripEdges() for every raw hit and compare against the four fields
-hardwareMap persisted -- failed on my own mistakes (I cast chain->GetDataSet("fttDb")
-to StFttDb and got an object with empty maps, so it returned false on all 180 310
-hits; then two library-list errors). The right way is a bare `new StFttDb()`,
-since initStripGeometry() runs in the constructor (StFttDb.cxx:59). Worth
-finishing before A is pushed if you want measured rather than textual evidence.
+  #76 += A and B.  C as its own PR.  D after #47.
+
+Done: fwd-fttdb-strip-api is now three commits, tip edd36d830a, and e1c2f82f9f
+(what is already pushed as #76) is its ancestor, so the push is a fast-forward --
+no force, which matters with Reviewers assigned. The two stacked branches
+fwd-fttdb-hardwaremap-delegate and fwd-ftt-slowsim-stripfromlocal are now
+redundant and can be deleted once #76 is pushed. C stays on
+fwd-ftt-cluster-stripcenter, 560d34410f, against main. See
+PR_fttdb_strip_api.txt and PR_ftt_cluster_stripcenter.txt.
+
+Combined branch: cons +StFttDbMaker +StFttSimMaker clean, and both touched .cxx
+clean at -O2 -Werror.
+
+THE THING I COULD NOT VERIFY ON 11-23, NOW MEASURED
+
+A's behaviour was argued from the text being identical. It is now measured two
+ways, both zero:
+
+  * script/fttStripMapDump.C -- dump what hardwareMap() actually writes onto
+    every raw hit, once with the inline block and once with the delegation.
+    200 events, 1 793 872 hits, 11 752 distinct (plane,quadrant,row,strip,
+    orientation) combinations: md5-identical. The 1 663 hits with orientation
+    Unknown cover the -1 default path.
+
+  * script/fttStripEdgesAB.C -- stripEdges() against a temporary verbatim copy
+    of the deleted block, in one process, over the whole domain: 10 656 triples
+    (5 104 mapped, 5 552 off-map), zero disagreements. Data cannot reach the
+    off-map inputs; this does.
+
+The temporary stripEdgesLegacy() those used is NOT committed -- both StFttDb
+files are back to their committed state and rebuilt.
+
+CORRECTION to what this file said on 11-23: a bare `new StFttDb()` does NOT have
+the strip maps. The constructor calls resetGeometryToHardcoded(), which does not
+touch them; StFttDbMaker::Init() (StFttDbMaker.cxx:46-53) is what loads the five
+Row*.txt files, so a standalone probe has to make those eight calls itself.
+There is no initStripGeometry() in the constructor -- that claim was wrong, and
+it is the same mistake that made the 11-23 probe return false on every hit.
