@@ -1,0 +1,186 @@
+================================================================================
+ Forward code integration: where we actually are, and the plan for December
+ A. Ogawa + Claude, 2026-11-24.   Companion to fwd_code_integration_plan.txt
+                                  (written 2026-10-02, status there is 10-13)
+================================================================================
+
+HOW THESE NUMBERS WERE OBTAINED, so they can be re-checked
+
+  STAR Gitea exposes every PR head as a git ref, which is better than any note:
+
+      git ls-remote star 'refs/pull/*/head'        -> PR number -> head SHA
+      git log star/main --since=2026-09-25 --format=%s | grep -oE '\(#[0-9]+\)'
+                                                   -> the PRs that landed
+
+  Merged PRs appear BOTH ways on Gitea -- as a squash with "(#NN)" in the subject
+  and as a real merge commit -- so the subject grep is what catches both. The one
+  thing these refs cannot distinguish is OPEN from CLOSED-without-merge: #21 is
+  known closed (superseded by #22) and is excluded below, but if any other PR was
+  closed quietly it would still be counted as open here.
+
+1. THE SCOREBOARD, 2026-11-24
+
+  Gitea PRs with a head ref: 73.  Forward ones: 42.
+
+  MERGED -- 21 (19 ours, 2 other hands on our files)
+    #2  StFstHitMaker meanPhiStrip float      #31 forward seeding criteria
+    #3  StMuFstRawHit readback                #33 build_geom macro path
+    #9  StFttClusterMaker correctness         #35 FST-box magnetic field
+    #10 sqrt of negative        (Gene)        #36 g2t local hit coords  (Jason)
+    #17 StEvent schema                        #38 StFwdClosureMaker log flood
+    #18 MuDst schema                          #39 StFstDb owns FST conventions
+    #19 picoDst schema                        #40 g2t_fts.F xlocal
+    #20 sTGC zplane + Geometry/ftt XML        #45 FST occupancy gate (AuAu)
+    #22 StFttDb strip geometry                #68 StPicoFwdTrack ctor order
+    #23 StFttDb DB geometry
+    #25 StFstSlowSimMaker
+    #26 StFttSlowSimMaker / SimHit
+
+  OPEN -- 20 ours, plus #28 (geometry-updates-fwd) which is Yuri's
+    wave 3   #24 FTT per-run time anchors        #29 FTT data-window macro
+             #30 FST geometry macro              #46 FTT geometry DB-only check
+    wave 4   #27 StFstFastSimMaker strip indices
+    wave 5   #58 DCA target/method               #62 add-gates per track type
+             #59 seed curvature                  #63 reuse the global fit
+             #64 BLC vertex + track type 4       #73 FCS-constrained, type 5
+             #65 FST hit search                  #66 EPD hit search
+    wave 6   #41 StFstDb sensor placement        #49 FTT tracker geometry
+             #60 StFttPointMaker units + quad A
+    wave 7   #47 StFttClusterPointMaker
+    tools    #74 StFwdUtils QA makers            #75 -Werror + SetCalibMode
+             #76 StFttDb strip API + the 17.55 mm fix   <- pushed today
+
+  Throughput: 6 forward PRs merged in October, 15 in November. The queue is
+  moving; it is the DEPTH that is the problem, not the rate.
+
+2. AGAINST fwd_code_integration_plan.txt, WAVE BY WAVE
+
+  WAVE 1  dissolved as planned (options ride with their makers). What is left of
+          #759/#796 is wiring for makers already in main -> wave 7, not written.
+
+  WAVE 2  COMPLETE.  #17 + #18 + #19 all merged (last on 11-15).
+          Consequence worth stating: wave 5's emitters (#64, #73) are no longer
+          blocked by schema, and the two StFttClusterMaker items the plan held on
+          #17 are both IN MAIN now -- verified today, star/main carries
+          kSigmaMin = pitch/sqrt(12) at StFttClusterMaker.cxx:429 and the
+          setMaxStripLength/setMaxStripCenter calls. The local branches
+          ftt-cluster-sigma*, ftt-cluster-maxstrip-held are stale: delete them.
+
+  WAVE 3  3 of 4 code PRs merged (#20, #22, #23); #24 still open.
+          The StarDb -> MySQL route of the plan: steps 1-3 DONE.
+            Geometry_fst   8 slots x 4 tables, pushed 2026-10-15
+            Geometry_ftt  16 slots x 3 tables, 336 rows, pushed 2026-11-11
+          Step 4 -- REMOVE StarDb/Geometry/{fst,stgc} from the repo -- NOT STARTED
+          and now the most overdue item in this wave: while the release files are
+          there, a release file with a later beginTime out-ranks our DB rows.
+          The three macro PRs (#29, #30, #46) are the plan's step 2 and are open.
+
+  WAVE 4  2 of 3 merged (#25, #26); #27 open.  Effectively done.
+
+  WAVE 5  8 of 9 proposed: #58, #59, #62, #63, #64, #65, #66, #73.
+          MISSING ENTIRELY: "beamline position from DB" (fork PR #17 / pr5, 10
+          files, +471/-86). No branch, no PR, no blocker. This is the only piece
+          of the tracker core with nothing at all written.
+          Still HELD by design: the FST phi-sigma warm-start refit (pr2 commit
+          462cb6b536) -- decide on evidence after the rest lands, as planned.
+          magfield: the code half is #35 (merged); the macro half (no
+          StarMagField instance in the afterburner chain) is wave 7.
+
+  WAVE 6  #41, #49, #60 open. Two one-liners from the plan are still unwritten:
+          StEventHelper.cxx include path, and the StFcsTrackMatchMaker LOG_INFO.
+          Planar FTT plane index: BUILT, 23 commits on fwd-integration-20261109,
+          gated on #49 -- and it must not land before #49 or every FTT hit goes
+          to plane 0.
+
+  WAVE 7  #47 is the #810 content and is open. Not written: the afterburner macro
+          (#811) incl. the StarMagField instance, the additive parts of #759/#796,
+          and the macro -> macros rename (gated on #29/#30/#46).
+
+  SECTION 4  RESOLVED. The QA/diagnostics home is StRoot/StFwdUtils, proposed as
+          #74. StFttChargeSharingMaker is deliberately not in it yet; it wants
+          #76 merged first.
+
+3. WHAT IS LEFT, COUNTED
+
+  a) Waiting on reviewers only -- 20 PRs. Nothing for us to do but answer
+     comments. This is the whole bottleneck.
+
+  b) BUILT, not proposed -- 4
+       planar integration, 23 commits                      gate: #49
+       StPicoEvent ClassDef unification                     none -- PROMISED in
+         #19's review thread ("happy to prepare either as its own PR"); main
+         still carries ClassDef 12/10 under __TFG__VERSION__, which corrupts
+         mixed-input jobs silently (measured)
+       StFttChargeSharingMaker -> StFwdUtils                gate: #76
+       the diagonal frame rotation (D) + 2 new StFttDb fns  gate: #47
+
+  c) NOT WRITTEN -- 8
+       beamline from DB (wave 5, the only missing core piece)   no gate
+       StarDb/Geometry removal from the release (wave 3 step 4) no gate
+       afterburner macro + StarMagField instance (wave 7)       needs #47
+       #759/#796 additive BFC options (wave 7)                  no gate
+       StEventHelper include path (one line)                    no gate
+       StFcsTrackMatchMaker LOG_INFO (one line)                 no gate
+       macro -> macros rename                                   gate: #29/#30/#46
+       getGloablOffset rename, 24 occurrences / 11 files        gate: #47 + #49
+
+  d) NOT PR WORK AT ALL, and this is where the physics is
+       the FTT chi2 x36.7 / pull ~2 after background removal -- issue #72,
+         parked by akio until a pedestal run exists. The open question is narrow:
+         why x (pull 2.38) is worse than y (1.58).
+       createAllFttPlanes() runs in StFwdTrackMaker::Init(), before
+         StFttDbMaker::InitRun, so the tracker builds its planes from the
+         hardcoded fallback. Owed since 11-11.
+       the hardcoded X_shift_Quad*/Y_shift_Quad* fallback origins: measured today
+         to disagree with the aligned geometry by -11 to +17 mm, no sign pattern.
+         Not a 17.55 mm artefact -- an unaligned placeholder. Decide: re-derive,
+         or make the fallback refuse to run for real data.
+       fstWedgeOnHss rows from the FST overlap result -- gated on Xihe's
+         (u,v,w) local-frame answer (fst_alignment_input_spec.txt sec 5).
+
+4. THE DECEMBER PLAN
+
+  The governing fact: 20 open PRs, and the limit is review bandwidth, not ours.
+  So December is NOT about opening more. Three rules:
+
+    R1  Open a new PR only if it (i) unblocks built work, or (ii) was promised in
+        a review thread. By that test December has exactly TWO: the StPicoEvent
+        ClassDef PR (promised), and beamline-from-DB (the last core gap).
+    R2  Every gated follow-up is prepared NOW and pushed the day its blocker
+        merges, not discovered then. Three are already built (3b).
+    R3  Slack goes to section 3d, not to more PRs.
+
+  Week of Dec 1  -- the meeting week
+    * At the meeting, ask for review on the four that unblock the most, in this
+      order: #49 (releases the 23-commit planar work), #47 (releases D, the
+      getGloablOffset rename and the wave-7 macro), #76, then #64 + #73 (what
+      production needs for dilepton/FCSTRK).
+    * Swap the no-DB-fallback paragraph in #76's body for the corrected one in
+      PR_fttdb_strip_api.txt.
+    * Write the StPicoEvent ClassDef PR. Prefer disjoint version spaces
+      (TFG = standard + 100) over unification, as offered in #19's thread; it
+      leaves existing files alone and no future bump can collide.
+
+  Week of Dec 8
+    * Build beamline-from-DB off pr5, diffed against akio202607 first (the plan's
+      own rule: the branch is a starting point, not the answer).
+    * The StarDb/Geometry removal PR -- mechanical, no gate, and it is what makes
+      the MySQL push we already did actually effective for production.
+    * Fold in the two one-liners (StEventHelper, StFcsTrackMatchMaker) with it or
+      with any FCS PR, not as PRs of their own.
+
+  Week of Dec 15
+    * Whatever merged in the first half: execute the matching follow-up from 3b
+      the same day.
+    * Then section 3d: the x-vs-y pull asymmetry, and a decision on the hardcoded
+      fallback origins.
+
+  Weeks of Dec 22 / Dec 29 -- holidays, assume ~nothing merges
+    * Measurement and writing only. No new PRs; a PR opened into a two-week
+      review vacuum just ages.
+
+  What would change this plan: if #49 and #47 are still open at the end of the
+  first week of December, the planar work is the single biggest piece of finished
+  code sitting idle, and it is worth asking whether it should be re-cut against
+  main instead of waiting -- that is a conversation for the meeting, not a
+  decision to take alone.
