@@ -1,19 +1,50 @@
 PR: FWDTRK -- StFttDb answers where a strip is
 akio + Claude, 2026-11-23, extended 2026-11-24.
 
-#76 IS ALREADY OPEN at e1c2f82f9f (commit 1 below). Commits 2 and 3 are new and
-sit directly on it, so publishing them is a FAST-FORWARD -- no force push, which
+#76 IS ALREADY OPEN at e1c2f82f9f (commit 1 below). Commits 2-4 are new and sit
+directly on it, so publishing them is a FAST-FORWARD -- no force push, which
 matters with Reviewers assigned:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -3 fwd-fttdb-strip-api     # edd36d830a
+    git log --oneline -4 fwd-fttdb-strip-api     # 812f60bb00
     git push star fwd-fttdb-strip-api
 
-3 commits, 4 files, branched from main at 4f70cd94fb.
+4 commits, 5 files, branched from main at 4f70cd94fb.
 
     e1c2f82f9f  StFttDb answers where a strip is -- stripCenter + four siblings
     5aefb5a8be  hardwareMap asks StFttDb where the strip is instead of working it out
     edd36d830a  the slow sim inverts the strip map instead of the formula
+    812f60bb00  the FTT cluster centroid comes from the strip map, not the formula
+
+READ THIS FIRST: THE DATABASE IS ALREADY CORRECTED, SO MAIN IS WRONG TODAY
+
+The sTGC alignment that absorbed the 17.55 mm was re-derived and pushed to MySQL
+on 2026-11-11. `Geometry_ftt.pentOnStation` holds four live slots, one per run
+year, and each differs from the slot before it by exactly -+1.7550 cm in t0 and
+t1 on all 16 rows, with the per-quadrant sign:
+
+    2021-10-15 00:00:04   Run 22    (was 00:00:03)
+    2023-04-15 00:00:02   Run 23    (was 00:00:01)
+    2023-12-15 00:00:03   Run 24    (was 00:00:02)
+    2024-12-15 00:00:02   Run 25    (was 00:00:01)
+
+They assume the reco reads strip positions out of the map, and main reads them:
+`mUseDbGeometry` defaults to true, `StFttDbMaker::loadGeometry()` runs in
+InitRun, namespace `Geometry/ftt`. The release's only sTGC tables are
+`$STAR/StarDb/Geometry/stgc/*.20221220.000000.C` -- the namespace main no longer
+asks for -- so nothing out-ranks MySQL. **main today pairs corrected tables with
+an uncorrected centroid and places every FTT point 17.55 mm off along its
+measured axis.** Commit 4 closes that, which is why this PR is worth taking
+ahead of the rest of the queue.
+
+WHY COMMITS 3 AND 4 CANNOT BE SPLIT
+
+The slow sim emits StFttRawHits carrying only feb/vmm/channel -- no position --
+so the reco's map lookup is what places a simulated hit. Reco and sim are strict
+inverses through the strip map. Merging either one alone would put simulated hits
+17.55 mm from their own truth, which is why the original fix in fcstrk11
+(825d1fe21e) changed both in a single commit. They are two commits here for
+reviewability, in one PR on purpose.
 
 NOT IN #49, AND IT SHOULD NOT BE
 
@@ -111,13 +142,37 @@ and in fcstrk11 the behaviour is covered by script/fttStripRoundTrip.C
 sub-strip probes each) and script/fttStripCenterCheck.C (both constant offsets
 measured over every strip, spread ~1e-13).
 
-WHAT IS DELIBERATELY NOT HERE
+COMMIT 4 -- the cluster centroid reads the map
 
-  * the FTT cluster centroid (StFttClusterMaker) goes in its OWN PR against
-    main, branch fwd-ftt-cluster-stripcenter -- it is the one change that moves
-    every reconstructed FTT position by 17.55 / 26.74 mm and forces the
-    alignment constants to be re-derived. That consequence must not be buried
-    inside a bigger diff. It does not depend on this PR.
+StFttCluster::x() came from the analytic (strip*3.2 - 1.6) while everything else
+about the same cluster already used the measured strip centre. Measured over
+180 145 raw hits of a Run 22 production MuDst the two differ by a CONSTANT:
+17.5500 mm for H and V strips, 26.7400 mm for the diagonals (rms 5e-6). The two
+offsets DIFFER, so no single added constant fixes both -- it has to be the
+lookup. Both passes of the centroid (first moment and variance) now use
+h->stripCenter().
+
+sumAdc deliberately still counts every strip while the centroid needs a mapped
+centre, so the position weight w0Sum is accumulated separately: a strip missing
+from the map keeps its charge but not its position, because
+StFttChargeSharingMaker's X-U ratios are built on the full cluster charge. In
+practice they are equal -- 0 of 180 145 hits had no centre.
+
+Confirmed on data in fcstrk11: the per-quadrant blind residual moved by exactly
+the predicted 1.755*(sx,sy) over 25 independently fitted coordinates, mean
++0.040 mm, rms 0.44 mm, at 4.8-175 sigma.
+
+ONE EXPOSURE COMMIT 4 CREATES, deliberately not fixed here
+
+When pentOnStation cannot be reached, StFttDb falls back to the hardcoded
+X_shift_Quad*/Y_shift_Quad* origins (resetGeometryToHardcoded) -- an absolute
+origin, not a delta, and never re-derived. That path was self-consistent with
+the analytic centroid and is 17.55 mm off with the new one. The values are
+byte-identical in main and in fcstrk11, so it is pre-existing, and their
+provenance is not established: naming it rather than changing it under this
+title.
+
+WHAT IS DELIBERATELY NOT HERE
 
   * the diagonal frame rotation, duplicated four times in StFttClusterPointMaker
     and once inverted in the slow sim, waits for #47 -- every call site is in

@@ -1,3 +1,9 @@
+FOLDED INTO #76 on 2026-11-24 -- this is no longer a standalone PR.
+It is commit 4 of fwd-fttdb-strip-api (812f60bb00). Reason: the corrected
+pentOnStation slots are already live in MySQL, so main is 17.55 mm wrong until
+this lands, AND it is the exact inverse of the slow-sim commit, which cannot be
+merged separately without breaking MC. See PR_fttdb_strip_api.txt.
+
 PR: FWDTRK -- the FTT cluster centroid comes from the strip map, not the formula
 akio + Claude, 2026-11-23.
 

@@ -99,15 +99,41 @@ PACKAGING -- WHAT I WOULD DO
 
 DECIDED 2026-11-24 (akio)
 
-  #76 += A and B.  C as its own PR.  D after #47.
+  First: #76 += A and B, C as its own PR, D after #47.
+  Then, once the DB state was checked: **#76 += A, B AND C.** D after #47.
 
-Done: fwd-fttdb-strip-api is now three commits, tip edd36d830a, and e1c2f82f9f
+What changed the packaging -- akio asked "we corrected DB tables for C, didn't
+we? Did we push to mysql? Don't we need C now?" Both halves check out:
+
+  * The corrected sTGC alignment IS live in MySQL. Geometry_ftt.pentOnStation,
+    pushed 2026-11-11, four live slots (2021-10-15 00:00:04, 2023-04-15
+    00:00:02, 2023-12-15 00:00:03, 2024-12-15 00:00:02), each exactly -+1.7550
+    cm in t0/t1 from the slot before it on all 16 rows with the per-quadrant
+    sign. main reads them -- mUseDbGeometry defaults true, loadGeometry() in
+    InitRun, namespace Geometry/ftt, and the release's only sTGC files are in the
+    old Geometry/stgc namespace main no longer asks for. So **main places every
+    FTT point 17.55 mm off today**: corrected tables, uncorrected centroid. C is
+    not optional and should jump the queue.
+
+  * C and B are strict inverses, so splitting them breaks MC. The slow sim emits
+    StFttRawHits with only feb/vmm/channel -- no position -- so the reco's map
+    lookup is what places a simulated hit. Whichever merged first would put
+    simulated hits 17.55 mm from their own truth. That is exactly why the
+    original fcstrk11 fix (825d1fe21e) was one commit. My 11-24 recommendation
+    to put B in #76 and C on its own was wrong for that reason.
+
+Done: fwd-fttdb-strip-api is now four commits, tip 812f60bb00, and e1c2f82f9f
 (what is already pushed as #76) is its ancestor, so the push is a fast-forward --
-no force, which matters with Reviewers assigned. The two stacked branches
-fwd-fttdb-hardwaremap-delegate and fwd-ftt-slowsim-stripfromlocal are now
-redundant and can be deleted once #76 is pushed. C stays on
-fwd-ftt-cluster-stripcenter, 560d34410f, against main. See
-PR_fttdb_strip_api.txt and PR_ftt_cluster_stripcenter.txt.
+no force, which matters with Reviewers assigned. The three stacked branches
+fwd-fttdb-hardwaremap-delegate, fwd-ftt-slowsim-stripfromlocal and
+fwd-ftt-cluster-stripcenter are now redundant and can be deleted once #76 is
+pushed. See PR_fttdb_strip_api.txt.
+
+Named but NOT fixed: with C in, a job that cannot reach pentOnStation falls back
+to the hardcoded X_shift_Quad*/Y_shift_Quad* origins, which are absolute, never
+re-derived, and byte-identical in main and fcstrk11 -- so that path goes from
+self-consistent to 17.55 mm off. Pre-existing and provenance unestablished;
+recorded in the PR rather than changed under this title.
 
 Combined branch: cons +StFttDbMaker +StFttSimMaker clean, and both touched .cxx
 clean at -O2 -Werror.
