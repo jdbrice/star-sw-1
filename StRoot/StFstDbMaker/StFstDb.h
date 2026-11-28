@@ -53,8 +53,10 @@ public:
    const TGeoHMatrix *getGeoHMatrixSensorOnWedge(Int_t wedge, Int_t sensor) const {return &mGeoHMatrixSensorOnWedge[wedge - 1][sensor]; }
 
    /// GEANT g2t volume_id -> reco numbering. One place, so simulation and
-   /// reconstruction cannot drift. All three return -1 if the id is not FST.
-   /// See StFstDb.cxx for the measured GEANT-wedge -> phi-sector map.
+   /// reconstruction cannot drift. All four return -1 if the id is not FST.
+   /// The wedge digit is the PHI SECTOR plus one, normalised for both FSTM
+   /// layouts by g2t_fst_volume_id itself; see StFstDb.cxx for the two layouts
+   /// and for the measurement behind the map.
    Int_t getModuleFromG2TVolumeId(Int_t volumeId) const;   ///< module 1-12 within the disk
    Int_t getWedgeFromG2TVolumeId(Int_t volumeId) const;    ///< reco wedge 1-36
    Int_t getSensorFromG2TVolumeId(Int_t volumeId) const;   ///< 0 inner, 1/2 outer halves

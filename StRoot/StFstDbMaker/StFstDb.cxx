@@ -39,14 +39,24 @@ StFstDb::StFstDb() : StObject()
 //_____________________________________________________________________________
 // GEANT g2t volume_id -> reco numbering.
 //
-//   volume_id = diskDigit*1000 + wedgeDigit*10 + sensorDigit
+//   volume_id = diskDigit*1000 + sectorDigit*10 + sensorDigit
 //
-// with diskDigit 4, 5, 6 -- matching FSTD_4/5/6 in the TGeo tree
-// (HALL/CAVE_1/FSTM_1/FSTD_n/FSTW_m/FTUS_k), NOT 1, 2, 3 -- wedgeDigit the GEANT
-// wedge 1-12 and sensorDigit 1-3.
+// with diskDigit 4, 5, 6 -- matching FSTD_4/5/6 in the TGeo tree of the
+// hierarchical geometries, NOT 1, 2, 3 -- sensorDigit 1 for the inner sensor and
+// 2, 3 for the two halves of the outer one, and sectorDigit the PHI SECTOR plus
+// one, sector = floor(phi / 30deg), so 1-12.
 //
-// The GEANT wedge runs the OTHER WAY ROUND from the phi sector (sector =
-// floor(phi/30deg)), with a 3-sector offset, identically on all three disks:
+// All three digits are normalised by g2t_fst_volume_id itself, which is the only
+// place that knows which FSTM layout produced the hit:
+//
+//   FSTG < 1.2  FstmGeo, FstmGeoS -- FSTM/FSTD/FSTW/FTUS, FSTW placed in two
+//               loops of six with no ncopy, so its copy number interleaves phi,
+//               and FSTD_5 carries its own 30 degree rotation
+//   FSTG >= 1.2 FstmGeoM, FstmGeoSM -- FTUS placed flat in FSTM, 108 copies,
+//               wedge at alphaz = 75 - 30*iwedgem
+//
+// Before 2026-11 g2t handed out the raw copy number, which meant two different
+// things on the two layouts, and this decode carried the >= 1.2 one:
 //
 //   gWedge   1  2  3  4  5  6  7  8  9 10 11 12
 //   sector   2  1  0 11 10  9  8  7  6  5  4  3      = (3 - gWedge) mod 12
@@ -55,25 +65,22 @@ StFstDb::StFstDb() : StObject()
 // dev2022sm / sdt20211112.000004): each of the 36 (disk, gWedge) cells puts
 // 82-100% of its hits in that sector and the three disks agree exactly. The
 // remainder falls in the neighbouring sector, which is expected -- the sector is
-// the IDEAL 30 degree bin while the wedges are surveyed -- so a caller that
-// cares about wedge edges should trust this decode over a phi guess.
+// the IDEAL 30 degree bin while the wedges are surveyed. That measurement is
+// what the >= 1.2 branch of g2t now applies at the source, so this function no
+// longer has to choose: it reads the sector straight off the digit.
 //
-// kFstphiStart/kFstphiStop then map that sector back to a module, and THAT map is
-// a reflection too, so the two cancel: the GEANT wedge digit currently equals the
-// reco module index. It is still written as the composition rather than as
-// "return gWedge", so that if the phi constants are ever renumbered this follows
-// them instead of silently becoming wrong.
+// kFstphiStart/kFstphiStop then map the sector to a module, and that half is
+// geometry INDEPENDENT -- it is a property of the reco numbering, not of the
+// XML -- which is why it stays here rather than moving into g2t with the rest.
 Int_t StFstDb::getModuleFromG2TVolumeId(Int_t volumeId) const
 {
-   const Int_t diskDigit  = volumeId / 1000;
-   const Int_t gWedge     = (volumeId % 1000) / 10;
+   const Int_t diskDigit   = volumeId / 1000;
+   const Int_t sectorDigit = (volumeId % 1000) / 10;
 
-   if (diskDigit < 4 || diskDigit > 6)             return -1;
-   if (gWedge < 1 || gWedge > kFstNumWedgePerDisk) return -1;
+   if (diskDigit < 4 || diskDigit > 6)                       return -1;
+   if (sectorDigit < 1 || sectorDigit > kFstNumWedgePerDisk) return -1;
 
-   const Int_t sector = (3 - gWedge + kFstNumWedgePerDisk) % kFstNumWedgePerDisk;
-
-   return moduleFromSector(sector);
+   return moduleFromSector(sectorDigit - 1);
 }
 //_____________________________________________________________________________
 Int_t StFstDb::getDiskFromG2TVolumeId(Int_t volumeId) const
