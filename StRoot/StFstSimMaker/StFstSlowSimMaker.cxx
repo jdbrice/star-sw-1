@@ -246,11 +246,13 @@ Int_t StFstSlowSimMaker::Make()
       // that wrong is one of the classic FST failure modes. Both are derived
       // from the hit position instead, in getStripsFromConsts().
       const Int_t volume_id = hit->volume_id;
-      const Int_t diskRaw   = volume_id / 1000;
 
-      if (diskRaw < 4 || diskRaw > 6) continue;   // not an FST disk
+      // StFstDb owns the volume_id digits: it checks the disk digit is 4-6 and
+      // returns the 1-3 numbering StFstConsts uses, which is what this maker
+      // wants. Same guard, same arithmetic, one owner.
+      const Int_t disk = mFstDb->getDiskFromG2TVolumeId(volume_id);
 
-      const Int_t disk = diskRaw - 3;             // -> 1, 2, 3
+      if (disk < 1) continue;                     // not an FST disk
 
       mNHitsSeen++;
 
@@ -259,7 +261,7 @@ Int_t StFstSlowSimMaker::Make()
       Int_t wedge = -1, sensor = -1, rStrip = -1, phiStrip = -1;
 
       const Int_t moduleIn = moduleFromVolumeId(volume_id);
-      const Int_t sensorIn = sensorFromVolumeId(volume_id);
+      const Int_t sensorIn = mFstDb->getSensorFromG2TVolumeId(volume_id);
 
       if (!getStripsFromConsts(hit->x[0], hit->x[1], hit->x[2], disk, moduleIn, sensorIn,
                                wedge, sensor, rStrip, phiStrip)) {
@@ -317,16 +319,53 @@ Int_t StFstSlowSimMaker::Make()
  */
 //____________________________________________________________________________
 // See the header for the measured GEANT-wedge -> phi-sector table.
+//
+// DELIBERATELY NOT StFstDb::getModuleFromG2TVolumeId() -- and NOT because that
+// one is wrong. The two disagree because they describe two DIFFERENT FSTM
+// geometry modules, and the GEANT wedge numbering is a property of whichever one
+// built the geometry:
+//
+// pams/sim/g2t/g2t_volume_id.g builds the id as 1000*disk + 10*wedge + sensor
+// for both csys=='fts' and csys=='fst' (they call the same g2t_fst_volume_id),
+// but it decodes the WEDGE two different ways, switching on the FSTG version:
+//
+//   FSTG version < 1.2 -- FstmGeo 1.0 (FSTMv1, FSTMon), FstmGeoS 1.1 (FSTMv1s)
+//       g2t takes wedge = numbv(2), the FSTW copy number inside the disk, and
+//       FstmGeo.xml:845-876 places FSTW in TWO loops of six,
+//       alphaz = 15+30*2*iwedge and 15+30*(2*iwedge+1), each loop on its own z
+//       layer with no explicit ncopy -- so copies 1-6 sit on every other sector
+//       and 7-12 interleave. THAT is the table below. y2024, which is sim.C's
+//       default, is FSTMv1.
+//
+//   FSTG version >= 1.2 -- FstmGeoM 1.2 (FSTMv1m, FSTMv2m), FstmGeoSM 1.3
+//                          (FSTMv1sm, FSTMv2sm)
+//       g2t takes wedge = mod((numbv(1)-1)/3, 12) + 1, because FstmGeoSM.xml:731
+//       places FTUS flat in FSTM with ncopy = 1+3*iwedgem+36*idisk, so the wedge
+//       IS iwedgem+1 and wedge_zrot = 75.0-30.0*iwedgem gives
+//       sector = (3 - gWedge + 12) % 12, with no disk dependence. That is exactly
+//       StFstDb::getModuleFromG2TVolumeId(). y2022c is FSTMv2m.
+//
+// Both then apply the same sector -> module rule,
+// min(kFstphiStart, kFstphiStop) % 12, so a different sector IS a different
+// module: whichever mapping is hardcoded is silently wrong on the other
+// geometry. The table below is right for FSTMv1 and WRONG for the misaligned
+// tags; StFstDb's is the reverse.
+//
+// So this is not a duplicate to be deleted by pointing at StFstDb. The fix is to
+// stop hardcoding it in either place and switch on the SAME thing g2t switches
+// on -- /DETM/FSTM/FSTG.version, >= 1.2 -- so the decode cannot drift from the
+// producer of the number it is decoding. Until that is done the mapping stays
+// here, next to the maker that depends on it.
 Int_t StFstSlowSimMaker::moduleFromVolumeId(Int_t volumeId) const
 {
-   const Int_t diskRaw = volumeId / 1000;              // 4, 5, 6
+   const Int_t diskRaw = volumeId / 1000;              // the DIGIT, 4-6 = disks 1-3
    const Int_t gw      = (volumeId % 1000) / 10;       // GEANT wedge, 1-12
 
    if (diskRaw < 4 || diskRaw > 6) return -1;
    if (gw < 1 || gw > 12)          return -1;
 
-   // 1-6 and 7-12 are the two z layers, on alternating sectors; disk 5 is
-   // rotated by one sector with respect to disks 4 and 6.
+   // 1-6 and 7-12 are the two z layers, on alternating sectors; the middle disk
+   // (digit 5) is rotated by one sector with respect to the outer two.
    Int_t sec = 2 * ((gw - 1) % 6) + ((gw > 6) ? 1 : 0);
    if (diskRaw == 5) sec += 1;
    sec %= 12;
@@ -336,19 +375,6 @@ Int_t StFstSlowSimMaker::moduleFromVolumeId(Int_t volumeId) const
    if (moduleIdx < 1 || moduleIdx > 12) return -1;
 
    return moduleIdx;
-}
-
-//____________________________________________________________________________
-// See the header for the measured digit -> sensor correspondence.
-Int_t StFstSlowSimMaker::sensorFromVolumeId(Int_t volumeId) const
-{
-   const Int_t s = volumeId % 10;
-
-   if (s == 1) return 0;   // inner
-   if (s == 2) return 1;   // first outer half
-   if (s == 3) return 2;   // second outer half
-
-   return -1;
 }
 
 //____________________________________________________________________________
