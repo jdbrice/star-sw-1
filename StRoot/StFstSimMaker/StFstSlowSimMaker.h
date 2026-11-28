@@ -117,14 +117,14 @@ private:
 
    /// global (x,y,z) of a GEANT hit -> (wedge 1-36, sensor 0-2, rStrip 0-7,
    /// phiStrip 0-127). Returns false if the hit is outside the active area.
-   // GEANT volume_id -> reco module index 1-12. volume_id = diskDigit*1000 +
-   // geantWedge*10 + sensorDigit, and the GEANT wedge IS a 30-degree module, one
-   // for one with a reco module -- but the numbering differs, and differs
-   // per disk. Measured on the geometry in use (see summary_20261017.txt), which
-   // was an FSTMv1 tag -- the table below describes the FstmGeo module and is
-   // NOT valid for the misaligned ones (FSTMv1m/v1sm/v2m/v2sm, y2022c among
-   // them), which place twelve wedges monotonically instead of two interleaved
-   // layers of six. See the block over moduleFromVolumeId() in the .cxx.
+   // The module decode that used to live here is now
+   // StFstDb::getModuleFromG2TVolumeId(). It was a hardcoded GEANT-wedge table,
+   // measured on an FSTMv1 tag (summary_20261017.txt) and therefore right for
+   // FstmGeo and WRONG for the misaligned tags (FSTMv1m/v1sm/v2m/v2sm, y2022c
+   // among them), which place twelve wedges monotonically instead of two
+   // interleaved layers of six. g2t_fst_volume_id now normalises the wedge digit
+   // to the phi sector in BOTH layouts, so there is one table left and it lives
+   // in StFstDb. Kept here as the record of what the old digits meant:
    //
    //   digit 4 = disk 1, z 151.750 cm
    //       gw 1-6 -> phi sectors 0,2,4,6,8,10    gw 7-12 -> 1,3,5,7,9,11
@@ -134,9 +134,6 @@ private:
    //
    // NOTE the DIGIT is 4-6; there are only three FST disks, numbered 1-3 by
    // StFstConsts (StFstDb::getDiskFromG2TVolumeId() returns diskDigit - 3).
-   // So: gw 1-6 and 7-12 are the two z layers of a disk, interleaved in phi,
-   // and the MIDDLE disk is rotated by one sector relative to the outer two.
-   Int_t  moduleFromVolumeId(Int_t volumeId) const;
 
    // The sensor decode that used to live here is now
    // StFstDb::getSensorFromG2TVolumeId(), which is the same mapping: digit 1 ->

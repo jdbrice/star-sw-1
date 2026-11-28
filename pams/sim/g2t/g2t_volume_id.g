@@ -1444,7 +1444,7 @@ c          write (*,*) csys, volume_id
 !//______________________________________________________________________________________      
     Integer function g2t_fst_volume_id ( numbv )
       Integer, intent(in) :: numbv(15)
-      Integer             :: disk, wedge, sensor
+      Integer             :: disk, wedge, sensor, sector, kslot
       Integer,parameter   :: mapping(3) = (/ 2, 3, 1 /)
 
       Structure  FSTG { Version }
@@ -1455,19 +1455,77 @@ c          write (*,*) csys, volume_id
       Character(len=4)              cs,cd
       COMMON /AGCHITV/ Iprin,Nvb(8),cs,cd
 
+! 'first' is deliberately never cleared: ifst is a plain local with no SAVE, so
+! the USE has to run on every call for the version test below to mean anything.
+! That test read "istat>=0" until 2026-11; istat is declared nowhere in this
+! function, so with no IMPLICIT NONE in scope it was an implicitly typed local
+! read before it was ever written, and which branch ran was undefined.
       IF ( first ) then
          USE  /DETM/FSTM/FSTG  stat=ifst
       ENDIF 
 
+      disk   = 0
+      wedge  = 0
+      sensor = 0
 
-      IF (cd=='FTUS' ) then     
+! =============================================================================
+! FTUS is the sensitive silicon in every FST geometry that is still built, but
+! TWO layouts place it and the AGML copy numbers mean different things in each.
+! Both branches below therefore end with the WEDGE DIGIT SET TO THE PHI SECTOR,
+! 1-12, sector+1 with sector = floor(phi/30deg), so that one volume_id names one
+! physical sensor whichever geometry produced it.  The disk digit (4,5,6) and the
+! sensor digit (1 inner, 2 and 3 the outer halves, via mapping() below) already
+! agreed across the two layouts; the wedge was the one that did not.
+!
+! Safe to change the meaning of the digit because volume_id is NOT stored in the
+! .fzd -- g2r_get.F:36 recomputes it from NUMBV at reconstruction time, with the
+! sample's own geometry loaded, so old and new samples both get the branch that
+! matches them.  The exception is StGeant4Maker, which has no .fzd and persists
+! volume_id itself; StRoot/StGeant4Maker/AgMLFstVolumeId.h has to change with
+! this, and it only ever implemented the hierarchical branch.
+! =============================================================================
 
-      disk   = numbv(1)         " disk is 4,5,6 for historical reasons"
-      wedge  = numbv(2)         " 12 wedges"   
-      sensor = numbv(3)         " sensor number"
-      sensor = mapping(sensor)  " remap sensor 1=inner, 2,3=outer "
+      IF ( cd=='FTUS' .and. ifst>=0 .and. fstg_version .ge. 1.2 ) then
+
+! FstmGeoM 1.2 / FstmGeoSM 1.3, the misaligned geometries.  FTUS is placed FLAT
+! in FSTM, 108 copies, ncopy = isensor + 3*iwedgem + 36*idisk with isensor 1,2,3,
+! and the wedge sits at alphaz = 75 - 30*iwedgem, so sector = 2 - iwedgem.
+! FstmGeoM.xml:839-905, FstmGeoSM.xml:693-760.
+         disk   = ( (numbv(1)-1) / 36 ) + 4
+         sensor = mod( (numbv(1)-1), 3 ) + 1
+         kslot  = mod( ( (numbv(1)-1) / 3 ), 12 )    "iwedgem, 0-11"
+         sector = mod( 2 - kslot + 12, 12 )
+         wedge  = sector + 1
+
+      ELSE IF ( cd=='FTUS' ) then
+
+! FstmGeo 1.0 / FstmGeoS 1.1.  Hierarchical FSTM/FSTD/FSTW/FTUS, so numbv is
+! (FSTD copy, FSTW copy, FTUS copy).  FSTW carries NO ncopy and is placed in two
+! loops of six --
+!     copies 1-6  at alphaz = 15 + 30*2*iwedge       (even sectors)
+!     copies 7-12 at alphaz = 15 + 30*(2*iwedge+1)   (odd sectors)
+! -- so the copy number interleaves phi; and FSTD_5 is itself rotated by 30
+! degrees, which walks that one disk on by a sector.  FstmGeo.xml:824-878,
+! FstmGeoS.xml:675-728.  Checked over all 36 (disk, copy) pairs.
+         disk  = numbv(1)                  " 4,5,6 for historical reasons"
+         kslot = numbv(2)                  " FSTW copy 1-12, NOT the sector"
+         IF ( numbv(3) .ge. 1 .and. numbv(3) .le. 3 ) sensor = mapping(numbv(3))
+         IF ( kslot .ge. 1 .and. kslot .le. 12 ) then
+            IF ( kslot .le. 6 ) then
+               kslot = 2*(kslot-1)
+            ELSE
+               kslot = 2*(kslot-7) + 1
+            ENDIF
+            IF ( disk .eq. 5 ) kslot = kslot + 1
+            sector = mod( kslot, 12 )
+            wedge  = sector + 1
+         ENDIF
 
       ENDIF
+
+! The two blocks below are the pre-2020 wedge model.  Nothing in
+! StarVMC/Geometry builds FTIS or FTOS any more, so they are left exactly as they
+! were, un-normalised wedge digit included.
 
       "Inner wedge assembly (deprecated geometry model)"
       IF (cd=='FTIS') then
@@ -1487,19 +1545,6 @@ c          write (*,*) csys, volume_id
       sensor= numbv(3) "There are 2+1 sensors" 
                        "1=inner wedge, 2,3=outer wedge"
 
-      ENDIF
-
-
-     IF ( istat>=0 .and. fstg_version .ge. 1.2 ) then "misaligned geometry"
-
-         ! loop over 3 disks
-         ! loop over 12 wedges
-         ! place 3 instances of FTUS
-
-         disk = ( (numbv(1)-1)  / 36 ) + 4
-         wedge = mod((( numbv(1)-1 ) / 3 ), 12 ) + 1
-         sensor = mod((numbv(1)-1),3) + 1
-         
       ENDIF
 
      g2t_fst_volume_id = 1000*disk + 10*wedge + sensor   
