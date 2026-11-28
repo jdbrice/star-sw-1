@@ -88,11 +88,24 @@ WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
      the lane the forward alignment MC uses.
 
      So neither routing the sim through StFstDb nor copying its table into
-     StFstDb is a fix. Switch on what g2t switches on --
-     /DETM/FSTM/FSTG.version >= 1.2 -- so the decode cannot drift from the
-     producer of the number it decodes. This PR leaves the mapping in place and
-     documents all of it in the code, including on the measured table in the
-     header, which until now read as if it were universal.
+     StFstDb is the right fix. g2t already normalises the DISK digit (4-6 in both
+     branches) and the SENSOR digit (that is what mapping(3) = (/2,3,1/) is for,
+     and Geant4star's AgMLFstVolumeId.h uses the same {2,3,1}) -- it just does
+     not normalise the WEDGE. The fix is to finish that job in
+     g2t_fst_volume_id, emitting the phi SECTOR consistently, and leave the
+     geometry-independent sector -> module step in StFstDb::moduleFromSector()
+     where it already is. Then no consumer needs a geometry switch at all.
+     Drafted to Jason -- it is his section of g2t -- in
+     Jason_g2t_fst_volume_id.txt. Not sent yet.
+
+     ONE WRINKLE THAT MAKES IT HIS CALL, not ours: on the starsim path
+     volume_id is recomputed at reco time from NUMBV (g2r_get.F:36), so a g2t
+     change repairs old and new samples alike. On the GEANT4STAR path there is
+     no .fzd and the volume_id is the only thing preserved, so changing the
+     convention does NOT retroactively fix existing output and new code reading
+     old output would misinterpret it. AgMLFstVolumeId.h also implements only
+     the hierarchical branch, with no FSTG switch, so it cannot produce a
+     correct id for the misaligned modules in the first place.
 
      ONE THING TO REPORT UPSTREAM while in here: that guard is
      "IF ( istat>=0 .and. fstg_version .ge. 1.2 )" at g2t_volume_id.g:1493, but
@@ -119,12 +132,16 @@ WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
 
 FOLLOW-UP PRs THIS ONE IMPLIES
 
-  a) "the GEANT wedge -> module map follows the FSTG version, like g2t does".
-     One owner, switching on /DETM/FSTM/FSTG.version >= 1.2 exactly as
-     g2t_volume_id.g does, so the decode and the encoder cannot drift and a new
-     FSTM config is handled by construction. Both hardcoded tables then go. This
-     is the real fix and it is worth doing before any more FST MC is believed on
-     y2022c.
+  a) normalise the WEDGE digit in g2t_fst_volume_id, to the phi sector, so it
+     means the same thing on both FSTM layouts -- finishing the normalisation the
+     disk and sensor digits already have. Then StFstDb does sector -> module once
+     for everyone, the three hardcoded mappings collapse, and nothing downstream
+     needs a geometry switch. Needs Jason: it is his csys=='fts' section, and
+     Geant4star persists volume_id so it needs a compatibility story.
+     Draft: Jason_g2t_fst_volume_id.txt. Worth settling before more FST MC is
+     believed on y2022c.
+     (Fallback if g2t cannot move: an StFstDb flag keyed on FSTG.version, kept in
+     todo_local_geometry_hunt.txt.)
   b) "make the StFstDb volume_id decoders static". They use no member state, so
      StFwdHitLoader and StFwdClosureMaker -- which have no StFstDb instance --
      can then use them, and item 3 above closes.
