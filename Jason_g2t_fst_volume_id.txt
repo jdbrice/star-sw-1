@@ -1,13 +1,55 @@
-DRAFT to Jason Webb -- g2t_fst_volume_id: the wedge digit is not normalised
-akio + Claude, 2026-11-28.  Not sent.
+TO Jason Webb -- FST g2t volume_id.  Two forms in this file:
+  (A) THE NOTE TO SEND, below, once the PRs are up Monday 2026-11-30.
+  (B) the full write-up after it, as reference -- NOT to send. Everything in it
+      is already in the PR bodies, and akio adds Jason as a reviewer on both
+      PRs, so the PR threads are the conversation. (He is a code owner on the
+      g2t one anyway: `pams/sim(/.*)? @akio @jwebb` in .gitea/CODEOWNERS.)
+      Keep (B) for when he asks for the measurements.
+akio + Claude, 2026-11-28.
+================================================================================
+(A) THE NOTE
 ================================================================================
 
 Hi Jason,
 
-We hit something while consolidating the forward geometry code and I think it is
-yours to arbitrate, because it sits in g2t and in AgML rather than in our makers.
-We have a patch ready for both halves -- details at the end -- but I would rather
-you looked at it before it goes anywhere near a pull request.
+Two PRs in your area, both about the FST g2t volume_id. The wedge digit was the
+raw AGML copy number and the two FSTM layouts number copies differently, so one
+volume_id named two different physical sensors depending on which module built
+the geometry. The disk digit (4-6) and the sensor digit (mapping = 2,3,1) were
+already normalised across the two; these finish the job on the wedge by emitting
+the phi sector. Reasoning and measurements are in the PR bodies.
+
+  <PR-A link>  pams/sim/g2t/g2t_volume_id.g + StFstDb + our slow sim, vs main.
+               Also fixes a guard that read "istat>=0" -- istat is declared
+               nowhere in g2t_fst_volume_id and the function has no IMPLICIT
+               NONE in scope, so which branch ran was undefined.
+
+  <PR-C link>  StRoot/StGeant4Maker/AgMLFstVolumeId.h, against
+               geant4star-sl26x-branch. It only ever implemented the
+               hierarchical layout, so on the misaligned geometries the assert
+               on numbv[2] fires. Take it as a patch instead if a PR into that
+               branch is awkward -- StGeant4Maker is not in main, so it had
+               nowhere else to go.
+
+ONE QUESTION I COULD NOT ANSWER IN CODE. On the starsim path changing the
+convention is safe for old samples: g2r_get.F:36 recomputes volume_id from NUMBV
+at reco time with the sample's own geometry, so each sample takes the branch
+that matches it. On the Geant4 path there is no .fzd and volume_id is the only
+preserved quantity, so existing output keeps the old wedge digit with nothing
+marking it. What should the story be -- a version stamp alongside volume_id, a
+note that pre-change output is only valid with pre-change code, or something
+already on that path I do not know about? If the answer is "the convention
+cannot move", say so and we will put the FSTG-version switch in StFstDb instead;
+PR-A would then be withdrawn.
+
+And: happy for you to own the g2t change instead, since csys=='fts' is yours.
+
+akio
+
+================================================================================
+(B) REFERENCE -- the full write-up.  NOT to send; it is the PR bodies plus the
+    measurements, kept here for when he asks.
+================================================================================
 
 SHORT VERSION
 
