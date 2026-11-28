@@ -36,14 +36,26 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
 
     MOVES   StFstSlowSimMaker 249/251 (disk) and 345 (sensor). Both measured
             identical, 0/10000 over the whole volume_id domain. SHIPPED as PR-A.
-    BLOCKED StFstSlowSimMaker 322/323, the GEANT wedge. StFstDb's mapping
-            DISAGREES with the measured per-disk table for every wedge --
-            sector = (3-gw+12)%12 with no disk dependence, against gw 1-6 / 7-12
-            interleaved plus a rotation of the MIDDLE disk (volume_id digit 5). Same sector->module rule on both
-            sides, so a different sector is a different module: routing the sim
-            through StFstDb would move every simulated FST hit. StFstDb's version
-            has NO callers, so main is not wrong today -- but it has to be fixed
-            or withdrawn first, and that wants Daniel's eye.
+    BLOCKED StFstSlowSimMaker 322/323, the GEANT wedge -- and NOT because
+            either side is buggy. Read against the XML on 2026-11-28: the two
+            describe two different FSTM geometry MODULES.
+              FstmGeo (FSTMv1, FSTMon, FstmGeo.xml:845-876) places two loops of
+              six at alphaz = 15+30*2*iwedge and 15+30*(2*iwedge+1), each on its
+              own z layer with no explicit ncopy -> copies 1-6 on every other
+              sector, 7-12 interleaved. That is the slow sim's table. 14 of 17
+              tags use FSTMv1, including y2024 = sim.C's default.
+              FstmGeoM/SM (FSTMv1m, v1sm, v2m, v2sm, FstmGeoSM.xml:721,731)
+              places one loop of twelve at 75-30*iwedgem with
+              ncopy = 1+iwedgem+12*idisk -> sector = (3-gw+12)%12, no disk
+              dependence. That is StFstDb's formula. y2022c is FSTMv2m.
+            g2t_fst.F:49 only copies `volume` from G2R_GET_HIT, so AGML owns the
+            numbering outright. Same sector->module rule on both sides, so a
+            different sector is a different module: each hardcoded table is
+            silently wrong on the other geometry. The slow sim is therefore
+            WRONG ON y2022c, the forward alignment MC lane.
+            FIX: neither routing nor copying. Build the gw -> sector map from
+            the geometry at InitRun; the phi of GEANT wedges 1 and 2 separates
+            the layouts (60 deg apart for FstmGeo, 30 for FstmGeoM).
     BLOCKED StFstFastSimMaker 204-206. That maker works in the 4-5-6 scheme on
             purpose: disk_index = disk-1 indexes FstGlobal::RMIN[]/RMAX[] whose
             entries 0-2 are the old 3-disk FTS radii and 3-5 the FST ones, and it
@@ -62,9 +74,14 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
   not 1-3, and the wedge accessor is a phase-shifted module, not the GEANT
   wedge. Two of the four FST sites wanted the raw digit.
 
-  PREREQUISITE PR, now the real next step: "StFstDb: correct the GEANT-wedge
-  mapping and make the volume_id decoders static". It unblocks three of the four
-  blocked groups above.
+  PREREQUISITE PRs, now the real next step:
+    a) "the GEANT wedge -> phi sector map comes from the geometry, not a table"
+       -- one owner, built at InitRun from the placed copies, correct for
+       FstmGeo and FstmGeoM alike. Both hardcoded tables then go. Worth doing
+       before more FST MC is believed on y2022c.
+    b) "make the StFstDb volume_id decoders static" -- no member state is used,
+       and it unblocks StFwdHitLoader/StFwdClosureMaker, which hold no instance.
+  Together they unblock three of the four blocked groups above.
 
 TIER 2 -- THE OWNER DOES NOT EXIST UPSTREAM; THE PR ADDS IT AND ROUTES CALLERS
 

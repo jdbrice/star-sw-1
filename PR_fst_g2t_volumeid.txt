@@ -4,14 +4,14 @@ akio + Claude, 2026-11-28.
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -2 fwd-fst-g2t-volumeid     # f008fe161c
+    git log --oneline -2 fwd-fst-g2t-volumeid     # a823de42db
     git push star fwd-fst-g2t-volumeid
     # open against MAIN
 
-2 commits, 4 files, +44/-36, branched from main at 4f70cd94fb.
+2 commits, 4 files, +62/-37, branched from main at 4f70cd94fb.
 
-    66758014e6  the FST slow sim takes the volume_id digits from StFstDb
-    f008fe161c  two one-line fixes found while integrating  <- droppable
+    b5bbb9aefc  the FST slow sim takes the volume_id digits from StFstDb
+    a823de42db  two one-line fixes found while integrating  <- droppable
 
 Collision-checked against every open fwd-* branch on the morning of 11-28:
 StFstSlowSimMaker.cxx is touched by NO open PR, and neither is
@@ -42,38 +42,44 @@ it is the stricter behaviour.)
 
 WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
 
-  1. moduleFromVolumeId() STAYS LOCAL, and this is the important one.
-     StFstDb maps the GEANT wedge as
+  1. moduleFromVolumeId() STAYS LOCAL -- and the reason changed once the XML and
+     g2t were read, so the earlier draft of this file was wrong. The two
+     implementations do not disagree because one is buggy. They describe two
+     DIFFERENT FSTM geometry modules:
 
-         sector = (3 - gWedge + 12) % 12          -- no disk dependence
+       FstmGeo (FSTMv1, FSTMon) -- StarVMC/Geometry/FstmGeo/FstmGeo.xml:845-876
+         two loops of six, alphaz = 15+30*2*iwedge and 15+30*(2*iwedge+1), each
+         loop on its own z layer, NO explicit ncopy -- so AGML numbers copies
+         1-6 on every other sector and 7-12 interleaved. That is the slow sim's
+         table. 14 of the 17 tags in StarGeo.xml use FSTMv1, y2024 among them,
+         and y2024 is sim.C's default.
 
-     while the table measured on the geometry in use (summary_20261017.txt, and
-     the comment over the method) is
+       FstmGeoM / FstmGeoSM (FSTMv1m, FSTMv1sm, FSTMv2m, FSTMv2sm)
+         -- FstmGeoSM.xml:721,731  one loop of twelve,
+         wedge_zrot = 75.0-30.0*iwedgem, ncopy = 1+iwedgem+12*idisk. Phi is
+         then 75 - 30*(gw-1), i.e. sector = (3 - gWedge + 12) % 12 with no disk
+         dependence -- EXACTLY StFstDb's formula. The misaligned tags build this,
+         and y2022c -- the forward-MC lane -- is one of them (FSTMv2m).
 
-         digit 4 = disk 1 (z 151.750)  gw 1-6 -> sectors 0,2,4,6,8,10
-                                       gw 7-12 -> 1,3,5,7,9,11
-         digit 5 = disk 2 (z 165.248)  gw 1-6 -> sectors 1,3,5,7,9,11
-                                       gw 7-12 -> 2,4,6,8,10,0
-         digit 6 = disk 3 (z 178.781)  same as digit 4
+     g2t does not arbitrate: g2t_fst.F:49 just copies `volume` from
+     G2R_GET_HIT('fst'), so the numbering is entirely AGML's.
 
-     NOTE those 4-6 are the volume_id DISK DIGIT, not disk numbers -- there are
-     only three FST disks, 1-3 in StFstConsts (getDiskFromG2TVolumeId returns
-     diskDigit - 3). So: the two z layers of a disk interleaved in phi, and the
-     MIDDLE disk rotated by one sector relative to the outer two.
-     Both then apply the SAME sector -> module rule,
-     min(kFstphiStart, kFstphiStop) % 12 -- verified identical, the slow sim
-     builds mSectorToModule with it in InitRun and StFstDb::moduleFromSector()
-     loops it -- so a different sector IS a different module.
+     Both sides then apply the same sector -> module rule,
+     min(kFstphiStart, kFstphiStop) % 12 -- verified identical -- so a different
+     sector IS a different module. Whichever mapping is hardcoded is silently
+     wrong on the other geometry: the slow sim is right on FSTMv1 and wrong on
+     the misaligned tags; StFstDb is the reverse.
 
-     Routing the sim through StFstDb would therefore change the module of every
-     simulated FST hit, and moduleIn is not advisory: it is passed into
-     getStripsFromConsts() and the maker's own log says "volume_id wins" when it
-     disagrees with the phi guess.
+     NOTE what that means for us: the slow sim is currently wrong on y2022c,
+     which is the lane the forward alignment MC uses.
 
-     StFstDb's version has no callers, so nothing is wrong in main today. It
-     needs correcting (or withdrawing) in its own PR before this last duplicate
-     can go -- and that PR wants Daniel's eye, since the function came in with
-     the StFstDb work rather than from us.
+     So neither routing the sim through StFstDb nor copying the sim's table into
+     StFstDb is a fix. The mapping is a property of the geometry that was built
+     and has to come from the geometry: the phi of GEANT wedges 1 and 2 already
+     separates the two layouts, 60 degrees apart for FstmGeo against 30 for
+     FstmGeoM. This PR leaves the mapping where it is and documents all of the
+     above in the code, including on the measured table in the header, which
+     until now read as if it were universal.
 
   2. StFstFastSimMaker is NOT touched. It decodes the same digits at lines
      204-206, but it works in the 4-5-6 scheme on purpose: disk_index = disk - 1
@@ -92,13 +98,16 @@ WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
      the fix is to make them static, exactly as the sensorIndex family already
      is. That is an API change to merged code and belongs with item 1, not here.
 
-FOLLOW-UP PR THIS ONE IMPLIES
+FOLLOW-UP PRs THIS ONE IMPLIES
 
-  "StFstDb: correct the GEANT-wedge mapping and make the volume_id decoders
-  static". Fixes getModuleFromG2TVolumeId() to the measured per-disk table (or
-  withdraws it and getWedgeFromG2TVolumeId with it), and makes all four static so
-  callers without an instance can use them. Then items 1 and 3 above close, and
-  the remaining tier-1 sites in todo_local_geometry_hunt.txt can follow.
+  a) "the GEANT wedge -> phi sector map comes from the geometry, not a table".
+     One owner, built at InitRun by reading the placed FSTW/FTUS copies, so it is
+     right for FstmGeo and FstmGeoM alike and cannot go stale when a new FSTM
+     config appears. Both hardcoded tables then go. This is the real fix and it
+     is worth doing before any more FST MC is believed on y2022c.
+  b) "make the StFstDb volume_id decoders static". They use no member state, so
+     StFwdHitLoader and StFwdClosureMaker -- which have no StFstDb instance --
+     can then use them, and item 3 above closes.
 
 VERIFIED
 
