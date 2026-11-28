@@ -6,6 +6,8 @@ Hi Jason,
 
 We hit something while consolidating the forward geometry code and I think it is
 yours to arbitrate, because it sits in g2t and in AgML rather than in our makers.
+We have a patch ready for both halves -- details at the end -- but I would rather
+you looked at it before it goes anywhere near a pull request.
 
 SHORT VERSION
 
@@ -18,15 +20,21 @@ the other.
 WHAT THE TWO LAYOUTS ARE
 
   FstmGeo (FSTMv1, FSTMon), FstmGeoS (FSTMv1s)   FSTG version 1.0 / 1.1
-      FstmGeo.xml:845-876 places FSTW in TWO loops of six,
+      FSTM/FSTD/FSTW/FTUS. FstmGeo.xml:844-878 places FSTW in TWO loops of six,
       alphaz = 15+30*2*iwedge and 15+30*(2*iwedge+1), each loop on its own z
       layer, with no explicit ncopy. AGML therefore numbers copies 1-6 on every
-      other phi sector and 7-12 interleaved between them.
+      other phi sector and 7-12 interleaved between them. And FSTD_5 carries its
+      own <Rotation alphaz="30"/> (FstmGeo.xml:825-827), so the MIDDLE disk is
+      walked on by one more sector than the other two -- the wedge digit's
+      meaning depends on the disk as well as on the module.
 
   FstmGeoM (FSTMv1m, FSTMv2m), FstmGeoSM (FSTMv1sm, FSTMv2sm)   FSTG 1.2 / 1.3
-      FstmGeoSM.xml:721,731 places ONE loop of twelve,
-      wedge_zrot = 75.0-30.0*iwedgem with ncopy = 1+iwedgem+12*idisk, so phi is
-      monotonic in the copy number: phi = 75 - 30*(wedge-1).
+      FTUS is placed directly in FSTM, 108 copies,
+      ncopy = isensor + 3*iwedgem + 36*idisk (FstmGeoM.xml:884-900), with
+      wedge_zrot = 75.0 - 30.0*iwedgem, so phi is monotonic in the copy number
+      and there is no per-disk rotation. FSTD is not built at all (commented out
+      at FstmGeoM.xml:40, FstmGeoSM.xml:35) and FSTW is off the path to FTUS, so
+      the branch numbering has a single level.
 
 g2t_volume_id.g already knows this and switches on it:
 
@@ -44,11 +52,12 @@ and 2,3 the outer halves on both paths. Only the wedge digit is left as the raw
 copy number, whose phi ordering is a property of the module that happened to
 build the geometry.
 
-The consequence is a correctness trap rather than an inconvenience. The phi
-sector of a wedge is
+The consequence is a correctness trap rather than an inconvenience. Taking
+sector = floor(phi/30deg), the phi sector of a wedge is
 
-      FSTG <  1.2    sector(1..6)  = 0,2,4,6,8,10     sector(7..12) = 1,3,5,7,9,11
-      FSTG >= 1.2    sector(gw)    = (3 - gw + 12) % 12
+      FSTG <  1.2    copies 1-6  -> 0,2,4,6,8,10    copies 7-12 -> 1,3,5,7,9,11
+                     and +1 on the middle disk (FSTD_5's own 30 degrees)
+      FSTG >= 1.2    sector(gw)  = (3 - gw + 12) % 12, same on all three disks
 
 Both are then turned into a reco module by the same rule,
 min(kFstphiStart, kFstphiStop) % 12, so a different sector is a different module.
@@ -68,8 +77,8 @@ WHAT WE PROPOSE
 Finish the normalisation that disk and sensor already have: make the wedge digit
 mean the same thing in both branches, inside g2t_fst_volume_id.
 
-We think the right target is the PHI SECTOR (0-11, or 1-12 if you prefer to keep
-the digit non-zero), not the reco module, because:
+We think the right target is the PHI SECTOR, emitted as sector+1 so the digit
+stays 1-12, rather than the reco module, because:
 
   * the copy-number -> sector step is the ONLY geometry-dependent half, and g2t
     is where the geometry version is already known;
@@ -77,13 +86,50 @@ the digit non-zero), not the reco module, because:
     kFstphiStart/kFstphiStop, which are C++ StFstConsts -- awkward to reach from
     Fortran, and already implemented once in StFstDb::moduleFromSector().
 
-So g2t would emit (disk, sector, sensor) consistently and StFstDb would do
-sector -> module once, for everyone. Downstream then needs no geometry switch at
-all, and the three hardcoded mappings above collapse into nothing.
+So g2t emits (disk, sector, sensor) consistently and StFstDb does sector ->
+module once, for everyone. Downstream then needs no geometry switch at all, and
+the three hardcoded mappings above collapse into nothing.
+
+On the starsim path this is safe for existing samples, which is the point that
+persuaded us: volume_id is not in the .fzd. g2r_get.F:36 recomputes it from
+NUMBV at reconstruction time, with the sample's own geometry loaded, so old and
+new samples both take the branch that matches them. There is nothing to migrate
+and no flag to plumb.
+
+WHAT WE HAVE WRITTEN, FOR YOU TO SHOOT AT
+
+Two branches on the STAR Gitea, neither with a PR open:
+
+  fwd-fst-g2t-volumeid            (base main)
+      pams/sim/g2t/g2t_volume_id.g -- both branches end at the phi sector; the
+      FTUS decode turned into if / else-if; the istat typo below fixed.
+      StFstDb::getModuleFromG2TVolumeId() -- reads sectorDigit-1 instead of
+      (3-gw+12)%12; sector -> module unchanged.
+      StFstSlowSimMaker -- its hardcoded table deleted, calls StFstDb.
+
+  fwd-fst-volumeid-geant4star     (base geant4star-sl26x-branch)
+      AgMLFstVolumeId.h -- both layouts, emitting the same sector digit, with
+      the layout taken from whether gGeoManager holds a volume named FSTD. We
+      used that rather than your StarGeometry::HasDetector() test (as in
+      AgMLTpcVolumeId) so the header does not have to pull in StarGeo.h and
+      enumerate tags -- but if you would rather it matched AgMLTpcVolumeId we
+      will change it.
+
+Checked, not argued:
+  * the closed forms against the alphaz the XML places each wedge at, over all
+    72 (layout, disk, copy) combinations: 0 mismatches, and each disk covers
+    sectors 0-11 exactly once in both layouts;
+  * the compiled AgMLFstVolumeId::id() over every copy number of both layouts:
+    108 ids each, 108 distinct, and for all 108 physical sensors -- (disk, phi
+    sector, inner/outer1/outer2) taken from the XML, not from the code under
+    test -- the two layouts return the SAME id, 0 disagreements;
+  * our slow sim's hardcoded table, which akio measured on an FSTMv1 tag with a
+    2pi electron gun, turns out to be arithmetically identical to what we put in
+    the < 1.2 branch. Two independent readings of the same geometry agreeing.
 
 TWO THINGS WE CANNOT SETTLE WITHOUT YOU
 
-1. Geant4star. StRoot/StGeant4Maker/AgMLFstVolumeId.h implements only the
+1. Geant4star compatibility. The existing AgMLFstVolumeId.h implements only the
    hierarchical form --
 
        int disk = numbv[0]; int wedge = numbv[1];
@@ -92,38 +138,45 @@ TWO THINGS WE CANNOT SETTLE WITHOUT YOU
 
    -- with no FSTG switch, so as far as we can see it cannot produce a correct
    volume_id for the misaligned modules at all: those place FTUS flat in FSTM, so
-   there is no numbv[1]/numbv[2] to read and the assert on numbv[2] would fire.
-   More importantly, in the Geant4 path there is no .fzd and the volume_id is the
-   only thing preserved, so unlike the starsim path -- where g2r_get.F:36
-   recomputes volume_id from NUMBV at reco time, which is why a g2t change there
-   repairs old and new samples alike -- changing the convention does NOT
-   retroactively fix existing Geant4star output, and new code reading old output
-   would misinterpret it. That needs a compatibility story and it is your call
-   what it should be.
+   numbv[1] and numbv[2] are never written and the assert on numbv[2] fires (or,
+   with NDEBUG, mapping[] is indexed out of range). Our patch fixes that part
+   outright.
 
-2. A likely typo while we are in the file. g2t_volume_id.g:1493 reads
+   The part we cannot decide is the OLD OUTPUT. On the Geant4 path there is no
+   .fzd and volume_id is the only preserved quantity, so unlike starsim a
+   convention change does not repair existing files, and new code reading old
+   output would misinterpret the wedge digit. What should the story be -- a
+   version stamp written alongside volume_id, a note that pre-change Geant4star
+   output is only valid with pre-change code, or something that already exists
+   on that path that we do not know about?
+
+2. A typo we fixed while in the file, which you may want to look at separately
+   because it is independent of all the above. g2t_volume_id.g:1493 read
 
        IF ( istat>=0 .and. fstg_version .ge. 1.2 ) then
 
-   but istat is assigned nowhere in the file -- the USE two lines above sets
-   ifst. So the "did the FSTG structure load" half of the guard is not testing
-   anything. Benign while an unassigned integer is zero, but it means a failed
-   load falls through to reading fstg_version anyway.
+   istat is declared nowhere in g2t_fst_volume_id, and that function has no
+   IMPLICIT NONE in scope -- the one at line 266 is inside g2t_volume_id itself,
+   a different scoping unit. So it was an implicitly typed local read before it
+   was ever written, and which branch ran was undefined rather than merely
+   unchecked. The USE two lines above sets ifst. (Note 'first' is never set
+   .false., which is what keeps ifst valid: ifst has no SAVE, so clearing
+   'first' would bring the undefined read straight back.)
 
 QUESTIONS
 
   * Do you agree the wedge digit should be normalised, and is the phi sector the
-    right common meaning?
-  * How do you want Geant4star handled -- the same switch in AgMLFstVolumeId, a
-    version stamp written alongside volume_id, or something else? What already
-    exists for this on that path?
+    right common meaning? If you would rather it were the reco module we can do
+    that instead, but it needs kFstphiStart/kFstphiStop in Fortran.
+  * How do you want the Geant4star OLD OUTPUT handled?
   * Is there any consumer of the FST volume_id outside the forward code that we
-    should check before the wedge digit changes value?
-  * Shall we prepare the g2t change, or would you rather own it since the
-    csys=='fts' section is yours?
+    should check before the wedge digit changes value? We have swept StFst*,
+    StFwd* and StFcs* and found three, all listed above.
+  * Would you rather own the g2t change, since csys=='fts' is your section? The
+    branches are there either way -- take them, rewrite them, or tell us to open
+    PRs.
 
-Happy to send the measurements behind any of the above -- the sector tables are
-read straight off the XML and we have an exhaustive A/B over the volume_id domain
-for the disk and sensor digits, which do agree between the two branches today.
+Happy to send any of the measurements; the scripts are in our tree as
+script/fstVolumeIdCheck.py and script/fstVolumeIdDump.cxx.
 
 akio

@@ -1,170 +1,242 @@
-PR-A: FWDTRK -- the FST slow sim takes the volume_id digits from StFstDb
+PR-A: FWDTRK -- g2t_fst_volume_id means the same thing on both FSTM layouts
 akio + Claude, 2026-11-28.
 
-BUILT, NOT PUSHED.  Branch in the PR staging tree:
+BUILT, NOT PUSHED.  Three branches came out of this, in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -2 fwd-fst-g2t-volumeid     # d09018da1e
-    git push star fwd-fst-g2t-volumeid
-    # open against MAIN
 
-2 commits, 4 files, +62/-37, branched from main at 4f70cd94fb.
+    git log --oneline -2 fwd-fst-g2t-volumeid        # ac2c510a8e   -> MAIN
+    git push -f star fwd-fst-g2t-volumeid            # -f: the tip was rewritten
 
-    89c031021b  the FST slow sim takes the volume_id digits from StFstDb
-    d09018da1e  two one-line fixes found while integrating  <- droppable
+    git log --oneline -1 fwd-small-fixes             # 140e879f10   -> MAIN
+    git push star fwd-small-fixes
 
-Collision-checked against every open fwd-* branch on the morning of 11-28:
-StFstSlowSimMaker.cxx is touched by NO open PR, and neither is
-StEventUtilities/StEventHelper.cxx or StFcsTrackMatchMaker.cxx. main has not
-moved since 11-24 (still 4f70cd94fb), so nothing merged over the long weekend.
+    git log --oneline -1 fwd-fst-volumeid-geant4star # e79e5f1f18
+    git push star fwd-fst-volumeid-geant4star        # -> GEANT4STAR-SL26X-BRANCH
 
+fwd-fst-g2t-volumeid was already pushed once, at d09018da1e, with no PR opened.
+The rewrite drops that tip commit and adds the g2t work, so it needs --force.
+
+  PR-A   fwd-fst-g2t-volumeid        5 files, +134/-102, base main 4f70cd94fb
+         ac2c510a8e  g2t_fst_volume_id means the same thing on both FSTM layouts
+         89c031021b  the FST slow sim takes the volume_id digits from StFstDb
+
+  PR-B   fwd-small-fixes             2 files, +1/-2, base main 4f70cd94fb
+         140e879f10  two one-line fixes found while integrating the forward code
+         Split out of PR-A because neither file is forward-package code.
+
+  PR-C   fwd-fst-volumeid-geant4star 1 file, +87/-10
+         e79e5f1f18  AgMLFstVolumeId handles both FSTM layouts, emits the sector
+         CANNOT target main: StGeant4Maker is not in main at all. Base is
+         star/geant4star-sl26x-branch (e83b24c6e3, 2026-11-17, the newest of the
+         three geant4star branches). Jason's branch, so his call whether it goes
+         in as a PR or he takes the patch.
+
+Collision-checked against every open PR head on 11-28 (all refs/pull/*/head
+fetched and diffed against main): pams/sim/g2t/g2t_volume_id.g and
+StRoot/StFstSimMaker/* are touched by NO open PR. StFstDb.{h,cxx} is touched
+only by #41, and this change stays clear of it -- see THE #41 BOUNDARY below.
+main has not moved since 11-24 (still 4f70cd94fb).
+
+================================================================================
 WHAT IT DOES
+================================================================================
 
-StFstDb already owns the FST g2t volume_id decode -- getDiskFromG2TVolumeId(),
-getModuleFromG2TVolumeId(), getWedgeFromG2TVolumeId(),
-getSensorFromG2TVolumeId(), all four in main -- and NOTHING in the tree calls any
-of them. StFstSlowSimMaker decoded the digits for itself. Two of the three move:
+The wedge digit of the FST g2t volume_id was the raw AGML copy number, and the
+two FSTM layouts number their copies differently, so ONE volume_id named TWO
+different physical sensors depending on which geometry produced it. g2t now
+emits the PHI SECTOR instead, in both branches.
 
-  disk    volume_id/1000, the 4-6 guard and the -3 to StFstConsts numbering are
-          exactly getDiskFromG2TVolumeId(). The gate becomes "disk < 1".
-  sensor  the private sensorFromVolumeId() was the same mapping as
-          getSensorFromG2TVolumeId() (digit 1 -> 0, 2 -> 1, 3 -> 2); deleted.
+That finishes a normalisation that was already two thirds done: the disk digit
+is 4,5,6 in both branches, and the sensor digit is normalised by
+mapping(3) = (/2,3,1/) -- Geant4star's AgMLFstVolumeId.h even uses the same
+{2,3,1} -- so digit 1 is the inner sensor on both paths. The wedge was the one
+left raw.
 
-MEASURED, over the whole input domain, both paths in one process:
+  volume_id = 1000*disk + 10*(sector+1) + sensor
+              disk    4, 5, 6   (historical; there are three disks)
+              sector  floor(phi/30deg), emitted +1 so the digit stays 1-12
+              sensor  1 inner, 2 and 3 the two halves of the outer
 
-    10000 volume_id values
-      disk   decode   0 disagreements
-      sensor decode   0 disagreements on the 3000 that pass the disk guard
+THE TWO LAYOUTS, read off the XML
 
-(StFstDb additionally validates the disk digit inside the sensor decode, which
-the inline version did not. Unreachable here -- the disk gate runs first -- and
-it is the stricter behaviour.)
+  FSTG < 1.2   FstmGeo 1.0 (FSTMv1, FSTMon), FstmGeoS 1.1 (FSTMv1s)
+               FSTM/FSTD/FSTW/FTUS, so numbv is (FSTD copy, FSTW copy, FTUS
+               copy). FSTW carries NO ncopy and is placed in two loops of six,
+               alphaz = 15+30*2*iwedge and 15+30*(2*iwedge+1)
+               (FstmGeo.xml:844-878), so the copy number INTERLEAVES phi; and
+               FSTD_5 carries its own 30 degree rotation (FstmGeo.xml:825-827),
+               which walks the middle disk on by one sector.
+               14 of 17 tags in StarGeo.xml are FSTMv1, y2024 -- sim.C's
+               default -- among them.
 
-WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
+  FSTG >= 1.2  FstmGeoM 1.2 (FSTMv1m, FSTMv2m), FstmGeoSM 1.3 (FSTMv1sm,
+               FSTMv2sm) -- the MISALIGNED geometries, the only FST ones that
+               carry <Misalign> tags at all. FTUS is placed FLAT in FSTM, 108
+               copies, ncopy = isensor + 3*iwedgem + 36*idisk, wedge at
+               alphaz = 75 - 30*iwedgem (FstmGeoM.xml:867-905). FSTD does not
+               exist and FSTW is off the path, so numbv has ONE entry.
+               y2022c -- the forward alignment MC lane -- is FSTMv2m.
 
-  1. moduleFromVolumeId() STAYS LOCAL -- and the reason changed twice as the
-     evidence came in, so earlier drafts of this file were wrong. The two
-     implementations do not disagree because one is buggy: they are the two
-     branches of g2t's own switch.
+WHY IT IS SAFE TO CHANGE WHAT THE DIGIT MEANS
 
-     WHICH g2t TABLE IS LIVE. All four FST consumers -- StFstSlowSimMaker,
-     StFstFastSimMaker, StFwdHitLoader, StFwdClosureMaker -- read
-     g2t_fts_hit, not g2t_fst_hit. g2t_fst.F's AddHits line is commented out, so
-     g2t_fst_hit is never filled; that is what PR #40 was about, and why it had
-     to fill xlocal in g2t_fts.F. g2t_fts.F:11-16 collects seven subsystems and
-     the live FST one is FSTM/FTUS. For volume_id it makes no difference:
-     g2t_volume_id.g dispatches BOTH csys=='fts' and csys=='fst' to the same
-     g2t_fst_volume_id(numbv).
+volume_id is not stored in the .fzd. g2r_get.F:36 does
 
-     WHAT THAT FUNCTION DOES: g2t_fst_volume_id = 1000*disk + 10*wedge + sensor,
-     with the WEDGE decoded two ways on the FSTG version --
+    if (i.eq.0) volume = g2t_volume_id (Csys, NUMBV)
 
-       FSTG < 1.2    FstmGeo 1.0 (FSTMv1, FSTMon), FstmGeoS 1.1 (FSTMv1s)
-         wedge = numbv(2), the FSTW copy inside the disk. FstmGeo.xml:845-876
-         places FSTW in TWO loops of six, alphaz = 15+30*2*iwedge and
-         15+30*(2*iwedge+1), each loop on its own z layer, no explicit ncopy --
-         so copies 1-6 land on every other sector and 7-12 interleave. That is
-         the slow sim's table. y2024 -- sim.C's default -- is FSTMv1, which is
-         why the measurement in summary_20261017.txt found it.
+so it is recomputed at reconstruction time from NUMBV, which is what zebra
+keeps, with the sample's own geometry loaded. Old and new samples therefore both
+get the branch that matches them: no flag to plumb, no detection, no
+Init-vs-InitRun question.
 
-       FSTG >= 1.2   FstmGeoM 1.2 (FSTMv1m, FSTMv2m), FstmGeoSM 1.3 (v1sm, v2sm)
-         wedge = mod((numbv(1)-1)/3, 12) + 1, because FstmGeoSM.xml:731 places
-         FTUS FLAT in FSTM with ncopy = 1+3*iwedgem+36*idisk. The wedge is then
-         iwedgem+1 and wedge_zrot = 75.0-30.0*iwedgem, i.e.
-         sector = (3 - gWedge + 12) % 12 with no disk dependence -- exactly
-         StFstDb::getModuleFromG2TVolumeId(). y2022c is FSTMv2m.
+The one exception is StGeant4Maker: no .fzd, and volume_id is the only preserved
+quantity. That is PR-C, and it is why PR-C is not optional -- but also why it
+does not block PR-A, which only has to agree with whatever build it is in.
 
-     The FSTG values are filled per module: FstmGeo 1.0, FstmGeoS 1.1,
-     FstmGeoM 1.2, FstmGeoSM 1.3, so the >= 1.2 test selects precisely the two
-     flat-placement modules.
+================================================================================
+MEASURED
+================================================================================
 
-     Both sides then apply the same sector -> module rule,
-     min(kFstphiStart, kFstphiStop) % 12, so a different sector IS a different
-     module. Whichever mapping is hardcoded is silently wrong on the other
-     geometry: the slow sim is right on FSTMv1 and wrong on the misaligned tags,
-     StFstDb the reverse.
+1. The closed forms put into the Fortran, against the alphaz the XML actually
+   places each wedge at -- every (layout, disk, copy) combination:
 
-     NOTE what that means for us: the slow sim is currently wrong on y2022c,
-     the lane the forward alignment MC uses.
+       0 mismatches of 72
+       each disk covers sectors 0-11 exactly once, in BOTH layouts
 
-     So neither routing the sim through StFstDb nor copying its table into
-     StFstDb is the right fix. g2t already normalises the DISK digit (4-6 in both
-     branches) and the SENSOR digit (that is what mapping(3) = (/2,3,1/) is for,
-     and Geant4star's AgMLFstVolumeId.h uses the same {2,3,1}) -- it just does
-     not normalise the WEDGE. The fix is to finish that job in
-     g2t_fst_volume_id, emitting the phi SECTOR consistently, and leave the
-     geometry-independent sector -> module step in StFstDb::moduleFromSector()
-     where it already is. Then no consumer needs a geometry switch at all.
-     Drafted to Jason -- it is his section of g2t -- in
-     Jason_g2t_fst_volume_id.txt. Not sent yet.
+2. The real C++ decoder (PR-C's AgMLFstVolumeId::id()), run over every copy
+   number of both layouts, with the layout chosen the way the class chooses it
+   -- by whether gGeoManager holds a volume named FSTD, against a TGeoManager
+   built for the purpose:
 
-     ONE WRINKLE THAT MAKES IT HIS CALL, not ours: on the starsim path
-     volume_id is recomputed at reco time from NUMBV (g2r_get.F:36), so a g2t
-     change repairs old and new samples alike. On the GEANT4STAR path there is
-     no .fzd and the volume_id is the only thing preserved, so changing the
-     convention does NOT retroactively fix existing output and new code reading
-     old output would misinterpret it. AgMLFstVolumeId.h also implements only
-     the hierarchical branch, with no FSTG switch, so it cannot produce a
-     correct id for the misaligned modules in the first place.
+       108 ids per layout, 108 distinct
+       for all 108 PHYSICAL sensors -- (disk, phi sector, inner/outer1/outer2)
+       derived from the XML alphaz values, not from any code under test --
+       THE TWO LAYOUTS RETURN THE SAME ID.  0 disagreements.
+       every id decodes back to its own disk, sector and sensor role.
 
-     ONE THING TO REPORT UPSTREAM while in here: that guard is
-     "IF ( istat>=0 .and. fstg_version .ge. 1.2 )" at g2t_volume_id.g:1493, but
-     istat is assigned NOWHERE in the file -- the USE two lines above sets ifst.
-     It reads as a typo for ifst. Benign while an unassigned integer is 0, but it
-     means a failed FSTG load is not actually being checked.
+   Reproducible: script/fstVolumeIdCheck.py + script/fstVolumeIdDump.cxx, with
+   the build line in the script header.
 
-  2. StFstFastSimMaker is NOT touched. It decodes the same digits at lines
-     204-206, but it works in the 4-5-6 scheme on purpose: disk_index = disk - 1
-     indexes FstGlobal::RMIN[]/RMAX[], whose first three entries are the old
-     3-disk FTS radii and whose entries 3-5 are the FST ones, and it calls
-     fsihit->setLayer(disk) with 4-6. Substituting the 1-3 accessor would
-     silently read the wrong radii and set the wrong layer. Renumbering that
-     maker is a separate change with its own risk.
+3. The earlier A/B for the disk and sensor digits, which commit 89c031021b
+   rests on, both paths in one process, 10000 volume_id values:
+   0 disagreements on disk, 0 on sensor over the 3000 that pass the disk guard.
 
-  3. StFwdHitLoader:489 and StFwdClosureMaker:377 are NOT touched. Both do
-     d = volume_id/1000 and the loader then takes plane_id = d - 4, which IS
-     getDiskFromG2TVolumeId() - 1 and would gain a real range check (today
-     "plane_id > 3" lets a d = 7 through). But the four decoders are non-static
-     const members and neither site has an StFstDb instance -- they only use the
-     static StFstDb::sensorIndex(). The decoders use no member state at all, so
-     the fix is to make them static, exactly as the sensorIndex family already
-     is. That is an API change to merged code and belongs with item 1, not here.
+4. The slow sim's own hardcoded table, measured by akio on an FSTMv1 tag
+   (summary_20261017.txt), is ARITHMETICALLY IDENTICAL to what went into g2t's
+   < 1.2 branch:
+       sec = 2*((gw-1)%6) + (gw>6 ? 1 : 0);  if (disk digit == 5) sec += 1;
+   That is an independent confirmation of the new branch rather than a rewrite
+   of it -- two people reading the same geometry two different ways, agreeing.
 
-FOLLOW-UP PRs THIS ONE IMPLIES
+Built: cons +pams/sim/g2t, +StFstDbMaker, +StFstSimMaker all clean, and the
+generated g2t_volume_id.F read back against the arithmetic. Both changed C++
+files compile clean at -O2 -Werror, which is what CI uses.
 
-  a) normalise the WEDGE digit in g2t_fst_volume_id, to the phi sector, so it
-     means the same thing on both FSTM layouts -- finishing the normalisation the
-     disk and sensor digits already have. Then StFstDb does sector -> module once
-     for everyone, the three hardcoded mappings collapse, and nothing downstream
-     needs a geometry switch. Needs Jason: it is his csys=='fts' section, and
-     Geant4star persists volume_id so it needs a compatibility story.
-     Draft: Jason_g2t_fst_volume_id.txt. Worth settling before more FST MC is
-     believed on y2022c.
-     (Fallback if g2t cannot move: an StFstDb flag keyed on FSTG.version, kept in
-     todo_local_geometry_hunt.txt.)
-  b) "make the StFstDb volume_id decoders static". They use no member state, so
-     StFwdHitLoader and StFwdClosureMaker -- which have no StFstDb instance --
-     can then use them, and item 3 above closes.
+================================================================================
+ALSO IN g2t_volume_id.g -- TWO LATENT BUGS FOUND WHILE IN THERE
+================================================================================
 
-ONE THING A REVIEWER WILL ASK: THIS IS THE FIRST mFstDb USE IN Make()
+  1. The version guard read
 
-Before this commit mFstDb was dereferenced only in InitRun (getControl at 108,
+         IF ( istat>=0 .and. fstg_version .ge. 1.2 ) then
+
+     istat is declared NOWHERE in g2t_fst_volume_id, and that function has no
+     IMPLICIT NONE in scope (line 266's is inside g2t_volume_id itself, a
+     different scoping unit). So it was an implicitly typed local read before it
+     was ever written: which branch ran was undefined. The USE two lines above
+     sets ifst. Fixed.
+
+  2. The FTUS block ran BEFORE the version test and was then overwritten, so on
+     the flat layout it read mapping(numbv(3)) with numbv(3) never written -- one
+     element before a 3-element parameter array when that happened to be 0.
+     Fixed by turning the structure into if / else-if, which is also what makes
+     the two branches readable side by side.
+
+  Not changed, but worth knowing: 'first' is never set .false., so the USE runs
+  on every call. That is what KEEPS ifst valid -- ifst is a plain local with no
+  SAVE, so clearing 'first' would reintroduce exactly the undefined read that
+  bug 1 was. Commented in place.
+
+================================================================================
+WHAT THIS DELIBERATELY DOES NOT DO
+================================================================================
+
+  1. StFstFastSimMaker is NOT touched (akio's call, 11-28). It decodes the same
+     digits at lines 204-206, and it works in the 4-5-6 scheme on purpose:
+     disk_index = disk - 1 indexes FstGlobal::RMIN[]/RMAX[], whose entries 0-2
+     are the old 3-disk FTS radii and 3-5 the FST ones, and it calls
+     setLayer(disk) with 4-6. Checked what it does with the wedge digit: a
+     LOG_DEBUG and StRnDHit::setLadder(wedge), and NOTHING in the tree reads
+     that ladder back (grep for ladder() over StFwdTrackMaker, StFstUtil,
+     StFstHitMaker: no hits). So the normalisation relabels a field nobody
+     reads, and leaving this maker alone is safe rather than merely deferred.
+
+  2. StFwdHitLoader:489 and StFwdClosureMaker:377 are NOT touched, and the
+     reason is stronger than "no StFstDb instance". Measured on 11-28:
+
+       StFwdHitLoader passes d = volume_id/1000 into FwdHit as its vid, and
+       FwdHit.h:91-94 does _sector = sector_map[vid] with
+           sector_map = {0,0,0,0, 0,1,2, 0,0, 3,4,5,6,7}
+       so vid 4,5,6 -> sector 0,1,2. Feeding it the 1-3 numbering would give
+       sector_map[1..3] = 0,0,0 -- all three FST disks collapsing onto sector 0.
+       The 4-6 digit is LOAD-BEARING there; replacing the decode means changing
+       FwdHit too, which is tracker core and sits in the #49 / planar area.
+
+       StFwdClosureMaker's d is only logged (plane_id = d - 4 is commented out),
+       so the honest change there is to delete the variable and log volume_id --
+       a cleanup, not a geometry fix.
+
+     So: TOO WIDE for this PR, and not a no-op either way. Both are now recorded
+     in todo_local_geometry_hunt.txt with the sector_map finding attached.
+
+  3. The four StFstDb decoders are NOT made static -- see below.
+
+  4. StFstSlowSimMaker's own sector -> module table (InitRun, built from
+     kFstphiStart/kFstphiStop) is NOT routed through
+     StFstDb::moduleFromSector(), which is the same loop. Tried it: the method
+     is PRIVATE (StFstDb.h:264), and #41's hunk @@ -264,7 +347,8 @@ lands on
+     exactly those lines. Reverted, with a comment saying it is three lines once
+     #41 is in.
+
+================================================================================
+THE #41 BOUNDARY
+================================================================================
+
+#41 is open and rewrites StFstDb heavily (+108/-50 in the .h, +130/-12 in the
+.cxx). Checked hunk by hunk:
+
+  SAFE   StFstDb.cxx. #41's hunks start at lines 16, 212, 459, 516, 624. The
+         module decoder is at 63-85, well before the first body hunk, and the
+         comment block above it is ours alone.
+  SAFE   StFstDb.h lines 55-58, the doxygen block over the four declarations.
+         #41's first hunk is @@ -60,7 +60,11 @@, so its context begins at 60.
+  NOT    StFstDb.h lines 59-62, the four declarations themselves -- lines 60-62
+         are context in that hunk. Making them static touches them, so it WOULD
+         conflict. Held for the follow-up, which also needs 264 public.
+
+So this PR changes the module decoder's body and the comment above the
+declarations, and does not touch the declarations.
+
+================================================================================
+FOLLOW-UP, AFTER #41
+================================================================================
+
+  "make the StFstDb volume_id decoders static, and moduleFromSector public".
+  They use no member state. That then closes, in one small PR:
+    - StFstSlowSimMaker's InitRun table  -> moduleFromSector(), 25 lines to 3
+    - StFwdClosureMaker:377              -> delete the unused d
+    - StFwdHitLoader:489                 -> plane_id with a real range check,
+                                            IF FwdHit's sector_map is handled
+                                            in the same change
+
+================================================================================
+ONE THING A REVIEWER WILL ASK: THE FIRST mFstDb USE IN Make()
+================================================================================
+
+Before 89c031021b, mFstDb was dereferenced only in InitRun (getControl at 108,
 getMapping at 129); the volume_id arithmetic needed nothing. Now Make() calls
-through it. That is safe on the maker's existing contract -- InitRun returns
-kStErr on BOTH failure paths, no 'fst_db' dataset and a dataset holding no
-StFstDb, so Make() is not reached with a null pointer, and this is the same
-protection every other mFstDb use already relies on.
-
-The clean way to remove the question entirely is to make the four decoders
-static: they use no member state, so the maker would call
-StFstDb::getDiskFromG2TVolumeId(volume_id) with no instance at all, and
-StFwdHitLoader/StFwdClosureMaker could use them too. NOT folded in here on
-purpose: the declarations sit at StFstDb.h:59-62 and #41's first hunk is at
-line 63, so with git's three lines of context the two would almost certainly
-conflict. It belongs in the follow-up, after #41 lands or stacked on it.
-
-VERIFIED
-
-    cons +StFstSimMaker, +StEventUtilities, +StFcsTrackMatchMaker   clean
-    -O2 -Werror (the CI settings) on StFstSlowSimMaker.cxx          clean
-    exhaustive volume_id A/B                                        0 / 10000
+through it. Safe on the maker's existing contract: InitRun returns kStErr on
+BOTH failure paths -- no 'fst_db' dataset, and a dataset holding no StFstDb --
+so Make() is not reached with a null pointer, and this is the same protection
+every other mFstDb use already relies on. Making the decoders static removes the
+question entirely; see THE #41 BOUNDARY for why that is not folded in here.

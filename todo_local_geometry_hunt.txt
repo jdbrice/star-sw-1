@@ -36,7 +36,16 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
 
     MOVES   StFstSlowSimMaker 249/251 (disk) and 345 (sensor). Both measured
             identical, 0/10000 over the whole volume_id domain. SHIPPED as PR-A.
-    BLOCKED StFstSlowSimMaker 322/323, the GEANT wedge -- and NOT because
+    DONE 2026-11-28, branch fwd-fst-g2t-volumeid (commit ac2c510a8e), by
+            normalising at the source rather than by choosing a side. g2t now
+            emits the PHI SECTOR in both branches, StFstDb reads sectorDigit-1,
+            and moduleFromVolumeId() is deleted. Checked: 0 of 72 closed-form
+            mismatches against the XML alphaz, and 0 of 108 physical sensors
+            disagree between the layouts (script/fstVolumeIdCheck.py,
+            script/fstVolumeIdDump.cxx). The geant4star half is on
+            fwd-fst-volumeid-geant4star, since StGeant4Maker is not in main.
+            The analysis that got us there, kept for the record:
+    (WAS)   StFstSlowSimMaker 322/323, the GEANT wedge -- and NOT because
             either side is buggy. Read against the XML on 2026-11-28: the two
             describe two different FSTM geometry MODULES.
               FstmGeo (FSTMv1, FSTMon, FstmGeo.xml:845-876) places two loops of
@@ -72,12 +81,24 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
             entries 0-2 are the old 3-disk FTS radii and 3-5 the FST ones, and it
             calls setLayer(disk) with 4-6. The 1-3 accessor would read the wrong
             radii and set the wrong layer.
-    BLOCKED StFwdClosureMaker 377 and StFwdHitLoader 489. plane_id = d-4 IS
-            getDiskFromG2TVolumeId()-1 and would gain a real range check, but the
-            four decoders are non-static const members and neither site holds an
-            StFstDb instance -- they use only the static StFstDb::sensorIndex().
-            The decoders touch no member state, so the fix is to make them
-            static, like the sensorIndex family. API change to merged code.
+    BLOCKED StFwdClosureMaker 377 and StFwdHitLoader 489 -- and the reason is
+            BIGGER than "no StFstDb instance". MEASURED 2026-11-28:
+              StFwdHitLoader passes d = volume_id/1000 into FwdHit as its vid,
+              and FwdHit.h:91-94 does _sector = sector_map[vid] with
+                  sector_map = {0,0,0,0, 0,1,2, 0,0, 3,4,5,6,7}
+              so vid 4,5,6 -> sector 0,1,2. Handing it the 1-3 numbering gives
+              sector_map[1..3] = 0,0,0 and all three FST disks collapse onto
+              sector 0. The 4-6 digit is LOAD-BEARING. Replacing the decode
+              means changing FwdHit too -- tracker core, #49 / planar territory.
+              StFwdClosureMaker's d is ONLY logged (plane_id = d-4 is commented
+              out), so the honest change there is to delete the variable and log
+              volume_id. A cleanup, not a geometry fix.
+            Secondary blocker, still true: the four decoders are non-static const
+            members and neither site holds an StFstDb instance -- they use only
+            the static StFstDb::sensorIndex(). The decoders touch no member
+            state, so making them static is right; but it touches StFstDb.h
+            59-62, and lines 60-62 are CONTEXT in #41's first hunk
+            (@@ -60,7 +60,11 @@), so it conflicts until #41 lands.
 
   THE LESSON for tier 2 and anything else on this list: an owner existing
   upstream does NOT make a replacement mechanical. Check what the accessor
