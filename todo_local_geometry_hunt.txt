@@ -39,7 +39,7 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
     BLOCKED StFstSlowSimMaker 322/323, the GEANT wedge. StFstDb's mapping
             DISAGREES with the measured per-disk table for every wedge --
             sector = (3-gw+12)%12 with no disk dependence, against gw 1-6 / 7-12
-            interleaved plus a disk-5 rotation. Same sector->module rule on both
+            interleaved plus a rotation of the MIDDLE disk (volume_id digit 5). Same sector->module rule on both
             sides, so a different sector is a different module: routing the sim
             through StFstDb would move every simulated FST hit. StFstDb's version
             has NO callers, so main is not wrong today -- but it has to be fixed
