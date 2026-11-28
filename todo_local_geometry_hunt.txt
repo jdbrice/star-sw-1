@@ -87,9 +87,49 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
 
   PREREQUISITE PRs, now the real next step:
     a) "the GEANT wedge -> module map follows the FSTG version, like g2t does"
-       -- one owner switching on /DETM/FSTM/FSTG.version >= 1.2 exactly as
+       -- one owner switching on FSTG.version >= 1.2 exactly as
        g2t_volume_id.g does, so decode and encoder cannot drift. Both hardcoded
        tables then go. Worth doing before more FST MC is believed on y2022c.
+
+       SHAPE OF THE FIX, settled 2026-11-28. StFstDb already has the pattern:
+       EFstmConfig { kFstmPreMirror=1, kFstmAsInstalled=2 }, a static
+       setFstmConfig()/fstmConfig(), and mirrorAgmlLocalPhi() derived from it --
+       deliberately mirroring FSTG_fstmconfig in the XML, "so one word covers the
+       XML and the reco". The wedge layout is the SAME pattern on the OTHER field
+       of the same FSTG structure, FSTG.version:
+
+         StFstDb gains a second static flag, the FSTG version (or just the
+           boolean it implies, "flat FTUS placement");
+         getModuleFromG2TVolumeId() picks the sector map from it -- numbv(2)-style
+           interleaved for < 1.2, (3-gw+12)%12 for >= 1.2 -- and
+           getWedgeFromG2TVolumeId() becomes correct for free;
+         StFstSlowSimMaker deletes moduleFromVolumeId() and mSectorToModule and
+           calls StFstDb, which closes the last duplicate in this group.
+
+       IT IS ORTHOGONAL TO fstmConfig AND MUST NOT REUSE IT:
+         fstmConfig (1 vs 2)  = mounting parity / the mirror, i.e. FSTMv1* vs
+                                FSTMv2*, from FSTG_fstmconfig
+         the new flag         = flat vs hierarchical placement, i.e. the "m"
+                                modules (FstmGeoM 1.2, FstmGeoSM 1.3) vs
+                                FstmGeo 1.0 / FstmGeoS 1.1, from FSTG_version
+       FSTMv2m is v2 AND flat, FSTMv1 is v1 AND hierarchical, FSTMv1m is v1 AND
+       flat -- so neither determines the other.
+
+       WHO SETS IT is the one open choice:
+         (a) the chain/maker sets it from the geometry tag. Matches fstmConfig's
+             precedent -- but note NOBODY sets fstmConfig today, it rides on its
+             default, which is exactly how a flag like this gets forgotten.
+         (b) auto-detect at InitRun from TGeo and allow an explicit override.
+             The two layouts are structurally different, not just numerically:
+             the misaligned modules place FTUS directly in FSTM
+             (FstmGeoSM.xml:738-754, konly="ONLY"), the others nest FSTD -> FSTW
+             -> FTUS. So "does FSTM have FTUS daughters" answers it with no
+             plumbing. CONFIRM THIS ON A BUILT GEOMETRY before relying on it --
+             it is read off the XML so far, not off gGeoManager.
+       RECOMMEND (b) with a setter to override, and log the choice once at
+       InitRun. A wrong flag is silent and puts hits in the wrong 30 degree
+       wedge, the same class of hazard as fstmConfig putting them on the wrong
+       face -- so it deserves the same treatment.
     b) "make the StFstDb volume_id decoders static" -- no member state is used,
        and it unblocks StFwdHitLoader/StFwdClosureMaker, which hold no instance.
   Together they unblock three of the four blocked groups above.
