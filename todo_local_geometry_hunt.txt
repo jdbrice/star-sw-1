@@ -91,45 +91,61 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
        g2t_volume_id.g does, so decode and encoder cannot drift. Both hardcoded
        tables then go. Worth doing before more FST MC is believed on y2022c.
 
-       SHAPE OF THE FIX, settled 2026-11-28. StFstDb already has the pattern:
-       EFstmConfig { kFstmPreMirror=1, kFstmAsInstalled=2 }, a static
-       setFstmConfig()/fstmConfig(), and mirrorAgmlLocalPhi() derived from it --
-       deliberately mirroring FSTG_fstmconfig in the XML, "so one word covers the
-       XML and the reco". The wedge layout is the SAME pattern on the OTHER field
-       of the same FSTG structure, FSTG.version:
+       SHAPE OF THE FIX -- REVISED 2026-11-28 after akio asked "is there a
+       better way... fix g2t_fst_volume_id to mean the same thing over the 2
+       versions?". Yes, and it is better than the flag design below. NORMALISE AT
+       THE SOURCE.
 
-         StFstDb gains a second static flag, the FSTG version (or just the
-           boolean it implies, "flat FTUS placement");
-         getModuleFromG2TVolumeId() picks the sector map from it -- numbv(2)-style
-           interleaved for < 1.2, (3-gw+12)%12 for >= 1.2 -- and
-           getWedgeFromG2TVolumeId() becomes correct for free;
-         StFstSlowSimMaker deletes moduleFromVolumeId() and mSectorToModule and
-           calls StFstDb, which closes the last duplicate in this group.
+       WHY IT IS SAFE, and this is the linchpin: volume_id is NOT stored in the
+       .fzd. g2r_get.F:36 does
+           if (i.eq.0) volume = g2t_volume_id (Csys, NUMBV)
+       so it is COMPUTED AT RECO TIME from NUMBV, which is what zebra keeps.
+       Fixing g2t_fst_volume_id therefore applies uniformly to old and new
+       samples, and since the geometry loaded at reco time has to be the sample's
+       own, the right branch is already selected per sample. No flag to plumb, no
+       detection, no Init-vs-InitRun question at all.
 
-       IT IS ORTHOGONAL TO fstmConfig AND MUST NOT REUSE IT:
-         fstmConfig (1 vs 2)  = mounting parity / the mirror, i.e. FSTMv1* vs
-                                FSTMv2*, from FSTG_fstmconfig
-         the new flag         = flat vs hierarchical placement, i.e. the "m"
-                                modules (FstmGeoM 1.2, FstmGeoSM 1.3) vs
-                                FstmGeo 1.0 / FstmGeoS 1.1, from FSTG_version
-       FSTMv2m is v2 AND flat, FSTMv1 is v1 AND hierarchical, FSTMv1m is v1 AND
-       flat -- so neither determines the other.
+       WHAT TO NORMALISE TO: the PHI SECTOR, not the reco module. Both existing
+       implementations already end with the SAME sector -> module rule,
+       min(kFstphiStart, kFstphiStop) % 12, and that half is geometry
+       INDEPENDENT. Only the copy-number -> sector half depends on the geometry.
+       So put the geometry-dependent half where the geometry is known -- g2t,
+       which already switches on FSTG version -- and keep the sector -> module
+       half in StFstDb, which already has moduleFromSector(). Each side then does
+       the part it has the information for:
 
-       WHO SETS IT is the one open choice:
-         (a) the chain/maker sets it from the geometry tag. Matches fstmConfig's
-             precedent -- but note NOBODY sets fstmConfig today, it rides on its
-             default, which is exactly how a flag like this gets forgotten.
-         (b) auto-detect at InitRun from TGeo and allow an explicit override.
-             The two layouts are structurally different, not just numerically:
-             the misaligned modules place FTUS directly in FSTM
-             (FstmGeoSM.xml:738-754, konly="ONLY"), the others nest FSTD -> FSTW
-             -> FTUS. So "does FSTM have FTUS daughters" answers it with no
-             plumbing. CONFIRM THIS ON A BUILT GEOMETRY before relying on it --
-             it is read off the XML so far, not off gGeoManager.
-       RECOMMEND (b) with a setter to override, and log the choice once at
-       InitRun. A wrong flag is silent and puts hits in the wrong 30 degree
-       wedge, the same class of hazard as fstmConfig putting them on the wrong
-       face -- so it deserves the same treatment.
+           g2t_fst_volume_id   numbv -> disk(4-6), SECTOR, sensor(1-3)
+                               < 1.2  interleaved copies -> sector
+                               >= 1.2 (3 - gw + 12) % 12 -> sector
+           StFstDb             sector -> module, once, for everyone
+
+       Normalising to the module instead would need kFstphiStart/kFstphiStop --
+       C++ StFstConsts -- inside Fortran, which is why the sector is the right
+       cut point.
+
+       WHAT IT BUYS
+         one convention downstream, so StFstDb needs no switch and no new flag;
+         StFstSlowSimMaker drops moduleFromVolumeId() AND mSectorToModule;
+         StFstFastSimMaker's wedge = (volume_id%1000)/10 becomes meaningful --
+           today it is one of the two conventions and so is wrong on the other
+           geometry, the same bug a third time;
+         getWedgeFromG2TVolumeId() becomes module + (disk-1)*12 over a correct
+           module, for every geometry.
+
+       WHAT IT COSTS / NEEDS CARE
+         g2t_volume_id.g is pams/sim, shared simulation code, and the csys=='fts'
+           section is marked Jason Webb -- this wants his agreement, not just a
+           FWDTRK review. Social cost, not technical.
+         volume_id VALUES change for whichever geometries are renormalised, so
+           anything comparing raw volume_id numbers across releases notices. That
+           is the point -- they were inconsistent before -- but say it out loud.
+         while in there, the guard at g2t_volume_id.g:1493 reads
+           "istat>=0 .and. fstg_version .ge. 1.2" and istat is assigned nowhere;
+           the USE two lines up sets ifst. Looks like a typo, fix it in the same
+           commit.
+
+       FALLBACK if g2t cannot be touched: the StFstDb flag design, kept below for
+       the record.
 
        fstmConfig: DETECT, BUT USE IT DIFFERENTLY ON THE TWO PATHS.
        CORRECTED 2026-11-28 -- akio pushed back on "auto-detect because real data
