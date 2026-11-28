@@ -48,14 +48,25 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
               places one loop of twelve at 75-30*iwedgem with
               ncopy = 1+iwedgem+12*idisk -> sector = (3-gw+12)%12, no disk
               dependence. That is StFstDb's formula. y2022c is FSTMv2m.
-            g2t_fst.F:49 only copies `volume` from G2R_GET_HIT, so AGML owns the
-            numbering outright. Same sector->module rule on both sides, so a
+            g2t owns none of it either: g2t_volume_id.g dispatches BOTH
+            csys=='fts' and csys=='fst' to the same g2t_fst_volume_id, which
+            returns 1000*disk + 10*wedge + sensor and decodes the WEDGE on the
+            FSTG version -- < 1.2 takes numbv(2) (hierarchical, FstmGeo 1.0 /
+            FstmGeoS 1.1), >= 1.2 takes mod((numbv(1)-1)/3,12)+1 (flat,
+            FstmGeoM 1.2 / FstmGeoSM 1.3). So the two mappings in our code are
+            literally the two branches of that switch.
+            NOTE the live table is g2t_fts_hit: all four FST consumers read it,
+            and g2t_fst.F's AddHits is commented out so g2t_fst_hit is never
+            filled -- that is what PR #40 was about, and why xlocal had to be
+            filled in g2t_fts.F. Same sector->module rule on both sides, so a
             different sector is a different module: each hardcoded table is
             silently wrong on the other geometry. The slow sim is therefore
             WRONG ON y2022c, the forward alignment MC lane.
-            FIX: neither routing nor copying. Build the gw -> sector map from
-            the geometry at InitRun; the phi of GEANT wedges 1 and 2 separates
-            the layouts (60 deg apart for FstmGeo, 30 for FstmGeoM).
+            FIX: neither routing nor copying. Switch on what g2t switches on,
+            /DETM/FSTM/FSTG.version >= 1.2, so the decode cannot drift from the
+            encoder. (Latent, worth reporting: that guard reads
+            "istat>=0 .and. fstg_version .ge. 1.2" at g2t_volume_id.g:1493 but
+            istat is assigned nowhere -- the USE sets ifst. Looks like a typo.)
     BLOCKED StFstFastSimMaker 204-206. That maker works in the 4-5-6 scheme on
             purpose: disk_index = disk-1 indexes FstGlobal::RMIN[]/RMAX[] whose
             entries 0-2 are the old 3-disk FTS radii and 3-5 the FST ones, and it
@@ -75,10 +86,10 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
   wedge. Two of the four FST sites wanted the raw digit.
 
   PREREQUISITE PRs, now the real next step:
-    a) "the GEANT wedge -> phi sector map comes from the geometry, not a table"
-       -- one owner, built at InitRun from the placed copies, correct for
-       FstmGeo and FstmGeoM alike. Both hardcoded tables then go. Worth doing
-       before more FST MC is believed on y2022c.
+    a) "the GEANT wedge -> module map follows the FSTG version, like g2t does"
+       -- one owner switching on /DETM/FSTM/FSTG.version >= 1.2 exactly as
+       g2t_volume_id.g does, so decode and encoder cannot drift. Both hardcoded
+       tables then go. Worth doing before more FST MC is believed on y2022c.
     b) "make the StFstDb volume_id decoders static" -- no member state is used,
        and it unblocks StFwdHitLoader/StFwdClosureMaker, which hold no instance.
   Together they unblock three of the four blocked groups above.

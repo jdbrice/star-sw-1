@@ -4,14 +4,14 @@ akio + Claude, 2026-11-28.
 BUILT, NOT PUSHED.  Branch in the PR staging tree:
 
     cd ~/fcstrk13/star-sw
-    git log --oneline -2 fwd-fst-g2t-volumeid     # a823de42db
+    git log --oneline -2 fwd-fst-g2t-volumeid     # d09018da1e
     git push star fwd-fst-g2t-volumeid
     # open against MAIN
 
 2 commits, 4 files, +62/-37, branched from main at 4f70cd94fb.
 
-    b5bbb9aefc  the FST slow sim takes the volume_id digits from StFstDb
-    a823de42db  two one-line fixes found while integrating  <- droppable
+    89c031021b  the FST slow sim takes the volume_id digits from StFstDb
+    d09018da1e  two one-line fixes found while integrating  <- droppable
 
 Collision-checked against every open fwd-* branch on the morning of 11-28:
 StFstSlowSimMaker.cxx is touched by NO open PR, and neither is
@@ -42,44 +42,63 @@ it is the stricter behaviour.)
 
 WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
 
-  1. moduleFromVolumeId() STAYS LOCAL -- and the reason changed once the XML and
-     g2t were read, so the earlier draft of this file was wrong. The two
-     implementations do not disagree because one is buggy. They describe two
-     DIFFERENT FSTM geometry modules:
+  1. moduleFromVolumeId() STAYS LOCAL -- and the reason changed twice as the
+     evidence came in, so earlier drafts of this file were wrong. The two
+     implementations do not disagree because one is buggy: they are the two
+     branches of g2t's own switch.
 
-       FstmGeo (FSTMv1, FSTMon) -- StarVMC/Geometry/FstmGeo/FstmGeo.xml:845-876
-         two loops of six, alphaz = 15+30*2*iwedge and 15+30*(2*iwedge+1), each
-         loop on its own z layer, NO explicit ncopy -- so AGML numbers copies
-         1-6 on every other sector and 7-12 interleaved. That is the slow sim's
-         table. 14 of the 17 tags in StarGeo.xml use FSTMv1, y2024 among them,
-         and y2024 is sim.C's default.
+     WHICH g2t TABLE IS LIVE. All four FST consumers -- StFstSlowSimMaker,
+     StFstFastSimMaker, StFwdHitLoader, StFwdClosureMaker -- read
+     g2t_fts_hit, not g2t_fst_hit. g2t_fst.F's AddHits line is commented out, so
+     g2t_fst_hit is never filled; that is what PR #40 was about, and why it had
+     to fill xlocal in g2t_fts.F. g2t_fts.F:11-16 collects seven subsystems and
+     the live FST one is FSTM/FTUS. For volume_id it makes no difference:
+     g2t_volume_id.g dispatches BOTH csys=='fts' and csys=='fst' to the same
+     g2t_fst_volume_id(numbv).
 
-       FstmGeoM / FstmGeoSM (FSTMv1m, FSTMv1sm, FSTMv2m, FSTMv2sm)
-         -- FstmGeoSM.xml:721,731  one loop of twelve,
-         wedge_zrot = 75.0-30.0*iwedgem, ncopy = 1+iwedgem+12*idisk. Phi is
-         then 75 - 30*(gw-1), i.e. sector = (3 - gWedge + 12) % 12 with no disk
-         dependence -- EXACTLY StFstDb's formula. The misaligned tags build this,
-         and y2022c -- the forward-MC lane -- is one of them (FSTMv2m).
+     WHAT THAT FUNCTION DOES: g2t_fst_volume_id = 1000*disk + 10*wedge + sensor,
+     with the WEDGE decoded two ways on the FSTG version --
 
-     g2t does not arbitrate: g2t_fst.F:49 just copies `volume` from
-     G2R_GET_HIT('fst'), so the numbering is entirely AGML's.
+       FSTG < 1.2    FstmGeo 1.0 (FSTMv1, FSTMon), FstmGeoS 1.1 (FSTMv1s)
+         wedge = numbv(2), the FSTW copy inside the disk. FstmGeo.xml:845-876
+         places FSTW in TWO loops of six, alphaz = 15+30*2*iwedge and
+         15+30*(2*iwedge+1), each loop on its own z layer, no explicit ncopy --
+         so copies 1-6 land on every other sector and 7-12 interleave. That is
+         the slow sim's table. y2024 -- sim.C's default -- is FSTMv1, which is
+         why the measurement in summary_20261017.txt found it.
+
+       FSTG >= 1.2   FstmGeoM 1.2 (FSTMv1m, FSTMv2m), FstmGeoSM 1.3 (v1sm, v2sm)
+         wedge = mod((numbv(1)-1)/3, 12) + 1, because FstmGeoSM.xml:731 places
+         FTUS FLAT in FSTM with ncopy = 1+3*iwedgem+36*idisk. The wedge is then
+         iwedgem+1 and wedge_zrot = 75.0-30.0*iwedgem, i.e.
+         sector = (3 - gWedge + 12) % 12 with no disk dependence -- exactly
+         StFstDb::getModuleFromG2TVolumeId(). y2022c is FSTMv2m.
+
+     The FSTG values are filled per module: FstmGeo 1.0, FstmGeoS 1.1,
+     FstmGeoM 1.2, FstmGeoSM 1.3, so the >= 1.2 test selects precisely the two
+     flat-placement modules.
 
      Both sides then apply the same sector -> module rule,
-     min(kFstphiStart, kFstphiStop) % 12 -- verified identical -- so a different
-     sector IS a different module. Whichever mapping is hardcoded is silently
-     wrong on the other geometry: the slow sim is right on FSTMv1 and wrong on
-     the misaligned tags; StFstDb is the reverse.
+     min(kFstphiStart, kFstphiStop) % 12, so a different sector IS a different
+     module. Whichever mapping is hardcoded is silently wrong on the other
+     geometry: the slow sim is right on FSTMv1 and wrong on the misaligned tags,
+     StFstDb the reverse.
 
      NOTE what that means for us: the slow sim is currently wrong on y2022c,
-     which is the lane the forward alignment MC uses.
+     the lane the forward alignment MC uses.
 
-     So neither routing the sim through StFstDb nor copying the sim's table into
-     StFstDb is a fix. The mapping is a property of the geometry that was built
-     and has to come from the geometry: the phi of GEANT wedges 1 and 2 already
-     separates the two layouts, 60 degrees apart for FstmGeo against 30 for
-     FstmGeoM. This PR leaves the mapping where it is and documents all of the
-     above in the code, including on the measured table in the header, which
-     until now read as if it were universal.
+     So neither routing the sim through StFstDb nor copying its table into
+     StFstDb is a fix. Switch on what g2t switches on --
+     /DETM/FSTM/FSTG.version >= 1.2 -- so the decode cannot drift from the
+     producer of the number it decodes. This PR leaves the mapping in place and
+     documents all of it in the code, including on the measured table in the
+     header, which until now read as if it were universal.
+
+     ONE THING TO REPORT UPSTREAM while in here: that guard is
+     "IF ( istat>=0 .and. fstg_version .ge. 1.2 )" at g2t_volume_id.g:1493, but
+     istat is assigned NOWHERE in the file -- the USE two lines above sets ifst.
+     It reads as a typo for ifst. Benign while an unassigned integer is 0, but it
+     means a failed FSTG load is not actually being checked.
 
   2. StFstFastSimMaker is NOT touched. It decodes the same digits at lines
      204-206, but it works in the 4-5-6 scheme on purpose: disk_index = disk - 1
@@ -100,11 +119,12 @@ WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
 
 FOLLOW-UP PRs THIS ONE IMPLIES
 
-  a) "the GEANT wedge -> phi sector map comes from the geometry, not a table".
-     One owner, built at InitRun by reading the placed FSTW/FTUS copies, so it is
-     right for FstmGeo and FstmGeoM alike and cannot go stale when a new FSTM
-     config appears. Both hardcoded tables then go. This is the real fix and it
-     is worth doing before any more FST MC is believed on y2022c.
+  a) "the GEANT wedge -> module map follows the FSTG version, like g2t does".
+     One owner, switching on /DETM/FSTM/FSTG.version >= 1.2 exactly as
+     g2t_volume_id.g does, so the decode and the encoder cannot drift and a new
+     FSTM config is handled by construction. Both hardcoded tables then go. This
+     is the real fix and it is worth doing before any more FST MC is believed on
+     y2022c.
   b) "make the StFstDb volume_id decoders static". They use no member state, so
      StFwdHitLoader and StFwdClosureMaker -- which have no StFstDb instance --
      can then use them, and item 3 above closes.
