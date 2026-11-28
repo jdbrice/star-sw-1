@@ -130,6 +130,42 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
        InitRun. A wrong flag is silent and puts hits in the wrong 30 degree
        wedge, the same class of hazard as fstmConfig putting them on the wrong
        face -- so it deserves the same treatment.
+
+       AND YES, fstmConfig ITSELF SHOULD BE AUTO-DETECTED THE SAME WAY (akio
+       asked, 2026-11-28). But note the two flags differ in reach:
+
+         the wedge-layout flag only decodes g2t volume_id, so it is
+           SIMULATION-ONLY -- the four decoders have zero callers in reco and
+           real data has no g2t hits. Real data genuinely does not care.
+         fstmConfig DOES reach real data: it has two consumers,
+           wedgeOrientation() (z parity) and mirrorAgmlLocalPhi() (the planar
+           phi decode), and getting it wrong puts the hit on the wrong face of
+           its disk.
+
+       Auto-detecting fstmConfig is the CURE for the hazard already on record:
+       mirrorAgmlLocalPhi() keys off mgFstmConfig, NOT off the geometry actually
+       loaded, so the per-wedge flip can be applied twice -- once physically by
+       the TGeo FTUS placement matrix out of fGeom.root, once undone in the local
+       frame -- with nothing checking the two refer to the same geometry. Running
+       the as-installed config against an old wholewedge-1.0 cache brings the
+       broken state back silently.
+
+       The signal is already measured and is in the placement matrix, not the
+       shape: the FTUS shape phi limits are IDENTICAL in both caches, half the
+       wedges are flipped in BOTH configs, and what differs is only the PHASE --
+       as-installed wedge 1 has rzz = +1, pre-wedgeflip wedge 1 has rzz = -1,
+       exactly anti-correlated. So reading the sign of rzz on wedge 1's FTUS node
+       recovers the config from the loaded geometry; reading all 36 and requiring
+       a consistent pattern also catches a mixed or wrong cache, which is the
+       actual failure mode.
+
+       SHARED PREREQUISITE for both auto-detections: StFstDb::InitRun must run
+       AFTER the geometry is loaded, and both flags are STATICS that consumers
+       can read at any time. We have already been bitten by exactly this on the
+       FTT side -- createAllFttPlanes() runs from StFwdTrackMaker::Init(), before
+       StFttDbMaker::InitRun -- so check every consumer's timing before relying
+       on an InitRun-time detection, and keep the explicit setter as the override
+       for a sample whose geometry cannot be trusted.
     b) "make the StFstDb volume_id decoders static" -- no member state is used,
        and it unblocks StFwdHitLoader/StFwdClosureMaker, which hold no instance.
   Together they unblock three of the four blocked groups above.
