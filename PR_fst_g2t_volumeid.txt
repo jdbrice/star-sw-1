@@ -129,6 +129,23 @@ FOLLOW-UP PRs THIS ONE IMPLIES
      StFwdHitLoader and StFwdClosureMaker -- which have no StFstDb instance --
      can then use them, and item 3 above closes.
 
+ONE THING A REVIEWER WILL ASK: THIS IS THE FIRST mFstDb USE IN Make()
+
+Before this commit mFstDb was dereferenced only in InitRun (getControl at 108,
+getMapping at 129); the volume_id arithmetic needed nothing. Now Make() calls
+through it. That is safe on the maker's existing contract -- InitRun returns
+kStErr on BOTH failure paths, no 'fst_db' dataset and a dataset holding no
+StFstDb, so Make() is not reached with a null pointer, and this is the same
+protection every other mFstDb use already relies on.
+
+The clean way to remove the question entirely is to make the four decoders
+static: they use no member state, so the maker would call
+StFstDb::getDiskFromG2TVolumeId(volume_id) with no instance at all, and
+StFwdHitLoader/StFwdClosureMaker could use them too. NOT folded in here on
+purpose: the declarations sit at StFstDb.h:59-62 and #41's first hunk is at
+line 63, so with git's three lines of context the two would almost certainly
+conflict. It belongs in the follow-up, after #41 lands or stacked on it.
+
 VERIFIED
 
     cons +StFstSimMaker, +StEventUtilities, +StFcsTrackMatchMaker   clean
