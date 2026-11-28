@@ -131,16 +131,46 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
        wedge, the same class of hazard as fstmConfig putting them on the wrong
        face -- so it deserves the same treatment.
 
-       AND YES, fstmConfig ITSELF SHOULD BE AUTO-DETECTED THE SAME WAY (akio
-       asked, 2026-11-28). But note the two flags differ in reach:
+       fstmConfig: DETECT, BUT USE IT DIFFERENTLY ON THE TWO PATHS.
+       CORRECTED 2026-11-28 -- akio pushed back on "auto-detect because real data
+       cares" and he is right. The mechanism is real but the conclusion was not:
 
-         the wedge-layout flag only decodes g2t volume_id, so it is
-           SIMULATION-ONLY -- the four decoders have zero callers in reco and
-           real data has no g2t hits. Real data genuinely does not care.
-         fstmConfig DOES reach real data: it has two consumers,
-           wedgeOrientation() (z parity) and mirrorAgmlLocalPhi() (the planar
-           phi decode), and getting it wrong puts the hit on the wrong face of
-           its disk.
+         Only FstmGeoM (13 tags) and FstmGeoSM (12) carry <Misalign> at all;
+         FstmGeo and FstmGeoS carry ZERO. So a non-misaligned module cannot
+         receive fstOnTpc / hssOnFst / fstWedgeOnHss / fstSensorOnWedge and is
+         unusable for real data BY CONSTRUCTION -- real data is always FSTG >= 1.2.
+         And the real detector has Flemming's mounting parity whatever XML is
+         loaded, so for DATA the correct value is always kFstmAsInstalled, which
+         is already the default. Nothing needs detecting there.
+
+         What actually needs the other value is OLD MC, made before the flip was
+         in the XML. There the sample's own geometry IS the truth, because you
+         have to decode the sample you have.
+
+       So detection should NOT be the source of truth on both paths:
+         MC    -> source of truth. Take the parity from the loaded geometry.
+         DATA  -> consistency CHECK only. Keep kFstmAsInstalled and WARN (or
+                  refuse) if the loaded geometry is not a misaligned,
+                  as-installed one. Silently adopting a pre-flip cache for data
+                  would reconstruct it self-consistently against the wrong
+                  parity, which is worse than stopping.
+       That is still the cure for the flag-vs-cache hazard, just pointed the
+       right way round: the failure mode is data reconstructed against an old
+       pre-wedgeflip cache, and a check catches exactly that.
+
+       NOTE it is not inert in reco even so: wedgeOrientation() feeds
+       sensorZOffset() and sensorPlacement(), the latter being what #41 uses to
+       build FST planes. That is why the check is worth having at all rather
+       than leaving the flag unexamined.
+
+       AND A TIDY COROLLARY: since any data-capable geometry is FSTG >= 1.2, the
+       wedge layout for real data is ALWAYS the flat one -- StFstDb's existing
+       (3-gw+12)%12 is right for every geometry that can reconstruct data, and
+       the slow sim's interleaved table only ever applies to non-misaligned MC
+       such as y2024.
+
+       The wedge-layout flag itself stays SIMULATION-ONLY: the four decoders have
+       zero callers in reco and real data has no g2t hits.
 
        Auto-detecting fstmConfig is the CURE for the hazard already on record:
        mirrorAgmlLocalPhi() keys off mgFstmConfig, NOT off the geometry actually
