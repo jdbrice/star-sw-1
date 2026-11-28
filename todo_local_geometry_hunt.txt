@@ -28,8 +28,43 @@ TIER 1 -- THE OWNER IS ALREADY IN main AND THE CALL SITES IGNORE IT
       StFwdTrackMaker/StFwdClosureMaker.cxx:377  d = volume_id / 1000
       StFwdTrackMaker/StFwdHitLoader.cxx:489     d = volume_id / 1000
 
-  10 lines, 4 files, 1 owner, zero new API. This is the cleanest instance of the
-  rule we have found: the function exists upstream and nobody calls it.
+  10 lines, 4 files, 1 owner, zero new API.
+
+  CORRECTED 2026-11-28, while preparing PR-A. "Mechanical" was wrong -- only
+  THREE of those ten lines can move today, because the accessors are not the raw
+  digits and two of the three decodes differ from what the call sites need:
+
+    MOVES   StFstSlowSimMaker 249/251 (disk) and 345 (sensor). Both measured
+            identical, 0/10000 over the whole volume_id domain. SHIPPED as PR-A.
+    BLOCKED StFstSlowSimMaker 322/323, the GEANT wedge. StFstDb's mapping
+            DISAGREES with the measured per-disk table for every wedge --
+            sector = (3-gw+12)%12 with no disk dependence, against gw 1-6 / 7-12
+            interleaved plus a disk-5 rotation. Same sector->module rule on both
+            sides, so a different sector is a different module: routing the sim
+            through StFstDb would move every simulated FST hit. StFstDb's version
+            has NO callers, so main is not wrong today -- but it has to be fixed
+            or withdrawn first, and that wants Daniel's eye.
+    BLOCKED StFstFastSimMaker 204-206. That maker works in the 4-5-6 scheme on
+            purpose: disk_index = disk-1 indexes FstGlobal::RMIN[]/RMAX[] whose
+            entries 0-2 are the old 3-disk FTS radii and 3-5 the FST ones, and it
+            calls setLayer(disk) with 4-6. The 1-3 accessor would read the wrong
+            radii and set the wrong layer.
+    BLOCKED StFwdClosureMaker 377 and StFwdHitLoader 489. plane_id = d-4 IS
+            getDiskFromG2TVolumeId()-1 and would gain a real range check, but the
+            four decoders are non-static const members and neither site holds an
+            StFstDb instance -- they use only the static StFstDb::sensorIndex().
+            The decoders touch no member state, so the fix is to make them
+            static, like the sensorIndex family. API change to merged code.
+
+  THE LESSON for tier 2 and anything else on this list: an owner existing
+  upstream does NOT make a replacement mechanical. Check what the accessor
+  RETURNS against what the call site NEEDS -- disk is 1-3 not 4-6, sensor is 0-2
+  not 1-3, and the wedge accessor is a phase-shifted module, not the GEANT
+  wedge. Two of the four FST sites wanted the raw digit.
+
+  PREREQUISITE PR, now the real next step: "StFstDb: correct the GEANT-wedge
+  mapping and make the volume_id decoders static". It unblocks three of the four
+  blocked groups above.
 
 TIER 2 -- THE OWNER DOES NOT EXIST UPSTREAM; THE PR ADDS IT AND ROUTES CALLERS
 

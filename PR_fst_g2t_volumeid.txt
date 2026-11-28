@@ -1,0 +1,102 @@
+PR-A: FWDTRK -- the FST slow sim takes the volume_id digits from StFstDb
+akio + Claude, 2026-11-28.
+
+BUILT, NOT PUSHED.  Branch in the PR staging tree:
+
+    cd ~/fcstrk13/star-sw
+    git log --oneline -2 fwd-fst-g2t-volumeid     # 12b1e9d348
+    git push star fwd-fst-g2t-volumeid
+    # open against MAIN
+
+2 commits, 4 files, +29/-26, branched from main at 4f70cd94fb.
+
+    8d05e745f9  the FST slow sim takes the volume_id digits from StFstDb
+    12b1e9d348  two one-line fixes found while integrating  <- droppable
+
+Collision-checked against every open fwd-* branch on the morning of 11-28:
+StFstSlowSimMaker.cxx is touched by NO open PR, and neither is
+StEventUtilities/StEventHelper.cxx or StFcsTrackMatchMaker.cxx. main has not
+moved since 11-24 (still 4f70cd94fb), so nothing merged over the long weekend.
+
+WHAT IT DOES
+
+StFstDb already owns the FST g2t volume_id decode -- getDiskFromG2TVolumeId(),
+getModuleFromG2TVolumeId(), getWedgeFromG2TVolumeId(),
+getSensorFromG2TVolumeId(), all four in main -- and NOTHING in the tree calls any
+of them. StFstSlowSimMaker decoded the digits for itself. Two of the three move:
+
+  disk    volume_id/1000, the 4-6 guard and the -3 to StFstConsts numbering are
+          exactly getDiskFromG2TVolumeId(). The gate becomes "disk < 1".
+  sensor  the private sensorFromVolumeId() was the same mapping as
+          getSensorFromG2TVolumeId() (digit 1 -> 0, 2 -> 1, 3 -> 2); deleted.
+
+MEASURED, over the whole input domain, both paths in one process:
+
+    10000 volume_id values
+      disk   decode   0 disagreements
+      sensor decode   0 disagreements on the 3000 that pass the disk guard
+
+(StFstDb additionally validates the disk digit inside the sensor decode, which
+the inline version did not. Unreachable here -- the disk gate runs first -- and
+it is the stricter behaviour.)
+
+WHAT THIS PR DELIBERATELY DOES NOT DO, with the reason for each
+
+  1. moduleFromVolumeId() STAYS LOCAL, and this is the important one.
+     StFstDb maps the GEANT wedge as
+
+         sector = (3 - gWedge + 12) % 12          -- no disk dependence
+
+     while the table measured on the geometry in use (summary_20261017.txt, and
+     the comment over the method) is
+
+         disk 4: gw 1-6 -> sectors 0,2,4,6,8,10   gw 7-12 -> 1,3,5,7,9,11
+         disk 5: gw 1-6 -> sectors 1,3,5,7,9,11   gw 7-12 -> 2,4,6,8,10,0
+         disk 6: same as disk 4
+
+     i.e. the two z layers interleaved in phi, and disk 5 rotated by one sector.
+     Both then apply the SAME sector -> module rule,
+     min(kFstphiStart, kFstphiStop) % 12 -- verified identical, the slow sim
+     builds mSectorToModule with it in InitRun and StFstDb::moduleFromSector()
+     loops it -- so a different sector IS a different module.
+
+     Routing the sim through StFstDb would therefore change the module of every
+     simulated FST hit, and moduleIn is not advisory: it is passed into
+     getStripsFromConsts() and the maker's own log says "volume_id wins" when it
+     disagrees with the phi guess.
+
+     StFstDb's version has no callers, so nothing is wrong in main today. It
+     needs correcting (or withdrawing) in its own PR before this last duplicate
+     can go -- and that PR wants Daniel's eye, since the function came in with
+     the StFstDb work rather than from us.
+
+  2. StFstFastSimMaker is NOT touched. It decodes the same digits at lines
+     204-206, but it works in the 4-5-6 scheme on purpose: disk_index = disk - 1
+     indexes FstGlobal::RMIN[]/RMAX[], whose first three entries are the old
+     3-disk FTS radii and whose entries 3-5 are the FST ones, and it calls
+     fsihit->setLayer(disk) with 4-6. Substituting the 1-3 accessor would
+     silently read the wrong radii and set the wrong layer. Renumbering that
+     maker is a separate change with its own risk.
+
+  3. StFwdHitLoader:489 and StFwdClosureMaker:377 are NOT touched. Both do
+     d = volume_id/1000 and the loader then takes plane_id = d - 4, which IS
+     getDiskFromG2TVolumeId() - 1 and would gain a real range check (today
+     "plane_id > 3" lets a d = 7 through). But the four decoders are non-static
+     const members and neither site has an StFstDb instance -- they only use the
+     static StFstDb::sensorIndex(). The decoders use no member state at all, so
+     the fix is to make them static, exactly as the sensorIndex family already
+     is. That is an API change to merged code and belongs with item 1, not here.
+
+FOLLOW-UP PR THIS ONE IMPLIES
+
+  "StFstDb: correct the GEANT-wedge mapping and make the volume_id decoders
+  static". Fixes getModuleFromG2TVolumeId() to the measured per-disk table (or
+  withdraws it and getWedgeFromG2TVolumeId with it), and makes all four static so
+  callers without an instance can use them. Then items 1 and 3 above close, and
+  the remaining tier-1 sites in todo_local_geometry_hunt.txt can follow.
+
+VERIFIED
+
+    cons +StFstSimMaker, +StEventUtilities, +StFcsTrackMatchMaker   clean
+    -O2 -Werror (the CI settings) on StFstSlowSimMaker.cxx          clean
+    exhaustive volume_id A/B                                        0 / 10000
