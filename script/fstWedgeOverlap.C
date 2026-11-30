@@ -93,6 +93,8 @@ long  gFwoProfR[4][12][2];    // outer, split by rStrip 4-7: [r][dist][pred/mirr
                               // in all four rows. This separates them without needing
                               // the inner sensor at all.
 int   gFwoOcc[4608];   // [disk-1][m-1][strip] flattened: (d*12 + m)*128 + s
+int   gFwoSzO[4608];   // OUTER phi cluster size at the same index, 0 where no cluster
+int   gFwoSzI[4608];   // INNER phi cluster size, same indexing
 long  gFwoCoin[3][2][2][4];   // edge hits : [disk-1][parity of m][my edge 0=s0-3 1=s124-127][y]
 long  gFwoCtrl[3][2][4];   // control     : strips 60-67, same bookkeeping
 long  gFwoEdge[3][2][2];      // edge hits seen, same split
@@ -115,9 +117,22 @@ int fwoAny(int disk, int m, int lo, int hi)
 
 void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
                      int nFiles = 20, int nEvents = -1,
-                     const Char_t *outFile = "fstWedgeOverlap.root")
+                     const Char_t *outFile = "fstWedgeOverlap.root",
+                     int maxPhiSize = 0)
 {
    loadLibsFWO();
+
+   // maxPhiSize > 0 keeps only pairs where BOTH clusters have
+   // getNRawHitsPhi() < maxPhiSize, to bound the systematic on W from the
+   // wide-cluster excess 1-3 strips inside the outer edge (20-80x the bulk
+   // rate, found 2026-11-11). It gates the PAIR MAPS only -- hPair, hPairR,
+   // hPairJ, hSumJ and the inner equivalents -- because W = <s> + 1 comes
+   // from the pair centroid. hFine/hFineI are a different estimator and are
+   // deliberately left uncut so the two can still be compared.
+   if (maxPhiSize > 0)
+      printf("\nPAIR-MAP CUT: both clusters need getNRawHitsPhi() < %d\n", maxPhiSize);
+   else
+      printf("\nPAIR-MAP CUT: none, all cluster sizes\n");
 
    StChain *chain = new StChain("StChain");
    StMuDstMaker *muDstMaker = new StMuDstMaker(0, 0, "", fileList, "MuDst.root", nFiles);
@@ -363,7 +378,8 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
       nEvWithFst++;
       nHitTot += nh;
 
-      for (int iz = 0; iz < 4608; iz++) { gFwoOcc[iz] = 0; gFwoOccI[iz] = 0; }
+      for (int iz = 0; iz < 4608; iz++) { gFwoOcc[iz] = 0; gFwoOccI[iz] = 0;
+                                          gFwoSzO[iz] = 0; gFwoSzI[iz] = 0; }
       for (int iz2 = 0; iz2 < 36; iz2++) { gFwoInnN[iz2] = 0; gFwoOutN[iz2] = 0; gFwoInnS[iz2] = -1; gFwoOutS[iz2] = -1; }
 
       // pass 1: occupancy of the outer sensors
@@ -406,14 +422,17 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
          if (sp == 0) {                                  // inner occupancy
             int mi2 = 1 + (wp - 1) % 12;
             int ci2 = (int)(fp + 0.5);
-            if (ci2 >= 0 && ci2 <= 127)
+            if (ci2 >= 0 && ci2 <= 127) {
                gFwoOccI[((dp - 1) * 12 + (mi2 - 1)) * 128 + ci2] = 1;
+               gFwoSzI[((dp - 1) * 12 + (mi2 - 1)) * 128 + ci2] = hp->getNRawHitsPhi();
+            }
          }
          if (sp < 1 || sp > 2) continue;                 // outer only below
          int mp = 1 + (wp - 1) % 12;
          int cp = (int)(fp + 0.5);
          if (cp < 0 || cp > 127) continue;
          gFwoOcc[((dp - 1) * 12 + (mp - 1)) * 128 + cp] = 1;
+         gFwoSzO[((dp - 1) * 12 + (mp - 1)) * 128 + cp] = hp->getNRawHitsPhi();
          gFwoOutN[(dp - 1) * 12 + (mp - 1)]++;
          gFwoOutS[(dp - 1) * 12 + (mp - 1)] = cp;
          nHitOuter++;
@@ -480,7 +499,10 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
                int rsP = (int)(hq->getMeanRStrip() + 0.5) - 4;   // outer: 4-7 -> 0-3
                for (int dNb = 0; dNb < 12; dNb++) {
                   int nstrip = (cq <= 11) ? dNb : (127 - dNb);
-                  if (gFwoOcc[((dq - 1) * 12 + (nbrP - 1)) * 128 + nstrip]) {
+                  if (gFwoOcc[((dq - 1) * 12 + (nbrP - 1)) * 128 + nstrip] &&
+                      (maxPhiSize <= 0 ||
+                       (hq->getNRawHitsPhi() < maxPhiSize &&
+                        gFwoSzO[((dq - 1) * 12 + (nbrP - 1)) * 128 + nstrip] < maxPhiSize))) {
                      hPair->Fill(dMe, dNb);
                      if (rsP >= 0 && rsP < 4) hPairR[rsP]->Fill(dMe, dNb);
                      if (rsP >= 0 && rsP < 4) {   // per-junction, global r index 4-7
@@ -555,7 +577,10 @@ void fstWedgeOverlap(const Char_t *fileList = "run24_mudst.txt",
                int rsPI = (int)(hq2->getMeanRStrip() + 0.5);     // inner: 0-3 already
                for (int dNbI = 0; dNbI < 12; dNbI++) {
                   int nstripI = (cq2 <= 11) ? dNbI : (127 - dNbI);
-                  if (gFwoOccI[((dq2 - 1) * 12 + (nbrPI - 1)) * 128 + nstripI]) {
+                  if (gFwoOccI[((dq2 - 1) * 12 + (nbrPI - 1)) * 128 + nstripI] &&
+                      (maxPhiSize <= 0 ||
+                       (hq2->getNRawHitsPhi() < maxPhiSize &&
+                        gFwoSzI[((dq2 - 1) * 12 + (nbrPI - 1)) * 128 + nstripI] < maxPhiSize))) {
                      hPairI->Fill(dMeI, dNbI);
                      if (rsPI >= 0 && rsPI < 4) hPairIR[rsPI]->Fill(dMeI, dNbI);
                      if (rsPI >= 0 && rsPI < 4) {   // per-junction, global r index 0-3
