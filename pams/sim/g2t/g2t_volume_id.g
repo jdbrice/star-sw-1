@@ -1463,8 +1463,8 @@ c          write (*,*) csys, volume_id
 ! .fzd -- g2r_get.F:36 recomputes it from NUMBV at reconstruction time, with the
 ! sample's own geometry loaded, so old and new samples both get the branch that
 ! matches them.  The exception is StGeant4Maker, which has no .fzd and persists
-! volume_id itself; StRoot/StGeant4Maker/AgMLFstVolumeId.h has to change with
-! this, and it only ever implemented the hierarchical branch.
+! volume_id itself, so its decoder had to move in step: it only ever implemented
+! the hierarchical branch.  Done on geant4star-sl26x-branch in PR #78.
 ! =============================================================================
 
       IF ( cd=='FTUS' .and. ifst>=0 .and. fstg_version .ge. 1.2 ) then
