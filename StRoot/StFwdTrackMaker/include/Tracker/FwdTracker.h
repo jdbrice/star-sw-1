@@ -1339,7 +1339,6 @@ class ForwardTrackMaker {
             // Fallback: project to z=500 cm (fringe field region), then straight-line to z=725 cm.
             TVector3 posAtFCS;
             double dynMatchDr = matchDr;
-            bool usedFallback = false;
             try {
                 auto msp = mTrackFitter->projectToPlane(fcsPlane, gtrBLC.mTrack);
                 posAtFCS = msp.getPos();
@@ -1368,7 +1367,6 @@ class ForwardTrackMaker {
                                     zPlane);
                     // Straight-line ignores fringe field over ~225 cm → larger window than RK gives.
                     dynMatchDr = 20.0;
-                    usedFallback = true;
                     nFallback++;
                 } catch (genfit::Exception&) {
                     index++; continue;  // true looper, can't reach z=500 cm either
