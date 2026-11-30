@@ -1449,20 +1449,12 @@ c          write (*,*) csys, volume_id
 
       Structure  FSTG { Version }
       Integer    ifst
-      Logical    first /.true./
 
       Integer          Iprin,Nvb
       Character(len=4)              cs,cd
       COMMON /AGCHITV/ Iprin,Nvb(8),cs,cd
 
-! 'first' is deliberately never cleared: ifst is a plain local with no SAVE, so
-! the USE has to run on every call for the version test below to mean anything.
-! That test read "istat>=0" until 2026-11; istat is declared nowhere in this
-! function, so with no IMPLICIT NONE in scope it was an implicitly typed local
-! read before it was ever written, and which branch ran was undefined.
-      IF ( first ) then
-         USE  /DETM/FSTM/FSTG  stat=ifst
-      ENDIF 
+      USE  /DETM/FSTM/FSTG  stat=ifst
 
       disk   = 0
       wedge  = 0
