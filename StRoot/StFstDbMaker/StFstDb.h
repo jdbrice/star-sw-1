@@ -239,6 +239,15 @@ public:
    // answer here, rather than once in StFstHitMaker and once in TrackFitter,
    // removes the possibility by construction. StFstHitMaker::SetApplySurvey()
    // sets it; default false, matching that maker's own default.
+   //
+   // SET IT BEFORE chain->Init().  The fit planes read this flag once, when
+   // they are built: StFwdTrackMaker::Init() -> ForwardTracker::initialize()
+   // -> TrackFitter::setup() -> createAllFstPlanes().  A steering macro that
+   // calls SetApplySurvey() after Init() moves the hits and leaves the planes
+   // at the geometry they were built with, which is exactly the hit-vs-plane
+   // disagreement the paragraph above is here to prevent.  Normal bfc usage is
+   // safe -- maker options are set before Init() -- so this matters only to a
+   // macro that toggles the flag late.
    static void setApplySurvey(bool v);
    static bool applySurvey();
 
