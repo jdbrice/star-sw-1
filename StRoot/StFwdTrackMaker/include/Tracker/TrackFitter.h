@@ -787,8 +787,31 @@ class TrackFitter {
         // was loaded. The TGeo value is still read and COMPARED, because the two
         // have to be the same chamber and a disagreement is invisible in planar
         // mode -- it just moves the hit instead of failing.
+        //
+        // COMPARE IN-PLANE, NOT JUST IN Z, and do not read the z number as a
+        // verdict.  Measured on 417 events of st_fwd_23081001_raw_0000002: the
+        // hardcoded constants, the DB lane and fGeom.root all agree in z, so the
+        // worst dz is 9.15527e-08 cm -- float32 quantization -- both before and
+        // after the planes moved to InitRun.  The z check cannot see the error
+        // that was actually present, because 17.55 mm is an IN-PLANE quantity:
+        // a plane origin can be exactly right in z and 1.8 cm out in x,y and
+        // the dz test still passes.  On that same run the in-plane number went
+        // from worst |dxy| = 1.95 cm (chamber 4, dx 1.743 -- the strip-frame
+        // constant, StFttDb's hardcoded shifts being the raw survey while
+        // fGeom.root was misaligned geometry built from the DB lane) to exactly
+        // 0 on all 16 chambers once the planes were built after InitRun.
+        //
+        // So what this pair of numbers actually certifies is that fGeom.root and
+        // the live DB lane are the same geometry, and |dxy| is the component
+        // that carries it.  The plane ORIGIN cancels in a PlanarMeasurement --
+        // hit and prediction share it -- so this is not a residual by itself;
+        // but the hits come from StFttDb while the material comes from TGeo, and
+        // if those disagree the hits are displaced relative to everything else
+        // in the fit.
         int nFttPlaneMismatch = 0;
         double worstFttPlaneDz = 0.0;
+        double worstFttPlaneDxy = 0.0, worstFttPlaneDx = 0.0, worstFttPlaneDy = 0.0;
+        int    worstFttPlaneDxyIdx = -1;
         for (int globalPlaneIndex = 0; globalPlaneIndex < 16; globalPlaneIndex++)
         {
             TVector3 u(1, 0, 0); 
@@ -800,6 +823,12 @@ class TrackFitter {
                 const double dz = oDb.Z() - o.Z();
                 if ( fabs(dz) > fabs(worstFttPlaneDz) ) worstFttPlaneDz = dz;
                 if ( fabs(dz) > 0.1 ) nFttPlaneMismatch++;   // 1 mm
+                const double ddx = oDb.X() - o.X(), ddy = oDb.Y() - o.Y();
+                const double dxy = sqrt( ddx*ddx + ddy*ddy );
+                if ( dxy > worstFttPlaneDxy ) {
+                    worstFttPlaneDxy = dxy; worstFttPlaneDxyIdx = globalPlaneIndex;
+                    worstFttPlaneDx = ddx;  worstFttPlaneDy = ddy;
+                }
                 o = oDb;
             } else if ( globalPlaneIndex == 0 && atRunInit ) {
                 LOG_WARN << "FTT chamber planes: no StFttDb, falling back to the "
@@ -858,8 +887,19 @@ class TrackFitter {
                           << "are the same geometry." << endm;
             } else {
                 LOG_INFO << "FTT chamber planes: StFttDb agrees with the TGeo cache on all "
-                         << "16 chamber z, worst " << worstFttPlaneDz << " cm" << endm;
+                         << "16 chamber z, worst " << worstFttPlaneDz << " cm. NOTE: all "
+                         << "known geometry sources agree in z, so this line is a "
+                         << "consistency check and not a measurement -- read the in-plane "
+                         << "number below." << endm;
             }
+            // The informative one. 1.755 cm here is the strip-frame constant,
+            // i.e. StFttDb serving the raw survey against a misaligned
+            // fGeom.root; 0 means the geometry file and the DB lane are the
+            // same geometry.
+            LOG_INFO << "FTT chamber planes IN-PLANE: worst |dxy| = " << worstFttPlaneDxy
+                     << " cm on chamber " << worstFttPlaneDxyIdx
+                     << " (dx " << worstFttPlaneDx << ", dy " << worstFttPlaneDy << " cm)"
+                     << endm;
         }
     }
 
