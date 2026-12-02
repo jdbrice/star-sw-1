@@ -4,6 +4,7 @@
 #include "TGeoVolume.h"
 #include "TGeoNode.h"
 #include "TGeoMatrix.h"
+#include "TGeoShape.h"
 #include "TGeoNavigator.h"
 
 class FwdGeomUtils {
@@ -93,22 +94,83 @@ class FwdGeomUtils {
 
         // Chamber index of the pentagon containing a global point, or -1.
         // The GEANT loader does not carry a quadrant on the hit, so it asks the
-        // geometry instead of decoding volume_id.  The four pentagons of a
-        // station are disjoint in x-y, so the local bounding box is enough.
+        // geometry instead of decoding volume_id.
+        //
+        // ASK THE SHAPE. An earlier version of this tested a hardcoded local box
+        // (0 < x,y < 61 cm, |z| < 5), and both halves of that were wrong against
+        // the geometry as built. Measured on
+        // fGeom.dev2022sm.misalign1.sdt20211112.000004.root, every STFM_n is a
+        // TGeoShapeAssembly of seven TGeoTubeSeg layers with rmin 0, rmax 85,
+        // phi 0-90, giving a local extent of
+        //
+        //     x in [0, 85]   y in [0, 85]   z in [-0.903, +0.903]
+        //
+        // so the 61 cm cut sliced off the outer part of every chamber -- local
+        // (65,10,0) and (80,10,0) are both inside the real shape and both failed
+        // it -- while |z| < 5 was five times looser than the chamber is thick.
+        // The caller DROPS a hit that gets -1 back, so that cut was a silent
+        // acceptance cut in simulation, with numbers matching neither the gas
+        // volume nor the strip coverage.
+        //
+        // Contains() on the assembly is exact (it is the quarter-disc, not its
+        // box) and needs no constants here. Two notes on using it:
+        //
+        //   the assembly's bounding box is computed lazily and reads (0,0,0)
+        //   until ComputeBBox() is called -- so a Contains() test without that
+        //   first silently rejects everything;
+        //
+        //   _matrix points into the navigator's current node and is only valid
+        //   until the next cd(), so the cache keeps a COPY by value. The shape
+        //   pointers belong to TGeoManager, which outlives the job.
+        //
+        // The cache also makes this cheap: it is called per GEANT hit, and the
+        // previous form did up to 16 string-built cd() navigations each time.
         int fttChamberIndexAt( double x, double y, double z ){
+            if ( !mChamberCacheOk ) buildFttChamberCache();
+
+            const double g[3] = {x, y, z};
             for ( int i = 0; i < 16; i++ ){
-                stringstream spath;
-                spath << "/HALL_1/CAVE_1/STGM_1/STFM_" << (i + 1) << "/";
-                if ( !cd( spath.str().c_str() ) || _matrix == nullptr ) continue;
-                double g[3] = {x, y, z}, l[3];
-                _matrix->MasterToLocal( g, l );
-                if ( l[0] > 0.0 && l[1] > 0.0 && l[0] < 61.0 && l[1] < 61.0 &&
-                     fabs( l[2] ) < 5.0 ) return i;
+                if ( mChamberShape[i] == nullptr ) continue;
+                double l[3];
+                mChamberToLocal[i].MasterToLocal( g, l );
+                if ( mChamberShape[i]->Contains( l ) ) return i;
             }
             return -1;
         }
 
     protected:
+        /// Snapshot the 16 sTGC chamber placements and shapes once. See
+        /// fttChamberIndexAt() for why this is a copy and not a pointer.
+        void buildFttChamberCache(){
+            mChamberCacheOk = true;
+            int nFound = 0;
+            for ( int i = 0; i < 16; i++ ){
+                mChamberShape[i] = nullptr;
+                stringstream spath;
+                spath << "/HALL_1/CAVE_1/STGM_1/STFM_" << (i + 1) << "/";
+                if ( !cd( spath.str().c_str() ) || _matrix == nullptr || _volume == nullptr )
+                    continue;
+                mChamberToLocal[i] = *_matrix;          // by value, on purpose
+                TGeoShape *sh = _volume->GetShape();
+                if ( sh == nullptr ) continue;
+                sh->ComputeBBox();                      // lazy; Contains() needs it
+                mChamberShape[i] = sh;
+                nFound++;
+            }
+            if ( nFound != 16 )
+                LOG_ERROR << "FwdGeomUtils: found " << nFound << " of 16 sTGC chambers; "
+                          << "GEANT FTT hits in the missing ones cannot be assigned a "
+                          << "chamber plane and will be dropped" << endm;
+        }
+
+    public:
+
+    protected:
+    // sTGC chamber cache; see buildFttChamberCache()
+    bool           mChamberCacheOk = false;
+    TGeoHMatrix    mChamberToLocal[16];
+    TGeoShape     *mChamberShape[16] = { nullptr };
+
     TGeoVolume    *_volume    = nullptr;
     TGeoNode      *_node      = nullptr;
     TGeoHMatrix   *_matrix    = nullptr;

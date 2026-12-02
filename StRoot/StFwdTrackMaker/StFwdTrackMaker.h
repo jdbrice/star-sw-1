@@ -59,6 +59,10 @@ class StFwdTrackMaker : public StMaker {
     ~StFwdTrackMaker(){/* nada */};
 
     int Init();
+    /// Rebuilds the tracker's detector planes from this run's DB geometry.
+    /// Needed because Init() runs before every maker's InitRun(), so neither
+    /// StFttDb nor StFstDb has its geometry when the planes are first built.
+    int InitRun( int runNumber );
     int Finish();
     int Make();
     void Clear(const Option_t *opts = "");

@@ -274,7 +274,15 @@ int StFwdTrackMaker::Init() {
     // The chain's StFttDb, registered by StFttDbMaker as AddData(mFttDb,".const").
     // It owns the FTT chamber geometry the tracker builds its planes from; without
     // it the plane build falls back to the TGeo cache and says so.
-    StFttDb *fttDb = static_cast<StFttDb*>( GetDataSet("fttDb") );
+    //
+    // dynamic_cast, not static_cast: the name is a string and a wrong one would
+    // otherwise be a silent bad pointer. Same reasoning as
+    // StFttClusterPointMaker::Make().
+    //
+    // The OBJECT exists this early -- StFttDbMaker's constructor does
+    // AddData(new StFttDb("fttDb")) -- but its GEOMETRY does not. That arrives in
+    // StFttDbMaker::InitRun(), which is why InitRun() below exists.
+    StFttDb *fttDb = dynamic_cast<StFttDb*>( GetDataSet("fttDb") );
     if ( !fttDb ) LOG_WARN << "StFwdTrackMaker: no fttDb dataset; the FTT chamber "
                            << "planes will come from the TGeo cache" << endm;
     mForwardTracker->setFttDb( fttDb );
@@ -309,6 +317,50 @@ int StFwdTrackMaker::Init() {
     }
     return kStOK;
 };
+
+/**
+ * Rebuild the detector planes now that this run's DB geometry is loaded.
+ *
+ * Init() above runs at chain init, and StMaker calls EVERY maker's Init()
+ * before ANY maker's InitRun(). So when TrackFitter::setup() built the planes:
+ *
+ *   StFstDb's survey matrices did not exist -- mgRotList is created by
+ *   StFstDbMaker::InitRun() -> StFstDb::setGeoHMatrices() -- so all 108 FST
+ *   sensor planes were built at the origin.
+ *
+ *   StFttDb still held resetGeometryToHardcoded()'s legacy constants, replaced
+ *   only by StFttDbMaker::InitRun() -> loadGeometryFromDb(), so the 16 FTT
+ *   chamber planes were pinned to those and the TGeo cross-check compared the
+ *   hardcoded table against a cache built from the same nominal numbers --
+ *   agreement by construction, and worthless.
+ *
+ * Rebuilding here fixes both, and because InitRun() is called again on a run
+ * change, the planes follow the DB instead of freezing on the first run.
+ *
+ * This REQUIRES StFttDbMaker and StFstDbMaker to sit ahead of StFwdTrackMaker
+ * in the chain, which is how bfc builds it. If they do not, the plane build
+ * says so rather than going quiet.
+ */
+int StFwdTrackMaker::InitRun( int runNumber ) {
+    if ( !mForwardTracker ) {
+        LOG_ERROR << "StFwdTrackMaker::InitRun: no tracker; Init() did not run" << endm;
+        return kStErr;
+    }
+
+    // Re-fetch rather than trusting the Init() pointer: the dataset is owned by
+    // StFttDbMaker, and re-asking is free.
+    StFttDb *fttDb = dynamic_cast<StFttDb*>( GetDataSet("fttDb") );
+    if ( !fttDb )
+        LOG_WARN << "StFwdTrackMaker::InitRun: no fttDb dataset; the FTT chamber "
+                 << "planes come from the TGeo cache for run " << runNumber << endm;
+    mForwardTracker->setFttDb( fttDb );
+
+    LOG_INFO << "StFwdTrackMaker::InitRun - run = " << runNumber
+             << ", rebuilding the detector planes from the DB geometry" << endm;
+    mForwardTracker->initializeRun();
+
+    return StMaker::InitRun( runNumber );
+}
 
 EventStats StFwdTrackMaker::GetEventStats() { 
     return mForwardTracker->getEventStats(); 
