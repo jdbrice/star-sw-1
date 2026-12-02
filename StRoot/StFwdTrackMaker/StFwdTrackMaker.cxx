@@ -273,7 +273,16 @@ int StFwdTrackMaker::Init() {
     // The chain's StFttDb, registered by StFttDbMaker as AddData(mFttDb,".const").
     // Without it the tracker falls back to StFttDb's hardcoded statics, which are
     // the wrong quadrant boundaries whenever the DB geometry is enabled.
-    StFttDb *fttDb = static_cast<StFttDb*>( GetDataSet("fttDb") );
+    //
+    // dynamic_cast, not static_cast: the name is a string and a wrong one would
+    // otherwise be a silent bad pointer.  Same reasoning as
+    // StFttClusterPointMaker::Make().
+    //
+    // The OBJECT exists this early -- StFttDbMaker's constructor does
+    // AddData(new StFttDb("fttDb")) -- but its GEOMETRY does not.  That arrives
+    // in StFttDbMaker::InitRun(), which is why InitRun() below rebuilds the
+    // detector planes.
+    StFttDb *fttDb = dynamic_cast<StFttDb*>( GetDataSet("fttDb") );
     if ( !fttDb ) LOG_WARN << "StFwdTrackMaker: no fttDb dataset; the FTT quadrant "
                            << "split will use StFttDb's hardcoded offsets" << endm;
     mForwardTracker->setFttDb( fttDb );
@@ -300,6 +309,35 @@ int StFwdTrackMaker::Init() {
 };
 
 int StFwdTrackMaker::InitRun( int runNumber ) {
+    if ( !mForwardTracker ) {
+        LOG_ERROR << "StFwdTrackMaker::InitRun: no tracker; Init() did not run" << endm;
+        return kStErr;
+    }
+
+    // Rebuild the detector planes now that this run's DB geometry is loaded.
+    // Init() above runs at chain init, and StMaker calls EVERY maker's Init()
+    // before ANY maker's InitRun(), so when TrackFitter::setup() built the FTT
+    // chamber planes StFttDb still held resetGeometryToHardcoded()'s legacy
+    // constants -- the planes were pinned to those, never followed the survey
+    // or an alignment iteration, and the TGeo cross-check compared the
+    // hardcoded table against a cache built from the same nominal numbers.
+    //
+    // This REQUIRES StFttDbMaker to sit ahead of StFwdTrackMaker in the chain,
+    // which is how bfc builds it.  If it does not, the plane build says so
+    // rather than going quiet.
+    //
+    // Re-fetch rather than trusting the Init() pointer: the dataset is owned by
+    // StFttDbMaker, and re-asking is free.
+    StFttDb *fttDb = dynamic_cast<StFttDb*>( GetDataSet("fttDb") );
+    if ( !fttDb )
+        LOG_WARN << "StFwdTrackMaker::InitRun: no fttDb dataset; the FTT chamber "
+                 << "planes come from the TGeo cache for run " << runNumber << endm;
+    mForwardTracker->setFttDb( fttDb );
+
+    LOG_INFO << "StFwdTrackMaker::InitRun - run = " << runNumber
+             << ", rebuilding the detector planes from the DB geometry" << endm;
+    mForwardTracker->initializeRun();
+
     if ( mUseBeamlineFromDB ) {
         StFcsDb *fcsDb = dynamic_cast<StFcsDb*>(GetDataSet("fcsDb"));
         if ( fcsDb ) {
@@ -314,7 +352,7 @@ int StFwdTrackMaker::InitRun( int runNumber ) {
             LOG_WARN << "setUseBeamlineFromDB requested but StFcsDb not available in InitRun" << endm;
         }
     }
-    return kStOK;
+    return StMaker::InitRun( runNumber );
 }
 
 EventStats StFwdTrackMaker::GetEventStats() {

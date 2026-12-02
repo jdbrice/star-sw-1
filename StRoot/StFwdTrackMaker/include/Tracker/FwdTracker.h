@@ -129,6 +129,21 @@ class ForwardTrackMaker {
     // offsets the hits were actually built with (see fttXShift/fttYShift).
     void setFttDb( StFttDb *db ) { mFttDb = db; }
 
+    /// Called from StFwdTrackMaker::InitRun(), i.e. AFTER StFttDbMaker has
+    /// loaded this run's geometry.  Rebuilds the detector planes, which
+    /// setup() could only fill with pre-run placeholders -- see
+    /// TrackFitter::rebuildDetectorPlanes().  Re-entrant: a run change calls
+    /// it again and the planes follow.
+    void initializeRun() {
+        if ( !mTrackFitter ) {
+            LOG_ERROR << "ForwardTrackMaker::initializeRun() before initialize(); "
+                      << "the detector planes are still the pre-run placeholders" << endm;
+            return;
+        }
+        mTrackFitter->setFttDb( mFttDb );
+        mTrackFitter->rebuildDetectorPlanes( true );
+    }
+
     void setSaveCriteriaValues(bool save) {
         mSaveCriteriaValues = save;
     }
