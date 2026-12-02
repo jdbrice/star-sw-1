@@ -1,7 +1,8 @@
 // Run 22 sTGC, ITERATION 3 = .000004 (time field carries the version, Gene's scheme).
 //
-// Byte-equal to the local StarDb entry pentOnStation.20211112.000004, as .000003 was
-// to .20211112.000003 -- the two lanes are kept in step deliberately so that testing
+// Numerically identical to the local StarDb entry pentOnStation.20211112.000004, as
+// .000003 is to .20211112.000003 -- the two lanes are kept in step deliberately so that
+// testing
 // against local files and running against the DB cannot diverge.
 //
 // WHY. Reco built the cluster position from the strip's row-band coordinate instead

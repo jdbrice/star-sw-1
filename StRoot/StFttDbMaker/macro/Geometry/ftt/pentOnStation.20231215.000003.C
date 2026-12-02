@@ -2,7 +2,7 @@
 //
 // .000002 was the Run 24 ZF alignment, fitted against the pre-825d1fe21e hits, so it
 // absorbed the 17.55 mm once -- the Run 24 measurement is preserved, only the bug is
-// taken out. Byte-equal to the local entry pentOnStation.20231210.000002.
+// taken out. Numerically identical to the local entry pentOnStation.20231210.000002.
 //
 // WHY. Reco built the cluster position from the strip's row-band coordinate instead
 // of the strip centre, dropping 17.55 mm from every FTT hit. Commit 825d1fe21e fixed

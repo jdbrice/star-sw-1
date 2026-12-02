@@ -1,4 +1,5 @@
-// pentOnStation, iteration 2 at 20211112 00:00:02.
+// pentOnStation, iteration 2 = .000002 at 2021-10-15 00:00:02 (the 20211112 stamp this
+// line used to carry was the retired local StarDb/Geometry/stgc lane, not this one).
 // x/y are unchanged from .000001. What is new is t2, the PER-QUADRANT z.
 //
 // StgmGeo1.xml gives one z per station -- #707 used quadrant A's survey value for
