@@ -1,0 +1,165 @@
+The sTGC CRC soft error: skip the packet, not the rest of the block
+2026-12-02
+
+Tonko agrees (reply on StRoot/RTS/src/DAQ_STGC/stgc_data_c.cxx): a VMM packet
+with the soft error should be SKIPPED, and the packets after it should still be
+read, instead of exiting the loop and discarding the remainder.
+
+THE DEFECT, for the record
+-------------------------------------------------------------------------------
+stgc_data_c::event_0001() is the decoder used for block versions 0x0001-0x000A,
+i.e. all our data. Bit 12 of d[2] is crc_ok there, and
+
+        if(crc_ok==0) evt_err |= 0x80 ;   // soft error
+        ...
+        adc_cou-- ;
+        return 0 ;      // stop at the first occurence
+
+A 0 return ends handle_vmm()'s while(stgc_d->event()) loop, so the whole REST of
+that (sector,rdo) block is dropped -- not just the flagged packet.
+
+THE CHANGE (16 lines, 14 of them comment)
+-------------------------------------------------------------------------------
+        if(evt_err == 0x80) return 1 ;
+
+        return 0 ;      // hard error: stop at the first occurence
+
+Only the PURE soft error continues. Any hard error (0x20 FEB id out of range,
+0x40 VMM id out of range), alone or combined with the CRC bit, still returns 0
+exactly as before, because there the datum stream itself is suspect. The vmm
+payload is already zeroed a few lines above and handle_vmm() skips an all-zero
+datum, so returning 1 drops precisely this one packet and nothing else.
+
+No buffer risk: handle_vmm()'s vmm_max is bytes/8, which counts every 4-short
+slot in the block INCLUDING its 21 shorts of header, so it strictly exceeds the
+packet count; delivered hits cannot overflow it. "too many hits" appears zero
+times in any of the 34 runs below. And realtime is 0 in offline (set only in
+the stgc_data_c constructor), so the per-packet LOG(ERR) behind realtime>1
+never fires in reco -- the change cannot spam production logs.
+
+METHOD
+-------------------------------------------------------------------------------
+script/fttDaqProbe.cxx, mode audit, compares the number of 4-short VMM packets
+the block headers imply against the hits daq_stgc actually delivers. The probe
+links the LOCAL RTS.so, so rebuilding RTS changes what it measures:
+
+    base  RTS.so md5 dfd358fa0fb2   stgc_data_c.cxx as in star/main
+    mod   RTS.so md5 c58cb96e60fc   the one-line change above
+
+stgc_data_c.cxx is byte-identical (md5 450ba462c0eb) in fcstrk11, fcstrk13,
+star/main and $STAR DEV, so "base" IS main's behaviour, not a fork's.
+
+Every file below was read to the END -- all events, not a sample.
+
+
+RESULT: the two affected files recover 7.6% and 7.8% of their sTGC hits
+-------------------------------------------------------------------------------
+Hits daq_stgc delivers, i.e. what StFttRawHitMaker turns into StFttRawHit one
+for one (it calls GetNext("vmm"), which is handle_vmm(), which is the loop):
+
+  file                           events      base         mod       gained
+  st_fwd_23081004_raw_2500001      8948  82 250 112  88 511 842  +6 261 730  +7.61%
+  st_fwd_23081001_raw_1000016      9594  91 396 029  98 485 379  +7 089 350  +7.76%
+
+and the header-vs-delivered discrepancy that found the defect closes:
+
+  file                           unexplained base   unexplained mod
+  st_fwd_23081004_raw_2500001      6 381 848  7.18%     120 118  0.14%
+  st_fwd_23081001_raw_1000016      7 227 294  7.31%     137 944  0.14%
+
+The 0.14% that remains is EXACTLY the flagged packets themselves -- 120 118 and
+137 944 -- which the change still drops, deliberately, because that is what the
+CRC bit is telling us. Nothing else is lost any more.
+
+CLOSURE, to the packet
+-------------------------------------------------------------------------------
+Mode "recover" decodes the affected blocks by hand from the vmmraw bank, with no
+help from the library, and splits their packets into before / flagged / after.
+Its "after" count is a PREDICTION of what the change should give back:
+
+  file                          predicted   measured gain
+  st_fwd_23081004_raw_2500001   6 261 730   6 261 730   equal
+  st_fwd_23081001_raw_1000016   7 089 350   7 089 350   equal
+
+Exactly equal, both files, 13.4 M packets. And base unexplained = recovered +
+flagged on both (6 381 848 = 6 261 730 + 120 118; 7 227 294 = 7 089 350 +
+137 944). An independent decode and the library's real delivery agree to the
+packet, so there is no third effect hiding in here.
+
+ARE THE RECOVERED PACKETS REAL HITS? Yes, on four independent tests
+-------------------------------------------------------------------------------
+Comparing the RECOVERED class against the BEFORE class (the packets offline
+already accepts) in st_fwd_23081004, 1.28 M vs 6.26 M packets:
+
+                          before (accepted)      recovered
+  feb/vmm id out of range        0.00%             0.00%     <- no desync
+  ADC mean                       166.4             166.2
+  ADC 5 / 50 / 95 pct         62 / 113 / 471    64 / 113 / 464
+  within |tb| < 200            100.0%            99.7%       <- in the window
+  channel-adjacent               96.7%             96.4%      <- same clustering
+  already-fired channel           6.45%            20.33%
+
+Identical ADC spectrum, zero id corruption, same crossing window, same
+channel-adjacency rate. If the byte stream had desynchronised after the flagged
+packet, feb/vmm ids would go out of range -- they do not, in 6.26 M packets.
+
+Two honest caveats:
+ * the duplicate rate is higher (20.3% vs 6.5%), but "already fired" is
+   cumulative within a block and the recovered packets are by construction the
+   LATER ones, so most of that is a counting artefact of where they sit.
+ * tb mean moves from -10.8 to +66.1 (both +- ~80). The recovered packets are
+   genuinely later in the block, which is expected; 99.7% are still inside
+   |tb|<200.
+
+The flagged packets, for completeness, have ADC mean 403.5 with the 95th
+percentile at the 1023 saturation -- high, not low. So bit 12 is not a
+threshold flag, confirming the 2026-11-20 reading.
+
+CONTROLS: 15 files, every event, and nothing moves where it should not
+-------------------------------------------------------------------------------
+  stream / year                files   gained hits
+  st_physics Run 22 day 081        1            0
+  st_upc Run 22                    3            0
+  st_physics 2021                  2            0
+  st_physics Run 24                3            0
+  st_physics Run 22 day 001        2      +15 863   (0.02%, 0.03%)
+  st_physics Run 22 day 028/063    2            0
+  st_cosmic 2025 / 2026            2         +618   (0.01%, 0.00%)
+
+Twelve of fifteen are bit-for-bit unchanged. The four that move do have the CRC
+bit set occasionally and recover almost all of it (st_physics_23001054: 4 482 ->
+13 and 11 419 -> 25 unexplained), which is the change working, in proportion.
+So this is not a Run-22-st_fwd-only patch, but st_fwd is where it is worth 7.6%.
+
+st_physics_22122008 carries no sTGC data at all (0 packets) and is a null
+control: it stays 0.
+
+NOT A RESULT: the "unexplained" column goes NEGATIVE on some controls (cosmics
+-1.57%, st_physics_23063032 -0.76%, Run 24 -0.01%) -- delivered exceeds what the
+headers imply. That is an imprecision in the probe's header-based packet
+estimate on those block layouts, present identically in base and mod, and it
+does not touch the measurement here, which is a difference of DELIVERED counts.
+Worth fixing in the probe some day; it is not evidence about the decoder.
+
+BUILD
+-------------------------------------------------------------------------------
+cons +RTS clean. At EXTRA_CXXFLAGS="-Werror -O2", with the file touched to force
+a real recompile, the emitted g++ line carries -O2 but NOT -Werror: StRoot/RTS
+is line 2 of mgr/warnoff_dirs.txt, so -Werror is stripped for this package. A
+-Werror claim here would be vacuous -- and by the same token a warning in RTS
+cannot break CI. Clean at -O2; the three -Wunused-but-set-variable warnings on
+this file (c_type at :88, threshold at :685, trigger_id at :689) are
+pre-existing and in functions this change does not touch.
+
+No buffer risk: handle_vmm()'s vmm_max = bytes/8 counts every 4-short slot in
+the block including its 21 shorts of header, so it strictly exceeds the packet
+count. "too many hits" appears 0 times in all 34 audit runs.
+
+STILL OWED
+-------------------------------------------------------------------------------
+An end-to-end reco A/B. This measures raw VMM packets delivered; it does NOT
+yet measure what 7.6% more raw hits does to clusters, points, the 76-84% time
+window efficiency, the within-chamber residual widths, or the FTT chi2 x36.7.
+Those all plausibly move, and the cluster-size ones should: a truncated cluster
+is narrower, which feeds the sigma question. Needs a bfc run from .daq, not the
+MuDst afterburner.
