@@ -107,8 +107,22 @@ void writeFstAlignment(const char *inFile = "",
                                         sigPtr, 0, prov.Data());
    printf("%s -> %s\n", ok ? "WROTE" : "FAILED", out.Data());
    if (ok) {
-      printf("\nTo use it, put it where StFstDbMaker will find it:\n");
-      printf("   cp %s StarDb/Geometry/fst/\n", out.Data());
-      printf("and remember the seconds field IS the lane: -16 is the alignment lane.\n");
+      printf("\nTWO WAYS TO USE IT.\n");
+      printf("1. The database, which is where an alignment belongs:\n");
+      printf("     root4star -b -q 'fstGeometry_db.C(\"<tag>\",\"writedb\")'\n");
+      printf("   after adding this file to StRoot/StFstDbMaker/macro/fst.\n");
+      printf("2. Locally, to TRY it without touching the database:\n");
+      printf("     mkdir -p ./StarDb/Geometry/fst && cp %s ./StarDb/Geometry/fst/\n", out.Data());
+      printf("   and run the chain with  NoMySQLDb,NoStarCintDb  among its bfc\n");
+      printf("   options. WITHOUT those two the copy does NOT simply win: every\n");
+      printf("   source is pooled and the LATEST beginTime takes it, whichever\n");
+      printf("   directory or database it came from. Remember to remove it after.\n");
+      printf("The DAY is the lane and the SECONDS field is the iteration:\n");
+      printf("  <year>-<mm>-15 00:00:0x  the survey baseline\n");
+      printf("  <year>-<mm>-16 00:00:0x  the alignment lane -- yours\n");
+      printf("so a first Run 22 alignment is 2021-10-16 00:00:01, a second 00:00:02.\n");
+      printf("Leave the alignment day's 00:00:00 EMPTY: an sdt naming just that\n");
+      printf("date must resolve to the baseline, not to an alignment.\n");
+      printf("See StRoot/StFstDbMaker/macro/README for the full lane table.\n");
    }
 }
