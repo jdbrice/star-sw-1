@@ -204,6 +204,15 @@ public:
 
   //! Get get 4 vector assuing m=0 and taking beamline from DB
   StLorentzVectorD getLorentzVector(const StThreeVectorD& xyz, float energy, float zVertex=0.0);
+
+  //! Beamline from the database (Calibrations/rhic/vertexSeed), filled in
+  //! InitRun() and left at zero when setDbAccess(0).  getLorentzVector()
+  //! already uses these; the accessors let the forward tracker use the same
+  //! line for its beamline-constrained fit instead of assuming (0,0).
+  double getBeamlineX()    const { return mVx;    }  //! x at z=0 [cm]
+  double getBeamlineY()    const { return mVy;    }  //! y at z=0 [cm]
+  double getBeamlineDxDz() const { return mVdxdz; }  //! dx/dz slope
+  double getBeamlineDyDz() const { return mVdydz; }  //! dy/dz slope
   
   //! Project Hcal local x/y to Ecal local x/y [cm]
   //! See https://www.star.bnl.gov/protected/spin/akio/fcs/fcsProjection.pdf

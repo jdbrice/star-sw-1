@@ -395,18 +395,34 @@ int StFcsDb::InitRun(int runNumber) {
         }
     }    
 
-    // Get beamline 
-    //TDataSet* dbDataSet = StMaker::GetChain()->GetDataBase("Calibrations/rhic/vertexSeed");
-    TDataSet* dbDataSet = 0;
-    if(dbDataSet){
-      vertexSeed_st* vSeed = ((St_vertexSeed*) (dbDataSet->FindObject("vertexSeed")))->GetTable();
-      if(vSeed){
-	mVx    = vSeed->x0;
-	mVy    = vSeed->y0;
-	mVdxdz = vSeed->dxdz;
-	mVdydz = vSeed->dydz;
-	mThetaX = TMath::ATan( mVdxdz );
-	mThetaY = TMath::ATan( mVdydz );
+    // Get beamline.  Gated on mDbAccess exactly like getDetectorOffset() above:
+    // with setDbAccess(0) -- MC and particle-gun analysis -- the defaults of zero
+    // must survive, because a real beamline record carries no date for an MC
+    // event and would silently shift getLorentzVector() for every simulated hit.
+    //
+    // The read itself was commented out with "TDataSet* dbDataSet = 0;" left in
+    // place, so the if() below could never be entered and mVx/mVy/mVdxdz/mVdydz
+    // stayed at zero for everybody.  Re-enabled here.
+    if(mDbAccess!=0){
+      TDataSet* dbDataSet = StMaker::GetChain()->GetDataBase("Calibrations/rhic/vertexSeed");
+      if(dbDataSet){
+        vertexSeed_st* vSeed = ((St_vertexSeed*) (dbDataSet->FindObject("vertexSeed")))->GetTable();
+        if(vSeed){
+          mVx    = vSeed->x0;
+          mVy    = vSeed->y0;
+          mVdxdz = vSeed->dxdz;
+          mVdydz = vSeed->dydz;
+          mThetaX = TMath::ATan( mVdxdz );
+          mThetaY = TMath::ATan( mVdydz );
+          LOG_INFO << Form("StFcsDb: beamline from DB  x0=%8.4f y0=%8.4f "
+                           "dxdz=%10.3e dydz=%10.3e",mVx,mVy,mVdxdz,mVdydz) << endm;
+        }else{
+          LOG_WARN << "StFcsDb: Calibrations/rhic/vertexSeed has no vertexSeed "
+                   << "table; beamline stays at (0,0) with zero slopes" << endm;
+        }
+      }else{
+        LOG_WARN << "StFcsDb: no Calibrations/rhic/vertexSeed; beamline stays "
+                 << "at (0,0) with zero slopes" << endm;
       }
     }
 

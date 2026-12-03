@@ -107,6 +107,35 @@ class ForwardTrackMaker {
     } //initialize
 
     /**
+     * @brief Move the beamline-constraint hit onto the measured beam line.
+     *
+     * initialize() puts the hit at (0,0,0), which is right for MC by
+     * construction and wrong for real data, where the crossing point is
+     * offset by O(0.1-1 mm).  StFwdTrackMaker calls this with StFcsDb's
+     * Calibrations/rhic/vertexSeed values when the user opts in; without the
+     * opt-in nothing calls it and the (0,0,0) default stands.
+     *
+     * The covariance is deliberately NOT touched: the 0.1 cm^2 above is a
+     * conservative ~3 mm, far wider than the beam, and narrowing it to the
+     * real beam width is a separate question from putting the line in the
+     * right place.
+     *
+     * All four numbers are taken even though the hit sits at z=0, where the
+     * slopes cannot contribute: a setter that silently dropped them would
+     * invite a later reader to assume the slope had been applied somewhere.
+     * getBeamlineDxDz()/DyDz() are what a beamline-constrained VERTEX fit
+     * needs, to evaluate the line at the fitted z rather than at z=0.
+     */
+    void setBeamline( double x0, double y0, double dxdz, double dydz ) {
+        mBeamlineHit.setXYZDetId( (float)x0, (float)y0, 0, kTpcId );
+        mBeamlineDxDz = dxdz;
+        mBeamlineDyDz = dydz;
+    }
+
+    double getBeamlineDxDz() const { return mBeamlineDxDz; }
+    double getBeamlineDyDz() const { return mBeamlineDyDz; }
+
+    /**
      * @brief Loads Criteria from XML configuration.
      * Utility function for loading criteria from XML config.
      * @param path : path in config to load
@@ -1976,6 +2005,8 @@ class ForwardTrackMaker {
     TVector3 mEventVertex;
     FwdHit mEventVertexHit;
     FwdHit mBeamlineHit;
+    double mBeamlineDxDz = 0.0; // beam slope dx/dz; 0 = the MC default line
+    double mBeamlineDyDz = 0.0; // beam slope dy/dz; 0 = the MC default line
     vector<FwdHit> mFwdVerticesAsHits;
     genfit::GFRaveVertexFactory mGFRVertexFactory;
 

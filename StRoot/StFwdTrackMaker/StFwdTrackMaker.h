@@ -86,6 +86,7 @@ class StFwdTrackMaker : public StMaker {
 
     StFwdHitLoader mFwdHitLoader; // loads hits from StEvent or GEANT
     StFcsDb* mFcsDb = 0; // Pointer to fcs db object
+    bool mUseBeamlineFromDB = false; // see setUseBeamlineFromDB()
 
     // for Wavefront OBJ export
     size_t eventIndex = 0; // counts up for processed events
@@ -219,7 +220,15 @@ class StFwdTrackMaker : public StMaker {
      * @params sZ : sigma in Z (cm)
     */
     void setPrimaryVertexSigmaZ(  double sZ ) { mFwdConfig.set<double>( "TrackFitter.Vertex:sigmaZ", sZ ); }
-    // TODO: add options for beamline constraint
+    /** @brief Use the measured beamline from the database for the
+     * beamline-constrained fit, instead of assuming the line is at (0,0).
+     *
+     * StFcsDb reads Calibrations/rhic/vertexSeed in its InitRun(); this passes
+     * those four numbers to the tracker.  Default FALSE, so MC and every
+     * existing macro keep the (0,0) line and nothing changes for them.
+     * @param use : enable the DB beamline
+    */
+    void setUseBeamlineFromDB( bool use = true ) { mUseBeamlineFromDB = use; }
     /** @brief Set B-field to zero (for zero field running)
      * @param zeroB : if true, use Zero B field
     */
