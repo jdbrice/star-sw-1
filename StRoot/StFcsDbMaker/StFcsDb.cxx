@@ -253,6 +253,10 @@ void StFcsDb::setRun19(int v) {mRun19=v;}
 void StFcsDb::setLeakyHcal(int v) {mLeakyHcal=v;}
 
 void StFcsDb::setFcsDetectorPosition(fcsDetectorPosition_st* t){
+  // Remember whether a table actually arrived.  Without this the "absent"
+  // case is indistinguishable from a real table at the origin, and
+  // getDetectorOffset() below cannot tell that it has nothing to report.
+  mFcsDetectorPositionLoaded = (t!=0);
   if(!t) { memset(&mFcsDetectorPosition,0,sizeof(fcsDetectorPosition_st)); }
   else   { memcpy(&mFcsDetectorPosition,t,sizeof(fcsDetectorPosition_st)); }
 }
@@ -614,7 +618,19 @@ StThreeVectorD StFcsDb::getDetectorOffset(int det, double zdepth ) const{
       xoff  = zdepth*sin(detangle);
       zoff  = zdepth*cos(detangle);
     }
-    if(mDbAccess==0){ //no DB
+    // No DB, or a DB we never got the table from.  The second case used to
+    // fall through to the branch below and return (0,0,0)+offsets, i.e. a
+    // position ~700 cm too small, which callers then had to recognise by
+    // sniffing for a near-zero z and patch up with their own copy of these
+    // same constants.  Answer it here instead, once, where the constants
+    // already live.
+    if(mDbAccess==0 || !mFcsDetectorPositionLoaded){ //no DB, or table never loaded
+      if(mDbAccess!=0 && !mWarnedNoDetectorPosition){
+        mWarnedNoDetectorPosition = true;
+        LOG_WARN << "StFcsDb: fcsDetectorPosition was never loaded; using the "
+                 << "hardcoded FCS positions. Expected for simulation, but on "
+                 << "real data it means the DB table is missing." << endm;
+      }
       if(det==0) return StThreeVectorD(-17.399+xoff, -5.26, 710.16+zoff);
       if(det==1) return StThreeVectorD( 17.399+xoff, -5.26, 710.16+zoff);
       if(det==2) return StThreeVectorD(-21.285+xoff, +1.80, 782.63+zoff);
