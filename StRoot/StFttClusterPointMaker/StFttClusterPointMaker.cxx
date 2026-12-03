@@ -352,8 +352,8 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
         double xvar_prime = (clu_dx->sigma())*(clu_dx->sigma());
         double yvar_prime = clu_dx->maxStripLength()*clu_dx->maxStripLength()/12.;
 
-        double x = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime-y_prime);
-        double y = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime+y_prime);
+        double x = 0, y = 0;
+        StFttDb::diagonalToLocal( x_prime, y_prime, x, y );
 
         double C_diag = (xvar_prime + yvar_prime)/2;
         double C_off = (xvar_prime - yvar_prime)/2;
@@ -394,8 +394,8 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
         double xvar_prime = (clu_dy->sigma())*(clu_dy->sigma());
         double yvar_prime = clu_dy->maxStripLength()*clu_dy->maxStripLength()/12.;
 
-        double x = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime-y_prime);
-        double y = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime+y_prime);
+        double x = 0, y = 0;
+        StFttDb::diagonalToLocal( x_prime, y_prime, x, y );
 
         double C_diag = (xvar_prime + yvar_prime)/2;
         double C_off = (xvar_prime - yvar_prime)/2;

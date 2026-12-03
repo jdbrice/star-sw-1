@@ -318,12 +318,17 @@ double StFttSlowSimMaker::gainFluctuation( double relWidth )
 //     CalculateClusterInfo()'s x = strip*stripPitch - stripPitch/2 gives the
 //     measured axis; StFttDb::YX_StripGroupEdge bands the row axis into rows
 //     0/1/2.
-//   - kFttDiagonalV/kFttDiagonalH (rows 3-4): StFttClusterPointMaker::
-//     MakeLocalPoints()'s rotation x=a+(root2/2)(x'-y'), y=a+(root2/2)(x'+y')
-//     (a = StFttDb::D_StripGroupEdge[0]) inverts to x'=(x+y-2a)/root2,
-//     y'=(y-x)/root2; row 3 vs 4 is just the sign of y' (MakeLocalPoints
-//     negates y' for row==3, both DiagonalV and DiagonalH); x' feeds the same
-//     strip*pitch-pitch/2 inversion as X/Y.
+//   - kFttDiagonalV/kFttDiagonalH (rows 3-4): StFttDb::localToDiagonal() is the
+//     inverse of StFttClusterPointMaker::MakeLocalPoints()'s rotation; both now
+//     come from the one definition in StFttDb rather than being written out
+//     twice. x' then feeds the same strip*pitch-pitch/2 inversion as X/Y.
+//
+//     Row 3 vs 4 is the SIGN of y', and the two orientations use OPPOSITE
+//     conventions -- kFttDiagonalV negates on row 3, kFttDiagonalH on row 4
+//     (MakeLocalPoints, the two loops). An earlier version of this comment said
+//     both negated on row 3, which is wrong for kFttDiagonalH; the code below
+//     always had it right. Getting it backwards is silent -- see the note at
+//     the row assignment.
 // Returns false if the position falls outside this orientation's coverage
 // (row 0-2 case) -- strip-range validity for either case is enforced later
 // by reverseHardwareMap() itself.
@@ -348,9 +353,8 @@ bool StFttSlowSimMaker::computeRowStrip( UChar_t orientation, double local_x, do
     }
 
     if ( kFttDiagonalV == orientation || kFttDiagonalH == orientation ) {
-        double a = StFttDb::D_StripGroupEdge[0];
-        double x_prime = (local_x + local_y - 2.0 * a) / std::sqrt(2.0);
-        double y_prime = (local_y - local_x) / std::sqrt(2.0);
+        double x_prime = 0, y_prime = 0;
+        StFttDb::localToDiagonal( local_x, local_y, x_prime, y_prime );
 
         // MakeLocalPoints() uses OPPOSITE row<->sign conventions for the two
         // diagonal orientations: kFttDiagonalV negates y_prime on row==3 (so

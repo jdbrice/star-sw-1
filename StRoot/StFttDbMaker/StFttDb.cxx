@@ -1012,3 +1012,23 @@ void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad,
         sx = -1.0;
 
 }
+
+//_____________________________________________________________________________
+// The diagonal strip frame. See the comment on the declarations in StFttDb.h.
+// aEdge = D_StripGroupEdge[0] = 11.49 mm is the strip-group edge; note it is
+// still UNVERIFIED against the chamber drawing -- it cancels in the sim's round
+// trip -- and centralising it here is precisely so there is ONE copy to correct.
+void StFttDb::diagonalToLocal( double xPrime, double yPrime, double &x, double &y )
+{
+    const double aEdge = D_StripGroupEdge[0];
+    const double rt2h  = sqrt(2.0) / 2.0;
+    x = aEdge + rt2h * ( xPrime - yPrime );
+    y = aEdge + rt2h * ( xPrime + yPrime );
+}
+
+void StFttDb::localToDiagonal( double x, double y, double &xPrime, double &yPrime )
+{
+    const double aEdge = D_StripGroupEdge[0];
+    xPrime = ( x + y - 2.0 * aEdge ) / sqrt(2.0);
+    yPrime = ( y - x ) / sqrt(2.0);
+}
