@@ -45,6 +45,11 @@ every run year. Resolution is "latest beginTime at or before the requested
 time", so an alignment entry supersedes the survey by itself, and deactivating
 one brings the survey back with nothing to renumber anywhere.
 
+To PRODUCE an entry in that lane, do not hand-write the .C file: generate it
+with writeFstAlignment.C and push it with the align22/23/24/25 tags of
+fstGeometry_db.C. HOWTO_alignment.txt is the step-by-step, written for the
+person doing the alignment.
+
 A WHOLE DAY, not a minute, because Gene's answer (2026-10-16) is that a FIVE-DAY
 WINDOW is safe: "We generally use the timestamps of real data, so you generally
 have up until the first event. But a 5-day window (e.g. 2021-10-15 through
