@@ -1,7 +1,7 @@
 HOW TO TURN AN FST ALIGNMENT RESULT INTO A DATABASE TABLE
 =========================================================
 You have the alignment numbers; this gets the reconstruction to use them. No
-STAR database knowledge needed. Read section 8 FIRST: one convention is still
+STAR database knowledge needed. Read section 9 FIRST: one convention is still
 unsettled, and nothing should be pushed until it is.
 
 
@@ -23,23 +23,36 @@ unsettled, and nothing should be pushed until it is.
     file and what to do next.
   * No arguments: writes an identity table, useful as a template.
   * 3rd argument "fstSensorOnWedge": the 108-row sensor table instead.
+  * 6th argument: the base table, for iteration 2 onwards -- see section 7.
 
 
-3. THE INPUT FILE
------------------
-One line per element, whitespace separated, '#' starts a comment:
+3. THE INPUT FILE -- LABEL EVERY LINE
+-------------------------------------
+    # label  du[cm]   dv[cm]   dw[cm]  alpha[rad]  beta[rad]  gamma[rad]
+    d0w0     0.0123  -0.0045   0.0     1.2e-4     -3.1e-4     4.0e-3
+    d1w7    -0.0310   0.0122   0.0     2.0e-4      1.1e-4    -1.3e-3
 
-    # du[cm] dv[cm] dw[cm] alpha[rad] beta[rad] gamma[rad]
-    0.045665  -0.054634  -0.013006  -0.000915873  -0.001657636  0.00316916
-
+  * Whitespace separated, '#' starts a comment.
+  * The label says WHICH element the line is, so the file can be in any order
+    and an incomplete file is reported by name instead of shifting:
+        fstWedgeOnHss     d<disk>w<wedge>     disk 0-2, wedge 0-11
+        fstSensorOnWedge  w<wedge>s<sensor>   wedge 1-36, sensor 0-2
   * du, dv, dw -- local translation, CENTIMETRES.
   * alpha, beta, gamma -- local Euler angles, RADIANS. alpha and beta tilt the
     plane out of w; gamma rotates it in plane.
   * Optionally six more numbers per line: the 1-sigma errors, same order.
     All six or none. Zero in the table means UNKNOWN, not perfectly known.
+  * Elements you do not supply stay IDENTITY, and are listed by label so you
+    can see which ones.
   * Same sense as your own fit, which is why the mapping is direct:
         delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
         delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
+
+UNLABELLED FILES still work, by line order (row = 12*disk + wedge, so line 1
+is disk0 wedge0, line 13 is disk1 wedge0, line 36 is disk2 wedge11). Do not
+rely on it: one missing or extra line moves every row after it onto the wrong
+element, and nothing downstream can tell. The macro says "N labelled, M
+positional" so you can see which mode you are in.
 
 
 4. UNITS -- THE ONE THING THAT WILL CATCH YOU
@@ -55,15 +68,14 @@ One line per element, whitespace separated, '#' starts a comment:
   * Check the units yourself -- the only part the machine cannot do for you.
 
 
-5. ROW ORDER -- TWO TABLES, TWO RULES
--------------------------------------
-  * fstWedgeOnHss, 36 rows -- ROW ORDER MATTERS, Id is ignored.
-        row = 12*disk + wedge,  disk 0-2, wedge 0-11
-        line 1 = disk0 wedge0, line 13 = disk1 wedge0, line 36 = disk2 wedge11
-        A permuted file is applied to the WRONG wedges, with no warning.
-  * fstSensorOnWedge, 108 rows -- Id MATTERS, row order does not.
-        Id = 1000 + 3*(wedge-1) + sensor,  wedge 1-36, sensor 0-2
-        The macro assigns these in order: write the lines wedge, then sensor.
+5. THE TWO TABLES READ THEIR ROWS DIFFERENTLY
+---------------------------------------------
+Labels take care of this for you, but the reason they matter:
+
+  * fstWedgeOnHss, 36 rows -- read by ROW POSITION, Id is ignored.
+    A permuted table is applied to the WRONG wedges, with no warning.
+  * fstSensorOnWedge, 108 rows -- read by Id = 1000 + 3*(wedge-1) + sensor.
+    Order does not matter, the Id does.
   * Each generated file states its own rule in a comment at the top.
 
 
@@ -81,12 +93,50 @@ One line per element, whitespace separated, '#' starts a comment:
   * The MONTH picks the run year:
         Run 22  20211016     Run 24  20231216
         Run 23  20230416     Run 25  20241216
-  * A new alignment is a NEW entry; never edit an existing one. The latest
-    entry at or before the requested time wins, so 000002 supersedes 000001
-    by itself, and deleting it brings 000001 back with nothing to renumber.
+  * A new alignment is a NEW entry; never edit an existing one.
 
 
-7. TRYING IT WITHOUT TOUCHING THE DATABASE
+7. ITERATING -- WHICH TABLE YOURS IS BUILT ON
+---------------------------------------------
+THE ENTRIES ARE ABSOLUTE, NOT CUMULATIVE. StFstDb uses the table once, as the
+wedgeOnHss factor of
+
+    fstOnTpc * hssOnFst * wedgeOnHss * sensorOnWedge
+
+so iteration 2's row REPLACES iteration 1's. It is not added to it. Therefore:
+
+  * Fitted against the nominal/survey geometry, your numbers are the TOTAL.
+    Run with no base table. This is the normal case for a FIRST iteration.
+  * Fitted on geometry that already had iteration N-1 loaded, your numbers are
+    a DELTA. Pass the base table as the 6th argument and the macro composes
+    total = base * delta, writes the TOTAL, and records the base by name in
+    the generated file:
+
+        root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C(
+            "delta.txt",20211016,"fstWedgeOnHss",".",2,
+            "StRoot/StFstDbMaker/macro/fst/fstWedgeOnHss.20211016.000001.C")'
+
+  * Hand it a delta and forget the base and you silently discard the previous
+    iteration. The macro warns at iteration > 1 with no base, but it cannot
+    know which kind of numbers you have. YOU have to know.
+
+WHICH TABLE DID MY RECONSTRUCTION JOB ACTUALLY USE? Resolution is "latest
+beginTime at or before the time requested", so:
+
+  * at an sdt in the lane, you get that exact iteration -- sdt 20211016
+    000001 gives iteration 1, 000002 gives iteration 2. This is how you
+    reproduce or compare one.
+  * at a REAL DATA timestamp, every lane entry is in the past, so you always
+    get the LATEST one. You cannot select an older iteration this way.
+  * to run data against a specific older iteration, use the local-file route
+    in section 8 with only that file present.
+  * the generated file in macro/fst is the audit trail, and it is in git. The
+    header comment is NOT stored in the database -- only the rows are -- so
+    the file is the only record of what a given iteration was built on.
+    That is why the base is written into it.
+
+
+8. TRYING IT WITHOUT TOUCHING THE DATABASE
 ------------------------------------------
     mkdir -p ./StarDb/Geometry/fst
     cp fstWedgeOnHss.20211016.000001.C ./StarDb/Geometry/fst/
@@ -98,7 +148,7 @@ One line per element, whitespace separated, '#' starts a comment:
   * Delete the directory afterwards, or later jobs will quietly use it.
 
 
-8. THE UNSETTLED CONVENTION -- PLEASE ANSWER THIS
+9. THE UNSETTLED CONVENTION -- PLEASE ANSWER THIS
 -------------------------------------------------
   * Does your local (u,v,w) follow the AGML wedge frame, including the 180
     degree flip of the back wedges (parity inverted on disk 2)? Or is it one
@@ -106,11 +156,15 @@ One line per element, whitespace separated, '#' starts a comment:
   * Guessed wrong, half the wedges come back sign-flipped in v and w -- and it
     averages away in any per-disk check, so the usual QA plots will not show
     it.
-  * Nothing goes to the database until this is settled.
+  * Second, smaller question, for iteration 2 onwards: is your delta expressed
+    in the element's local frame AS ALREADY CORRECTED by iteration N-1? The
+    composition assumes so (it post-multiplies). If your fit reports in the
+    parent frame instead, the order has to be the other way round.
+  * Nothing goes to the database until both are settled.
 
 
-9. INTO THE DATABASE, FOR REAL
-------------------------------
+10. INTO THE DATABASE, FOR REAL
+-------------------------------
   * Copy your file into StRoot/StFstDbMaker/macro/fst, then DRY RUN:
         root4star -b -q 'StRoot/StFstDbMaker/macro/fstGeometry_db.C("align22")'
     It prints every row it would store and touches nothing. align23, align24,
@@ -125,11 +179,13 @@ One line per element, whitespace separated, '#' starts a comment:
 CHECKLIST BEFORE HANDING OVER A TABLE
 -------------------------------------
   [ ] translations in cm, angles in rad
-  [ ] 36 lines for fstWedgeOnHss, in 12*disk + wedge order
+  [ ] every line labelled, and the macro reported "N labelled, 0 positional"
+  [ ] no element left IDENTITY that you meant to align
+  [ ] totals with no base, or a delta WITH its base table named
   [ ] right month for the run year, day 16, iteration not 000000
   [ ] tried locally with NoMySQLDb,NoStarCintDb, and the residuals improved
   [ ] dry run of fstGeometry_db.C("align22") read and sane
-  [ ] section 8 answered
+  [ ] section 9 answered
 
 
 WHERE THINGS ARE

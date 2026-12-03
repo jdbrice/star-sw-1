@@ -149,6 +149,28 @@ public:
                                    const Int_t *ids = 0,
                                    const Char_t *provenance = "");
 
+   /// The same writer, entered with a ROTATION MATRIX instead of six
+   /// parameters, for a table that is a COMPOSITION rather than a fresh fit.
+   /// The entries in this lane are ABSOLUTE, not cumulative: StFstDb uses the
+   /// table once, as the wedgeOnHss factor of
+   ///     fstOnTpc * hssOnFst * wedgeOnHss * sensorOnWedge
+   /// so iteration N's row REPLACES iteration N-1's outright. If a fit was
+   /// made on geometry that already had iteration N-1 loaded, its result is a
+   /// DELTA and the row to write is the composition, not the delta.
+   /// rot : FLAT, 9*nRows, ROW-major per row (r00 r01 r02 r10 ... r22)
+   /// tr  : FLAT, 3*nRows (t0 t1 t2) in CENTIMETRES
+   /// parForComment : optional 6*nRows, only to print the angles in a trailing
+   ///                 comment; pass 0 when the row did not come from angles.
+   static Bool_t writeSurveyTableRT(const Char_t *fileName,
+                                    const Char_t *tableName,
+                                    Int_t nRows,
+                                    const Double_t *rot,
+                                    const Double_t *tr,
+                                    const Double_t *sig = 0,
+                                    const Int_t *ids = 0,
+                                    const Char_t *provenance = "",
+                                    const Double_t *parForComment = 0);
+
    /// StarDb file name: <dir>/<table>.<yyyymmdd>.<hhmmss>.C, where the stamp
    /// IS the table's beginTime. The DAY is the lane and the SECONDS field is
    /// the iteration number: <yyyy><mm>15 is the survey baseline, <yyyy><mm>16
