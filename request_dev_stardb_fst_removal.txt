@@ -13,15 +13,29 @@ The release still carries the removed files:
         fstWedgeOnHss.20211110.000001.C
         hssOnFst.20211110.000001.C      (all mtime 2026-12-02 12:54)
 
-That alone would just be a lag, but StarDb deletions appear not to propagate at
-all, which is why I am writing rather than waiting another night:
+The fst case on its own is only a lag, and I am not claiming otherwise: every
+file under $STAR/StarDb carries, to the second, the commit timestamp of the main
+HEAD it was taken from -- Geometry/fst and Geometry/gmt are both stamped
+2026-12-02 12:54:20, which is b563a62424, #47's merge, even though gmt has not
+changed in years. So the release tree is from yesterday's HEAD and #30 has not
+had a chance yet.
+
+What makes me write rather than wait is that StarDb deletions appear not to
+propagate at all:
 
   * StarDb/Geometry/stgc was deleted from main on 2026-11-06 (3ee9109c18).
-    Nearly a month and many nightly builds later it is STILL in DEV -- and with
-    an mtime of 2026-12-01 14:06, i.e. actively re-created, not left behind.
+    Nearly a month and many nightly builds later it is STILL in DEV, and its
+    stamp is one HEAD BEHIND its siblings' -- 2026-12-01 14:06:06, which is
+    ba2ffb30db, #79's merge. So the population step has stopped rewriting that
+    directory, exactly as you would expect for a directory no longer in the
+    repository, and yet the files are still served.
 
   * mgr/reviewer_reminders.py was deleted on 2026-11-11, FIVE DAYS LATER, and
     is correctly gone from DEV.
+
+That is the signature I expect Geometry/fst to take on after the next build: a
+stamp frozen at 2026-12-02 while its siblings move forward, with the four files
+still there.
 
 So ordinary repository deletions do reach the release and StarDb's do not. It
 looks like $STAR/StarDb is populated from a source other than the repository's

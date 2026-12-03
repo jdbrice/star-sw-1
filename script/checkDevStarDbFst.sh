@@ -52,6 +52,52 @@ else
 fi
 
 echo
+echo "--- WHICH main HEAD IS THE RELEASE TREE FROM? ---"
+# Do not use RELEASE.date: that is the BUILD time, which can be hours after the
+# checkout. Use the mtimes instead, because every file under $STAR/StarDb
+# carries, to the SECOND, the commit timestamp of the main HEAD it was taken
+# from -- measured 2026-12-03: Geometry/fst and Geometry/gmt both at
+# 2026-12-02 12:54:20 = b563a62424 (#47's merge), Geometry/stgc at
+# 2026-12-01 14:06:06 = ba2ffb30db (#79's merge). gmt has not changed in years
+# yet carries the newer stamp, so these are HEAD stamps applied across the
+# tree, not per-file history and not the copy time.
+#
+# Two things follow. The newest stamp identifies the HEAD the release tree is
+# from, so comparing it against a merge time says whether a deletion has even
+# had a chance to propagate. And a directory whose stamp sits BEHIND its
+# siblings is one the population step has stopped rewriting -- exactly how
+# Geometry/stgc looks, and the signature to expect for Geometry/fst.
+#
+# #30 merged 2026-12-03 08:43:47 EST = 1796305427. If the newest stamp is
+# EARLIER than that, the release tree predates the deletion and NOTHING can be
+# concluded yet -- do not send the removal request on this evidence, the
+# checkout date is an obvious rebuttal.
+M30=1796305427   # = git log -1 --format=%ct 4fd007b963
+newest=0
+for d in $STAR/StarDb/Geometry/*(/); do
+  t=$(stat -c %Y $d)
+  [[ $t -gt $newest ]] && newest=$t
+done
+echo "  newest Geometry/* stamp: $(date -d @$newest '+%Y-%m-%d %H:%M:%S') = the main HEAD this tree is from"
+for d in fst stgc; do
+  if [[ -d $STAR/StarDb/Geometry/$d ]]; then
+    t=$(stat -c %Y $STAR/StarDb/Geometry/$d)
+    if [[ $t -lt $newest ]]; then
+      echo "  Geometry/$d: BEHIND, at $(date -d @$t '+%Y-%m-%d %H:%M:%S') -- no longer rewritten, i.e. gone from the repo"
+    else
+      echo "  Geometry/$d: current -- still rewritten, so still in main at that HEAD"
+    fi
+  fi
+done
+if [[ $newest -lt $M30 ]]; then
+  echo
+  echo "  => TOO EARLY. The release tree predates #30's merge. Wait for the next one."
+else
+  echo
+  echo "  => the release tree postdates #30's merge, so the verdict above is real evidence."
+fi
+
+echo
 echo "--- what the DATABASE ALONE gives (MySQL only, no file sources) ---"
 echo "  root4star -l -b -q 'StRoot/StFstDbMaker/macro/fstGeometryCheck.C(20220322,221026)'"
 echo "  expect: all four tables at begin 2021-10-15 00:00:01,"
