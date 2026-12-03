@@ -1,0 +1,64 @@
+Subject: $STAR DEV still ships StarDb/Geometry/fst after #30 -- StarDb deletions
+         are not propagating to the release
+
+#30 ("FST geometry tables into StFstDbMaker/macro and the database") merged into
+main on 2026-12-03. It removes StarDb/Geometry/fst, because the four FST survey
+tables are now in the offline database and in StRoot/StFstDbMaker/macro/fst.
+
+The release still carries the removed files:
+
+    /star/nfs4/AFS/star/packages/dev/StarDb/Geometry/fst/
+        fstOnTpc.20211110.000001.C
+        fstSensorOnWedge.20211110.000001.C
+        fstWedgeOnHss.20211110.000001.C
+        hssOnFst.20211110.000001.C      (all mtime 2026-12-02 12:54)
+
+That alone would just be a lag, but StarDb deletions appear not to propagate at
+all, which is why I am writing rather than waiting another night:
+
+  * StarDb/Geometry/stgc was deleted from main on 2026-11-06 (3ee9109c18).
+    Nearly a month and many nightly builds later it is STILL in DEV -- and with
+    an mtime of 2026-12-01 14:06, i.e. actively re-created, not left behind.
+
+  * mgr/reviewer_reminders.py was deleted on 2026-11-11, FIVE DAYS LATER, and
+    is correctly gone from DEV.
+
+So ordinary repository deletions do reach the release and StarDb's do not. It
+looks like $STAR/StarDb is populated from a source other than the repository's
+StarDb directory, and that source still has the old files. If that is right,
+removing them from git is necessary but not sufficient, and the same will happen
+to every subsystem that moves its tables into the database.
+
+WHY IT MATTERS, concretely. St_db_Maker pools candidates from every source and
+takes the latest beginTime at or before the request, regardless of which source
+it came from (St_db_Maker.cxx:827 for the file-vs-MySQL case). The release file
+is stamped 2021-11-10 00:00:01, later than the database's Run 22 entry at
+2021-10-15 00:00:01, so:
+
+    Run 22 request  ->  the FILE wins   (2021-11-10 > 2021-10-15)
+    Run 23 request  ->  the DB wins     (2023-04-15 > 2021-11-10)
+    Run 24 request  ->  the DB wins     (2023-12-15 > 2021-11-10)
+
+Geometry VALUES are not affected today: the database lane and the removed file
+compose to the same sensor placement. The database moved the mean of the two HSS
+offsets up into fstOnTpc (0,0 -> +0.14876,-0.31702) and kept the symmetric
+half-difference in hssOnFst (+-0.07750, -+0.01600); the sums are identical to
+five decimals, fstOnTpc's rotation is exact identity so translations compose
+additively, and fstWedgeOnHss and fstSensorOnWedge are byte-identical. Verified
+with MySQL as the only source (StFstDbMaker/macro/fstGeometryCheck.C): all four
+tables served from 2021-10-15 00:00:01 with exactly those values.
+
+What IS affected is the alignment lane. The whole point of the layout is that an
+alignment iteration goes in at 2021-10-16 00:00:0x and supersedes the survey by
+itself. While a 2021-11-10 file is in the release, any such entry is silently
+shadowed for Run 22 -- no error, no log line. So FST alignment cannot be
+delivered through the database until these four files are gone.
+
+Could they be removed from the release area, and could the StarDb sync be
+pointed at the repository (or taught to delete) so this does not recur?
+
+The sibling case needs no hurry: StarDb/Geometry/stgc is dead weight rather than
+a hazard, because StFttDb asks for Geometry/ftt, a different directory, so those
+three files are never consulted. They should still go eventually.
+
+To re-check at any time:  script/checkDevStarDbFst.sh
