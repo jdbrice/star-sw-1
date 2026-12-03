@@ -5,8 +5,8 @@ STAR database knowledge needed. Read section 9 FIRST: one convention is still
 unsettled, and nothing should be pushed until it is.
 
 
-1. WHAT IT DOES
----------------
+1. WHAT IT DOES, AND WHERE YOU WORK
+-----------------------------------
   * STAR reads geometry from a "Survey table": a 3x3 rotation and a
     translation per element.
   * writeFstAlignment.C turns your six numbers per element into that table,
@@ -14,27 +14,47 @@ unsettled, and nothing should be pushed until it is.
   * Written by hand instead, a table loads cleanly while being silently
     wrong. That is the only reason this macro exists.
 
+Everything happens in one directory:
+
+    cd <your working directory>
+    mkdir -p StarDb/Geometry/fst
+
+That is where the macro writes, where a local chain run READS its tables from,
+and where the next iteration reads the previous one. The macro creates it if
+you forget. One directory means the table you iterate on is provably the one
+your job used.
+
 
 2. THE COMMAND
 --------------
     root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C("align.txt",20211016)'
 
-Run it from your star-sw working directory. It prints where it wrote the file
-and what to do next. That example passes the first two arguments and takes the
-defaults for the rest:
+Run it from that directory. It prints where it wrote the file and what to do
+next. The example passes only the input file and takes every default, which is
+right for a FIRST iteration:
 
-  1  inFile      ""                your numbers, section 3. EMPTY writes an
-                                   IDENTITY table -- a useful template.
-  2  beginDate   20211016          the lane: run year and alignment day,
-                                   section 6. Run 22 by default.
-  3  tableName   "fstWedgeOnHss"   36 rows, one per wedge -- the usual one.
-                                   "fstSensorOnWedge" for the 108-row sensor
-                                   table instead.
-  4  outDir      "."               where to write the .C file.
-  5  iteration   1                 the seconds field, section 6: 1 for a
-                                   first result, 2 for the next.
-  6  baseFile    ""                the table your delta sits on top of, for
-                                   iteration 2 onwards, section 7.
+  1  inFile       ""                     your numbers, section 3. EMPTY
+                                         writes an IDENTITY template.
+  2  beginDate    20211016               the lane: run year + alignment day,
+                                         section 6. Run 22 by default.
+  3  tableName    "fstWedgeOnHss"        36 rows, one per wedge -- the usual
+                                         one. "fstSensorOnWedge" for the
+                                         108-row sensor table instead.
+  4  dir          "./StarDb/Geometry/fst"  read the base from here, write
+                                         here. Created if missing.
+  5  usedIteration 0                     WHICH ITERATION WAS LOADED when you
+                                         made the fit. 0 = none, you fitted
+                                         against the survey. Section 7.
+  6  forceOutIteration 0                 0 = write usedIteration+1. Set it
+                                         only to write a different slot.
+  7  baseFileOverride ""                 a base kept somewhere else, e.g.
+                                         macro/fst. Rarely needed.
+
+Arguments 2 and 5 together name the base and the output, so you never type a
+table path:
+
+    dir/<table>.<beginDate>.<usedIteration>.C      read
+    dir/<table>.<beginDate>.<usedIteration+1>.C    written
 
 
 3. THE INPUT FILE -- LABEL EVERY LINE
@@ -55,6 +75,8 @@ defaults for the rest:
     All six or none. Zero in the table means UNKNOWN, not perfectly known.
   * Elements you do not supply stay IDENTITY, and are listed by label so you
     can see which ones.
+  * Fixing your input and rerunning hits the overwrite refusal (section 7):
+    delete the file it names first.
   * Same sense as your own fit, which is why the mapping is direct:
         delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
         delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
@@ -107,56 +129,69 @@ Labels take care of this for you, but the reason they matter:
   * A new alignment is a NEW entry; never edit an existing one.
 
 
-7. ITERATING -- WHICH TABLE YOURS IS BUILT ON
----------------------------------------------
+7. ITERATING -- usedIteration IS THE ONE NUMBER TO GET RIGHT
+------------------------------------------------------------
 THE ENTRIES ARE ABSOLUTE, NOT CUMULATIVE. StFstDb uses the table once, as the
 wedgeOnHss factor of
 
     fstOnTpc * hssOnFst * wedgeOnHss * sensorOnWedge
 
-so iteration 2's row REPLACES iteration 1's. It is not added to it. Therefore:
+so iteration 2's row REPLACES iteration 1's. It is not added to it.
 
-  * Fitted against the nominal/survey geometry, your numbers are the TOTAL.
-    Run with no base table. This is the normal case for a FIRST iteration.
-  * Fitted on geometry that already had iteration N-1 loaded, your numbers are
-    a DELTA. Pass the base table as the 6th argument and the macro composes
-    total = base * delta, writes the TOTAL, and records the base by name in
-    the generated file:
+usedIteration says which iteration was LOADED when you made the fit:
 
-        root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C(
-            "delta.txt",20211016,"fstWedgeOnHss",".",2,
-            "StRoot/StFstDbMaker/macro/fst/fstWedgeOnHss.20211016.000001.C")'
+  * usedIteration = 0 -- you fitted against the survey, so your numbers are
+    the TOTAL misalignment. No base is read. Writes iteration 1.
 
-  * Hand it a delta and forget the base and you silently discard the previous
-    iteration. The macro warns at iteration > 1 with no base, but it cannot
-    know which kind of numbers you have. YOU have to know.
+        root4star -l -b -q '.../writeFstAlignment.C("align.txt")'
+
+  * usedIteration = N > 0 -- you fitted on geometry that already had iteration
+    N loaded, so your numbers are a DELTA. The macro reads
+    dir/<table>.<beginDate>.<N>.C, composes total = base * delta, writes the
+    TOTAL as iteration N+1, and records the base by name in the file.
+
+        root4star -l -b -q '.../writeFstAlignment.C("delta.txt",20211016,
+            "fstWedgeOnHss","./StarDb/Geometry/fst",1)'
+
+  * Say usedIteration=0 when your numbers are really a delta and you silently
+    discard the earlier iteration. The macro warns when it writes past
+    iteration 1 with no base, but only you know which kind of numbers you have.
+  * It prints "fit was made on <file>" every run. Read that line.
+  * IT REFUSES TO OVERWRITE an existing output file and writes nothing. The
+    database's primary key is (table, beginTime), so a slot already pushed
+    must never be stored twice. Write the next iteration instead -- or, if
+    that file was never pushed, delete it and run again (the message gives
+    you the exact rm).
 
 WHICH TABLE DID MY RECONSTRUCTION JOB ACTUALLY USE? Resolution is "latest
 beginTime at or before the time requested", so:
 
-  * at an sdt in the lane, you get that exact iteration -- sdt 20211016
-    000001 gives iteration 1, 000002 gives iteration 2. This is how you
-    reproduce or compare one.
-  * at a REAL DATA timestamp, every lane entry is in the past, so you always
-    get the LATEST one. You cannot select an older iteration this way.
-  * to run data against a specific older iteration, use the local-file route
-    in section 8 with only that file present.
-  * the generated file in macro/fst is the audit trail, and it is in git. The
-    header comment is NOT stored in the database -- only the rows are -- so
-    the file is the only record of what a given iteration was built on.
-    That is why the base is written into it.
+  * at an sdt in the lane you get that exact iteration -- sdt 20211016 000001
+    gives iteration 1, 000002 gives iteration 2. This is how you reproduce or
+    compare one.
+  * at a REAL DATA timestamp every lane entry is in the past, so you always
+    get the LATEST one. You cannot select an older iteration that way.
+  * to run data against a specific older iteration, keep only that file in
+    StarDb/Geometry/fst and use the options in section 8.
+  * the file in macro/fst is the audit trail, and it is in git. The header
+    comment is NOT stored in the database -- only the rows are -- so the file
+    is the only record of what an iteration was built on. That is why the base
+    is written into it.
 
 
 8. TRYING IT WITHOUT TOUCHING THE DATABASE
 ------------------------------------------
-    mkdir -p ./StarDb/Geometry/fst
-    cp fstWedgeOnHss.20211016.000001.C ./StarDb/Geometry/fst/
+The table is already in StarDb/Geometry/fst, so there is nothing to copy. From
+your working directory, run the chain with NoMySQLDb,NoStarCintDb among its
+bfc options.
 
-  * Run the chain with NoMySQLDb,NoStarCintDb among its bfc options. Those
-    two are NOT optional: without them your copy does not simply win -- every
-    source is pooled and the latest timestamp takes it, whichever directory or
-    database it came from.
-  * Delete the directory afterwards, or later jobs will quietly use it.
+  * Those two are NOT optional: without them your file does not simply win --
+    every source is pooled and the latest timestamp takes it, whichever
+    directory or database it came from.
+  * While it is there it overrides the database for EVERY job you run from
+    that directory. Delete it when you are done.
+  * This is also the iteration loop: run the chain, fit, then run the macro
+    with usedIteration set to the one you just ran on.
 
 
 9. THE UNSETTLED CONVENTION -- PLEASE ANSWER THIS
@@ -197,7 +232,8 @@ CHECKLIST BEFORE HANDING OVER A TABLE
   [ ] translations in cm, angles in rad
   [ ] every line labelled, and the macro reported "N labelled, 0 positional"
   [ ] no element left IDENTITY that you meant to align
-  [ ] totals with no base, or a delta WITH its base table named
+  [ ] usedIteration = the iteration your fit actually ran on (0 if none),
+      and the printed "fit was made on ..." line says what you expect
   [ ] right month for the run year, day 16, iteration not 000000
   [ ] tried locally with NoMySQLDb,NoStarCintDb, and the residuals improved
   [ ] dry run of fstGeometry_db.C("align22") read and sane

@@ -1,8 +1,20 @@
 // writeFstAlignment.C -- turn an FST alignment result into a loadable StarDb
 // Survey table, with every convention enforced rather than remembered.
 //
+//   cd <your working directory>
 //   root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C'
-//   root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C("align.txt",20211016)'
+//
+//     an IDENTITY template in ./StarDb/Geometry/fst (created if missing)
+//
+//   root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C("align.txt")'
+//
+//     a FIRST Run 22 alignment, fitted against the survey -> iteration 1
+//
+//   root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C(
+//       "delta.txt",20211016,"fstWedgeOnHss","./StarDb/Geometry/fst",1)'
+//
+//     a delta fitted on top of iteration 1 -> reads iteration 1 from that
+//     directory, composes, writes iteration 2
 //
 // Step by step, for a reader who has not done this before:
 // StRoot/StFstDbMaker/macro/HOWTO_alignment.txt
@@ -55,31 +67,42 @@ TString rowLabel(const char *tableName, int irow)
 
 // beginDate is the LANE: <yyyy><mm>16 is the alignment lane, and 20211016 is
 // Run 22's. Use 20230416 for Run 23, 20231216 for Run 24, 20241216 for Run 25.
-// iteration is the seconds field, 1 for a first result, 2 for the next.
 //
-// ITERATING -- baseFile is the control, and it is NOT optional once you are
-// past iteration 1. The entries in this lane are ABSOLUTE: StFstDb uses the
+// ITERATING. usedIteration is the ONE number you have to get right: it is the
+// iteration that was LOADED when you made the fit, not the one being written.
+// 0 means none -- you fitted against the survey baseline.
+//
+//     dir/<table>.<beginDate>.<usedIteration>.C    the BASE, read
+//     dir/<table>.<beginDate>.<usedIteration+1>.C  the result, written
+//
+// so the base is DERIVED from the same two numbers that say which geometry you
+// ran on, instead of being a path you retype and can get wrong. The output
+// iteration follows as usedIteration+1 unless forceOutIteration != 0.
+//
+// It matters because the entries in this lane are ABSOLUTE: StFstDb uses the
 // table once, as the wedgeOnHss factor of
 //     fstOnTpc * hssOnFst * wedgeOnHss * sensorOnWedge
-// so iteration 2's row REPLACES iteration 1's. Two cases, and you have to say
-// which one you are in:
+// so iteration 2's row REPLACES iteration 1's rather than adding to it.
 //
-//   baseFile = ""         your six numbers are the TOTAL misalignment, fitted
-//                         against the nominal/survey geometry. Correct for a
-//                         first iteration, where the base is identity.
-//   baseFile = "<path>"   your six numbers are a DELTA, fitted on geometry
-//                         that already had that table loaded. The macro reads
-//                         it, composes total = base * delta, writes the TOTAL,
-//                         and records the base in the generated file's header.
+//   usedIteration = 0    your six numbers are the TOTAL misalignment, fitted
+//                        against the survey. No base is read. Writes iter 1.
+//   usedIteration = N>0  your six numbers are a DELTA on top of iteration N.
+//                        Reads that table, composes total = base * delta,
+//                        writes the TOTAL as iteration N+1, and records the
+//                        base by name in the generated file.
 //
-// Hand it a delta and leave baseFile empty and you silently throw the previous
-// iteration away. That is the whole reason this argument exists.
+// dir defaults to ./StarDb/Geometry/fst, which is BOTH where a local chain run
+// reads its tables from and where this writes -- so the base really is the
+// table the job used, and the next iteration lands ready to run. It is created
+// if missing. Remember it overrides the database for every later job you run
+// from this directory until you delete it.
 void writeFstAlignment(const char *inFile = "",
                        int beginDate = 20211016,
                        const char *tableName = "fstWedgeOnHss",
-                       const char *outDir = ".",
-                       int iteration = 1,
-                       const char *baseFile = "")
+                       const char *dir = "./StarDb/Geometry/fst",
+                       int usedIteration = 0,
+                       int forceOutIteration = 0,
+                       const char *baseFileOverride = "")
 {
    // StFstDb inherits StObject, so St_base and StEvent must be in before
    // libStFstDbMaker or the dlopen fails with "undefined symbol: _ZTI8StObject".
@@ -94,6 +117,39 @@ void writeFstAlignment(const char *inFile = "",
    gSystem->Load("StEvent.so");
    gSystem->Load("StTpcDb.so");          // StFstDb references gStTpcDb
    gSystem->Load("libStFstDbMaker.so");
+
+   // ---- where we read the base from and write the result to -----------------
+   TString dirUse = (dir && dir[0]) ? dir : ".";
+   if (gSystem->AccessPathName(dirUse.Data())) {
+      gSystem->mkdir(dirUse.Data(), kTRUE);     // kTRUE = make parents too
+      printf("created %s\n", dirUse.Data());
+   }
+
+   int iterOut = (forceOutIteration != 0) ? forceOutIteration : usedIteration + 1;
+   if (iterOut < 1) {
+      printf("output iteration %d is not valid -- the alignment day's 00:00:00\n"
+             "must stay empty so an sdt naming just that date gives the baseline.\n",
+             iterOut);
+      return;
+   }
+   if (forceOutIteration != 0)
+      printf("forceOutIteration=%d: writing iteration %d, NOT usedIteration+1=%d\n",
+             forceOutIteration, iterOut, usedIteration + 1);
+
+   // The base is DERIVED from (beginDate, usedIteration) so it cannot disagree
+   // with the geometry you say you ran on. The override is for a base kept
+   // somewhere else, e.g. the git copy in macro/fst.
+   TString baseUse;
+   if (baseFileOverride && baseFileOverride[0]) {
+      baseUse = baseFileOverride;
+      printf("base OVERRIDDEN: %s\n", baseUse.Data());
+   } else if (usedIteration > 0) {
+      baseUse = StFstDb::surveyFileName(dirUse.Data(), tableName, beginDate, usedIteration);
+   }
+   if (baseUse.Length())
+      printf("fit was made on   %s\n", baseUse.Data());
+   else
+      printf("fit was made on   the survey baseline (usedIteration=0): input is a TOTAL\n");
 
    const int nW = 36;                       // fstWedgeOnHss: 36 rows, one per wedge
    const int nS = 108;                      // fstSensorOnWedge: 108 rows
@@ -225,40 +281,57 @@ void writeFstAlignment(const char *inFile = "",
    TString prov("identity template, no alignment input");
    if (inFile && inFile[0]) { prov = "from "; prov += inFile; }
 
-   TString out = StFstDb::surveyFileName(outDir, tableName, beginDate, iteration);
+   TString out = StFstDb::surveyFileName(dirUse.Data(), tableName, beginDate, iterOut);
+   // REFUSE rather than overwrite. A slot already in the database must never be
+   // stored twice -- its primary key is (table, beginTime) -- and silently
+   // replacing the file is how you end up pushing a second one. Deleting it by
+   // hand is the deliberate act that says "this was never pushed".
+   if (!gSystem->AccessPathName(out.Data())) {
+      printf("\n*** REFUSING to overwrite:\n***   %s\n", out.Data());
+      printf("*** Nothing written. If that file is already in the DATABASE, do\n");
+      printf("*** NOT replace it -- the primary key is (table, beginTime) and the\n");
+      printf("*** same slot must never be stored twice. Write the next iteration\n");
+      printf("*** instead. If it was never pushed, delete it and run again:\n");
+      printf("***   rm %s\n\n", out.Data());
+      return;
+   }
    double *sigPtr = 0;
    if (haveSig) sigPtr = sig;
 
    bool ok = false;
-   if (!baseFile || !baseFile[0]) {
-      // No base: the input IS the total. Right for iteration 1 only.
-      if (iteration > 1)
-         printf("\n*** iteration %d with NO baseFile. That is only right if your\n"
-                "*** numbers are the TOTAL misalignment. If they are a delta on\n"
-                "*** top of iteration %d, you are discarding it -- pass baseFile.\n\n",
-                iteration, iteration - 1);
+   if (!baseUse.Length()) {
+      // No base: the input IS the total. Right when nothing was loaded.
+      if (iterOut > 1)
+         printf("\n*** writing iteration %d with NO base. That is only right if\n"
+                "*** your numbers are the TOTAL misalignment. If they are a delta\n"
+                "*** on top of an earlier iteration, say which with\n"
+                "*** usedIteration -- otherwise you discard it.\n\n", iterOut);
       ok = StFstDb::writeSurveyTableC(out.Data(), tableName, nRows, par,
                                       sigPtr, 0, prov.Data());
    } else {
       // Compose: total = base * delta, the delta acting in the base's own
       // local frame, so it POST-multiplies. Read the base the same way
       // fstGeometry_db.C does, by loading the .C and calling CreateTable().
-      if (gSystem->AccessPathName(baseFile)) {
-         printf("cannot read baseFile %s -- nothing written\n", baseFile);
+      if (gSystem->AccessPathName(baseUse.Data())) {
+         printf("\nthe base table is not there:\n  %s\n"
+                "usedIteration=%d says the fit ran on iteration %d, so that file\n"
+                "has to exist. Check usedIteration, or pass the 7th argument to\n"
+                "point somewhere else (e.g. StRoot/StFstDbMaker/macro/fst).\n"
+                "Nothing written.\n", baseUse.Data(), usedIteration, usedIteration);
          return;
       }
-      gROOT->ProcessLine(Form(".L %s", baseFile));
+      gROOT->ProcessLine(Form(".L %s", baseUse.Data()));
       TDataSet *dsBase = (TDataSet *) gROOT->ProcessLineFast("CreateTable()");
       if (!dsBase) {
-         printf("CreateTable() returned 0 for %s -- nothing written\n", baseFile);
-         gROOT->ProcessLine(Form(".U %s", baseFile));
+         printf("CreateTable() returned 0 for %s -- nothing written\n", baseUse.Data());
+         gROOT->ProcessLine(Form(".U %s", baseUse.Data()));
          return;
       }
       St_Survey *tbBase = (St_Survey *) dsBase;
       if (tbBase->GetNRows() != nRows) {
-         printf("baseFile has %d rows but %s needs %d -- nothing written\n",
+         printf("the base has %d rows but %s needs %d -- nothing written\n",
                 tbBase->GetNRows(), tableName, nRows);
-         gROOT->ProcessLine(Form(".U %s", baseFile));
+         gROOT->ProcessLine(Form(".U %s", baseUse.Data()));
          return;
       }
       Survey_st *rwBase = tbBase->GetTable();
@@ -291,14 +364,16 @@ void writeFstAlignment(const char *inFile = "",
          for (int ie = 0; ie < 9; ie++) rotOut[9*im + ie] = rT[ie];
          for (int ig = 0; ig < 3; ig++) trOut[3*im + ig] = tT[ig];
       }
-      gROOT->ProcessLine(Form(".U %s", baseFile));
+      gROOT->ProcessLine(Form(".U %s", baseUse.Data()));
 
-      prov += "  [DELTA composed onto base ";
-      prov += gSystem->BaseName(baseFile);
+      prov += "  [DELTA on iteration ";
+      prov += Form("%d", usedIteration);
+      prov += ", composed onto ";
+      prov += gSystem->BaseName(baseUse.Data());
       prov += ", total = base * delta]";
       ok = StFstDb::writeSurveyTableRT(out.Data(), tableName, nRows, rotOut, trOut,
                                        sigPtr, 0, prov.Data(), 0);
-      printf("composed onto base %s\n", baseFile);
+      printf("composed onto %s\n", baseUse.Data());
    }
    printf("%s -> %s\n", ok ? "WROTE" : "FAILED", out.Data());
    if (ok) {
@@ -310,18 +385,31 @@ void writeFstAlignment(const char *inFile = "",
       printf("   prints what it would store and touches nothing. Storing adds\n");
       printf("   \"writedb\", which needs INSERT permission on Geometry_fst that\n");
       printf("   a dry run does NOT test, is INSERT-only and has no undo.\n");
-      printf("2. Locally, to TRY it without touching the database:\n");
-      printf("     mkdir -p ./StarDb/Geometry/fst && cp %s ./StarDb/Geometry/fst/\n", out.Data());
-      printf("   and run the chain with  NoMySQLDb,NoStarCintDb  among its bfc\n");
-      printf("   options. WITHOUT those two the copy does NOT simply win: every\n");
-      printf("   source is pooled and the LATEST beginTime takes it, whichever\n");
-      printf("   directory or database it came from. Remember to remove it after.\n");
-      printf("The DAY is the lane and the SECONDS field is the iteration:\n");
-      printf("  <year>-<mm>-15 00:00:0x  the survey baseline\n");
-      printf("  <year>-<mm>-16 00:00:0x  the alignment lane -- yours\n");
-      printf("so a first Run 22 alignment is 2021-10-16 00:00:01, a second 00:00:02.\n");
-      printf("Leave the alignment day's 00:00:00 EMPTY: an sdt naming just that\n");
-      printf("date must resolve to the baseline, not to an alignment.\n");
+      // St_db_Maker resolves ./StarDb relative to the job's working directory,
+      // so what the person needs is the directory CONTAINING the StarDb tree --
+      // and only if dir actually is one. Do not compute it blindly: a custom
+      // dir is not a StarDb tree at all.
+      TString stub = "StarDb/Geometry/fst";
+      TString runFrom;
+      if (dirUse.EndsWith(stub.Data())) {
+         runFrom = dirUse(0, dirUse.Length() - stub.Length());
+         while (runFrom.EndsWith("/")) runFrom.Remove(runFrom.Length() - 1);
+         if (runFrom.Length() == 0) runFrom = ".";
+      }
+      printf("2. Locally, to TRY it without touching the database.\n");
+      if (runFrom.Length())
+         printf("   It is ALREADY in a StarDb tree: run the chain from  %s\n",
+                runFrom.Data());
+      else
+         printf("   Copy it into <workdir>/StarDb/Geometry/fst and run there,\n");
+      printf("   with  NoMySQLDb,NoStarCintDb  among its bfc options. WITHOUT\n");
+      printf("   those two it does NOT simply win: every source is pooled and the\n");
+      printf("   LATEST beginTime takes it, whichever directory or database it\n");
+      printf("   came from.\n");
+      printf("   It now overrides the database for EVERY later job run from that\n");
+      printf("   directory. Delete it when you are done.\n");
+      printf("NEXT ITERATION: fit on this one, then pass usedIteration=%d and the\n", iterOut);
+      printf("   base is read back from here automatically, writing iteration %d.\n", iterOut + 1);
       printf("See macro/README for the full lane table, and\n");
       printf("macro/HOWTO_alignment.txt for the whole procedure.\n");
    }
