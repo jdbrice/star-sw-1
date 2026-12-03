@@ -307,8 +307,9 @@ void writeFstAlignment(const char *inFile = "",
       printf("   file into StRoot/StFstDbMaker/macro/fst, then DRY RUN:\n");
       printf("     root4star -b -q 'StRoot/StFstDbMaker/macro/fstGeometry_db.C(\"align22\")'\n");
       printf("   align23/24/25 for later years, align22.2 for iteration 2. It\n");
-      printf("   prints what it would store and touches nothing; \"writedb\" stores,\n");
-      printf("   is INSERT-only and has no undo.\n");
+      printf("   prints what it would store and touches nothing. Storing adds\n");
+      printf("   \"writedb\", which needs INSERT permission on Geometry_fst that\n");
+      printf("   a dry run does NOT test, is INSERT-only and has no undo.\n");
       printf("2. Locally, to TRY it without touching the database:\n");
       printf("     mkdir -p ./StarDb/Geometry/fst && cp %s ./StarDb/Geometry/fst/\n", out.Data());
       printf("   and run the chain with  NoMySQLDb,NoStarCintDb  among its bfc\n");
