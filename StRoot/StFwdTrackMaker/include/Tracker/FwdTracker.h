@@ -106,6 +106,12 @@ class ForwardTrackMaker {
         mTrackFitter->setFttDb( mFttDb );
         mTrackFitter->rebuildDetectorPlanes( true );
     }
+
+    /// The four FTT station z the planes were actually built on; empty if the
+    /// planes are not built yet. See TrackFitter::fttStationZ().
+    std::vector<double> fttStationZ() const {
+        return mTrackFitter ? mTrackFitter->fttStationZ() : std::vector<double>();
+    }
     // Adopt external hit loader
     void setData(std::shared_ptr<FwdDataSource>data) { mDataSource = data; }
 

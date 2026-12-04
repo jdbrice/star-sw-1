@@ -309,11 +309,23 @@ int StFwdTrackMaker::Init() {
     // geometry should be available from here (mForwardTracker will initialize cache if needed)
     if (gGeoManager) {
         FwdGeomUtils fwdGeoUtils( gGeoManager );
-        // FTT still comes from the geometry model, with the defaults as a
-        // fallback. It moves to StFttDb the same way once that class owns the
-        // sTGC geometry.
+        // PRE-RUN PLACEHOLDER ONLY. StFttDbMaker::InitRun() has not run yet,
+        // so the DB geometry is not available here and the best we can do is
+        // the TGeo cache, or these literals if even that is missing. InitRun()
+        // below replaces both with the z the planes were actually built on.
+        //
+        // The literals are legacy nominal and are ~16-31 cm from where the
+        // chambers really are, so taking them silently is worth a line in the
+        // log: without a cache this is what the projections would have used
+        // for the whole job before InitRun() existed.
         auto fttZ = fwdGeoUtils.fttZ( {280.904999, 303.704987, 326.605011, 349.404999} );
         mFttZFromGeom.assign( fttZ.begin(), fttZ.end() );
+        if ( fwdGeoUtils.fttZ(0) <= 1.0 )
+            LOG_WARN << "StFwdTrackMaker::Init: the geometry has no sTGC chambers, so the "
+                     << "FTT projection z fall back to the hardcoded nominal "
+                     << "(280.9/303.7/326.6/349.4). InitRun() will replace them from the "
+                     << "DB-built planes; if you see projections at those values later, "
+                     << "InitRun did not run." << endm;
     }
     return kStOK;
 };
@@ -358,6 +370,35 @@ int StFwdTrackMaker::InitRun( int runNumber ) {
     LOG_INFO << "StFwdTrackMaker::InitRun - run = " << runNumber
              << ", rebuilding the detector planes from the DB geometry" << endm;
     mForwardTracker->initializeRun();
+
+    // THE PROJECTION SLOTS MUST USE THE PLANES' OWN z. makeStFwdTrack()
+    // projects each track to mFttZFromGeom, and Init() could only fill that
+    // from the TGeo cache or a hardcoded literal, because StFttDbMaker's
+    // InitRun() had not run yet. The planes have just been rebuilt from the
+    // database, so anything else here is a second opinion about the same
+    // chambers -- and a wrong one: with no cache the literals sit 31.4, 26.2,
+    // 21.0 and 16.0 cm from the DB z, with nothing in the log to say so.
+    // Taking them from the planes makes the two agree by construction rather
+    // than by coincidence.
+    const std::vector<double> zFttPlanes = mForwardTracker->fttStationZ();
+    if ( zFttPlanes.size() == 4 ) {
+        bool zMoved = ( mFttZFromGeom.size() != 4 );
+        for ( size_t iZ = 0; !zMoved && iZ < 4; iZ++ )
+            if ( fabs( mFttZFromGeom[iZ] - zFttPlanes[iZ] ) > 1e-4 ) zMoved = true;
+        if ( zMoved ) {
+            LOG_INFO << "StFwdTrackMaker::InitRun: FTT projection z now follow the planes:";
+            for ( size_t iZ = 0; iZ < 4; iZ++ )
+                LOG_INFO << " station " << iZ << " "
+                         << ( mFttZFromGeom.size() == 4 ? mFttZFromGeom[iZ] : 0.0 )
+                         << " -> " << zFttPlanes[iZ];
+            LOG_INFO << endm;
+        }
+        mFttZFromGeom.assign( zFttPlanes.begin(), zFttPlanes.end() );
+    } else {
+        LOG_WARN << "StFwdTrackMaker::InitRun: the FTT planes are not built (expected 4 "
+                 << "stations, got " << zFttPlanes.size() << "), so the projection z stay "
+                 << "as Init() left them and may not match the planes the fit uses" << endm;
+    }
 
     return StMaker::InitRun( runNumber );
 }
@@ -752,24 +793,26 @@ StFwdTrack * StFwdTrackMaker::makeStFwdTrack( GenfitTrackResult &gtr, size_t ind
     /*******************************************************************************/
     // compute projections to z-planes of various detectors
     // TODO: update FCS to use correct z + angle
-    map<int, float> mapDetectorToZPlane = {
-        { kTpcId, 0.0 },
-        { kFstId, mFstZ[0] },
-        { kFstId, mFstZ[1] },
-        { kFstId, mFstZ[2] },
-        { kFttId, mFttZFromGeom[0] },
-        { kFttId, mFttZFromGeom[1] },
-        { kFttId, mFttZFromGeom[2] },
-        { kFttId, mFttZFromGeom[3] },
-        { kFcsPresId, 375.0 },
-        { kFcsWcalId, 715.0 },
-        { kFcsHcalId, 807.0 }
-    };
+    // A VECTOR, NOT A MAP. This was a std::map<int,float> keyed on the
+    // detector id, and the FST and FTT each want SEVERAL z under one id -- so
+    // brace-initialising it silently discarded all but the first of each.
+    // Measured: 11 entries written, 6 survive, keeping FST disk 1 and FTT
+    // station 1 and dropping the other two disks and three stations. Nothing
+    // reported it; the projections simply were not there.
+    std::vector< std::pair<int, float> > detectorZPlanes;
+    detectorZPlanes.push_back( std::make_pair( kTpcId, 0.0f ) );
+    for ( size_t iFstZ = 0; iFstZ < mFstZ.size() && iFstZ < 3; iFstZ++ )
+        detectorZPlanes.push_back( std::make_pair( kFstId, (float)mFstZ[iFstZ] ) );
+    for ( size_t iFttZ = 0; iFttZ < mFttZFromGeom.size() && iFttZ < 4; iFttZ++ )
+        detectorZPlanes.push_back( std::make_pair( kFttId, (float)mFttZFromGeom[iFttZ] ) );
+    detectorZPlanes.push_back( std::make_pair( kFcsPresId, 375.0f ) );
+    detectorZPlanes.push_back( std::make_pair( kFcsWcalId, 715.0f ) );
+    detectorZPlanes.push_back( std::make_pair( kFcsHcalId, 807.0f ) );
 
     size_t zIndex = 0;
     TVector3 mom(0, 0, 0);
     TVector3 tv3(0, 0, 0);
-    for ( auto zp : mapDetectorToZPlane ){
+    for ( auto zp : detectorZPlanes ){
         int detIndex = zp.first;
         float z = zp.second;
         tv3.SetXYZ(0, 0, 0);

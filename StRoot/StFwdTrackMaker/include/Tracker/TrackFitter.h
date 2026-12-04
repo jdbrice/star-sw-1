@@ -331,6 +331,26 @@ class TrackFitter {
         return projectToPlane(mFttPlanes[iFttPlane], fitTrack);
     }
 
+    /**
+     * @brief The four FTT station z actually used by the planes.
+     *
+     * Handed out so that a caller projecting to "the FTT" cannot pick a
+     * different z from the one the fit was done on. The planes are the only
+     * authority: they come from StFttDb::chamberCentre() once
+     * rebuildDetectorPlanes() has run, and quadrants of one station share a
+     * z, so plane 4*station is representative.
+     *
+     * Empty if the planes are not the expected 16, so a caller can tell
+     * "not built yet" from a real answer rather than reading a zero.
+     */
+    std::vector<double> fttStationZ() const {
+        std::vector<double> zSt;
+        if ( mFttPlanes.size() != 16 ) return zSt;
+        for ( int iSt = 0; iSt < 4; iSt++ )
+            zSt.push_back( mFttPlanes[4 * iSt]->getO().Z() );
+        return zSt;
+    }
+
     vector<genfit::Track*> pTracks;
     vector<FwdHit> stressHits;
     void stressTest(){
