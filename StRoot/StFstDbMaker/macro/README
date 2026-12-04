@@ -166,6 +166,16 @@ survey22flat, which is redundant with survey22.
 Tags: ideal22 survey22flat survey22 ideal23 survey23 ideal24 survey24
       ideal25 survey25
 
+plus the ALIGNMENT lane, which takes an optional iteration after a dot:
+
+      align22 align23 align24 align25      iteration 1
+      align22.2, align22.3, ...            iteration 2, 3, ...
+
+"all" does NOT include these -- it walks only the ideal/survey slots above, so
+an alignment is never pushed by accident and has to be asked for by name. Use
+writeFstAlignment.C to generate the file; HOWTO_alignment.txt is the
+step-by-step.
+
 An optional third argument restricts the push to ONE of the four tables:
 
       root4star -b -q 'fstGeometry_db.C("ideal22","writedb","fstOnTpc")'
@@ -189,8 +199,25 @@ the LATEST beginTime at or before the requested time, whichever source it came
 from, so files do not lose to the database by being files. The release copy in
 $STAR/StarDb/Geometry/fst was stamped 20211110.000001, later than every
 database entry, so while it existed production read it and never saw
-Geometry_fst at all. It is removed in the same commit that added this
-directory.
+Geometry_fst at all.
+
+It is removed from the REPOSITORY in the same commit that added this directory,
+which is not the same as being gone from any given library. The $STAR/StarDb
+sync does not delete, so a removal from main reaches a release only when it is
+also removed there -- and a FROZEN release never gets it at all. Measured: dev,
+new, pro and old all still hold the four files at 20211110.000001.
+
+So do not assume either way, CHECK THE LIBRARY YOU ARE RUNNING:
+
+      ls $STAR/StarDb/Geometry/fst
+
+While those files are present, a Run 22 request reads them and any alignment
+entry at 2021-10-16 00:00:0x is silently shadowed -- the -16 lane does not work
+on that library. Run 23, 24 and 25 are unaffected anywhere, because their
+database lanes postdate 2021-11-10. Use dev, where the directory is being
+removed; on new/pro/old/SL* expect it to stay. For local work the question does
+not arise: NoStarCintDb drops $STAR. To see what the database alone would give,
+NoCintDb at a real-data timestamp, or fstGeometryCheck.C.
 
 ORDER MATTERS when doing this again for another subsystem. Removing the file
 copy while an older, higher-timestamped database entry is still active makes

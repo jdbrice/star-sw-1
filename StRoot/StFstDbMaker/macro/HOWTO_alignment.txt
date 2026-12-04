@@ -11,8 +11,10 @@ unsettled, and nothing should be pushed until it is.
     translation per element.
   * writeFstAlignment.C turns your six numbers per element into that table,
     as a loadable .C file.
-  * Written by hand instead, a table loads cleanly while being silently
-    wrong. That is the only reason this macro exists.
+  * StFstDb::writeSurveyTableRT() is the writer, and writeFstAlignment.C is a
+    thin CINT front end that parses your text file and calls it -- so you can
+    link StFstDbMaker and emit the table straight from your fitter instead,
+    if you ever prefer that to writing a file.
 
 Everything happens in one directory:
 
@@ -30,8 +32,8 @@ your job used.
     root4star -l -b -q 'StRoot/StFstDbMaker/macro/writeFstAlignment.C("align.txt",20211016)'
 
 Run it from that directory. It prints where it wrote the file and what to do
-next. The example passes only the input file and takes every default, which is
-right for a FIRST iteration:
+next. The example names the input file and the lane and takes every other
+default, which is right for a FIRST iteration:
 
   1  inFile       ""                     your numbers, section 3. EMPTY
                                          writes an IDENTITY template.
@@ -68,6 +70,12 @@ table path:
     and an incomplete file is reported by name instead of shifting:
         fstWedgeOnHss     d<disk>w<wedge>     disk 0-2, wedge 0-11
         fstSensorOnWedge  w<wedge>s<sensor>   wedge 1-36, sensor 0-2
+    Note the bases differ, and that is each table's own numbering rather than
+    a typo here: wedgeOnHss counts disks and wedges from 0, sensorOnWedge
+    counts wedges from 1 -- which is what the sensor Id in section 5 is built
+    from. A label outside those ranges prints BAD LABEL and THAT LINE IS
+    SKIPPED; the run continues and the element stays identity, so read the
+    counts the macro prints rather than assuming every line landed.
   * du, dv, dw -- local translation, CENTIMETRES.
   * alpha, beta, gamma -- local Euler angles, RADIANS. alpha and beta tilt the
     plane out of w; gamma rotates it in plane.
@@ -78,8 +86,12 @@ table path:
   * Fixing your input and rerunning hits the overwrite refusal (section 7):
     delete the file it names first.
   * Same sense as your own fit, which is why the mapping is direct:
-        delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
-        delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
+        delta_u = du - gamma*v + u' * (dw + alpha*v - beta*u)
+        delta_v = dv + gamma*u + v' * (dw + alpha*v - beta*u)
+    where u' and v' are the TRACK's slopes du/dw and dv/dw at the sensor --
+    the track direction, NOT a ratio of the shift numbers in your file.
+    (Written inline as "(du/dw)" it reads like one, which is why it is spelled
+    out here: the example rows above have dw = 0.)
 
 UNLABELLED FILES still work, by line order (row = 12*disk + wedge, so line 1
 is disk0 wedge0, line 13 is disk1 wedge0, line 36 is disk2 wedge11). Do not
@@ -215,8 +227,25 @@ bfc options.
         root4star -b -q 'StRoot/StFstDbMaker/macro/fstGeometry_db.C("align22")'
     It prints every row it would store and touches nothing. align23, align24,
     align25 for the later years; align22.2 for iteration 2.
+  * An alignment slot is never pushed by accident: fstGeometry_db.C("all")
+    walks only the ideal/survey slots and skips the alignment lane entirely.
+    An alignment has to be asked for by name.
   * Only the tables you actually aligned need a file. The rest are reported as
     skipped and resolve to the survey baseline -- that is intended.
+  * CHECK YOUR LIBRARY -- this is the one thing that makes a correct push
+    invisible, with no error and no log line:
+
+        ls $STAR/StarDb/Geometry/fst
+
+    If that directory exists it holds files stamped 20211110.000001, which is
+    LATER than this lane's 2021-10-16. Resolution is "latest beginTime at or
+    before the request", so the release file wins and your Run 22 entry is
+    never read. Use "dev", where the directory is being removed. The frozen
+    releases -- new, pro, old, SL* -- all still carry it and always will, so
+    on any of those a Run 22 alignment cannot be served from the database at
+    all. Run 23, 24 and 25 are unaffected everywhere, because their lanes
+    postdate 2021-11-10. Section 8's local test is immune either way, because
+    NoStarCintDb drops $STAR outright.
   * Read the dry-run output. Then hand the file to Akio, who has the INSERT
     permission and runs it again with "writedb".
   * WRITING NEEDS INSERT PERMISSION on Geometry_fst, granted per account
@@ -237,6 +266,8 @@ CHECKLIST BEFORE HANDING OVER A TABLE
   [ ] right month for the run year, day 16, iteration not 000000
   [ ] tried locally with NoMySQLDb,NoStarCintDb, and the residuals improved
   [ ] dry run of fstGeometry_db.C("align22") read and sane
+  [ ] for Run 22 only: on "dev", and ls $STAR/StarDb/Geometry/fst came back
+      missing or empty (section 10)
   [ ] section 9 answered
 
 

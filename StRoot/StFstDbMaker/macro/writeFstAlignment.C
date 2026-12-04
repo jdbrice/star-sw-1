@@ -26,8 +26,12 @@
 //
 // in the same sense as Xihe Han's fit (FST Zero Field Alignment QA, 2026-09-22):
 //
-//     delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
-//     delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
+//     delta_u = du - gamma*v + u' * (dw + alpha*v - beta*u)
+//     delta_v = dv + gamma*u + v' * (dw + alpha*v - beta*u)
+//
+// where u' and v' are the TRACK's slopes du/dw and dv/dw at the sensor -- the
+// track direction, not a ratio of the six shift parameters above. Written
+// inline as "(du/dw)" it reads like one of those ratios, which it is not.
 //
 // alpha and beta tilt the plane out of w, gamma rotates it in plane. To first
 // order this is exactly the Survey table's own convention, which is why the
