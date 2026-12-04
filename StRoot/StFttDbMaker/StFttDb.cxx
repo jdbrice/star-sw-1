@@ -12,6 +12,10 @@
 #include "StEvent/StFttCluster.h"
 #include "StEvent/StFttPoint.h"
 #include <math.h>
+#include <fstream>
+#include <time.h>
+#include "TMath.h"
+#include "TString.h"
 
 #include "tables/St_fttHardwareMap_Table.h"
 #include "tables/St_fttDataWindowsB_Table.h"
@@ -1062,4 +1066,273 @@ void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad,
     } else if ( quad == 3 )
         sx = -1.0;
 
+}
+
+//_____________________________________________________________________________
+// ---- WRITING an alignment table ---------------------------------------------
+// See the block comment on these in StFttDb.h. Everything here is CENTIMETRES
+// and RADIANS: the millimetres in this class live on the far side of
+// loadGeometryFromDb()'s x10, in the local hit coordinate, not in the table.
+
+int StFttDb::surveyTableRows( const char *tableName )
+{
+    const TString t( (tableName && tableName[0]) ? tableName : "" );
+    if ( t == "stgcOnTpc"     ) return 1;
+    if ( t == "stationOnStgc" ) return (int)nPlane;              // 4
+    if ( t == "pentOnStation" ) return 4 * (int)nPlane;          // 16
+    return -1;
+}
+
+//_____________________________________________________________________________
+TString StFttDb::surveyFileName( const char *dir, const char *tableName,
+                                 int beginDate, int iteration )
+{
+    // The DAY in beginDate is the lane; the SECONDS field is the iteration
+    // within it. See StRoot/StFttDbMaker/macro/Geometry/README:
+    //     <yyyy><mm>15   the baseline kept in macro/Geometry/ftt
+    //     <yyyy><mm>16   the alignment program's lane
+    // Iterations start at 1 because the alignment day's 00:00:00 is left
+    // deliberately EMPTY, so that an sdt naming just that date resolves to the
+    // baseline rather than to an alignment (build_geom.C uses sdt20211016).
+    if ( iteration <= 0 ) iteration = 1;
+
+    // Gene's answer (2026-10-16) is that a five-day window is safe, so -15
+    // through -20 is ours. A day outside it is not wrong by construction, but
+    // it is almost always a date typed from memory rather than a chosen lane.
+    const int day = beginDate % 100;
+    if ( day < 15 || day > 20 )
+        LOG_WARN << "StFttDb::surveyFileName: " << tableName << " day " << day
+                 << " is outside the 15-20 lane window. In that month the "
+                 << "alignment lane would be " << (beginDate / 100) * 100 + 16
+                 << ", but check the MONTH too: Run 22 is 20211016, Run 23 "
+                 << "20230416, Run 24 20231216, Run 25 20241216" << endm;
+
+    TString d = ( dir && dir[0] ) ? dir : ".";
+    return TString::Format( "%s/%s.%08d.%06d.C", d.Data(), tableName, beginDate, iteration );
+}
+
+//_____________________________________________________________________________
+bool StFttDb::checkSurveyPars( const char *tableName, int nRows, const double *par )
+{
+    if ( !par || nRows <= 0 ) {
+        LOG_ERROR << "StFttDb::checkSurveyPars: no parameters for " << tableName << endm;
+        return false;
+    }
+    // Loose on purpose: these catch a unit mistake, not a real misalignment. A
+    // genuine sTGC pentagon offset is O(1 cm) -- bigger than the FST's, which is
+    // why this threshold is not the same number -- and a genuine angle O(1e-3).
+    const double kMaxTr  = 10.0;   // cm; measured Run22-vs-Run24 spread is 0.5-1.4
+    const double kMaxRot = 0.05;   // rad ~ 3 deg; beyond this "small angle" is a lie
+    int nBad = 0;
+    for ( int ir = 0; ir < nRows; ir++ ) {
+        const double *p = par + 6 * ir;
+        for ( int ic = 0; ic < 6; ic++ )
+            if ( !TMath::Finite( p[ic] ) ) {
+                LOG_ERROR << "StFttDb::checkSurveyPars: " << tableName << " row " << ir
+                          << " column " << ic << " is not finite" << endm;
+                nBad++;
+            }
+        for ( int it = 0; it < 3; it++ )
+            if ( TMath::Abs( p[it] ) > kMaxTr ) {
+                LOG_ERROR << "StFttDb::checkSurveyPars: " << tableName << " row " << ir
+                          << " translation " << p[it] << " cm exceeds " << kMaxTr
+                          << " cm -- is this millimetres?" << endm;
+                nBad++;
+            }
+        for ( int ia = 3; ia < 6; ia++ )
+            if ( TMath::Abs( p[ia] ) > kMaxRot ) {
+                LOG_ERROR << "StFttDb::checkSurveyPars: " << tableName << " row " << ir
+                          << " angle " << p[ia] << " rad exceeds " << kMaxRot
+                          << " rad -- is this milliradians, or degrees?" << endm;
+                nBad++;
+            }
+    }
+    if ( nBad ) {
+        LOG_ERROR << "StFttDb::checkSurveyPars: " << nBad << " bad value(s) in "
+                  << tableName << "; NOT writing a table" << endm;
+        return false;
+    }
+    return true;
+}
+
+//_____________________________________________________________________________
+bool StFttDb::writeSurveyTableC( const char *fileName, const char *tableName,
+                                 int nRows, const double *par,
+                                 const double *sig, const char *provenance )
+{
+    if ( !checkSurveyPars( tableName, nRows, par ) ) return false;
+
+    // Convert (du,dv,dw,alpha,beta,gamma) to the exact orthonormal
+    // Rz(gamma)Ry(beta)Rx(alpha) and hand it to the ONE emitter, so a composed
+    // table and a from-scratch table cannot drift apart in how they are written.
+    double *rot = new double[ 9 * nRows ];
+    double *tr  = new double[ 3 * nRows ];
+    for ( int ir = 0; ir < nRows; ir++ ) {
+        const double *p = par + 6 * ir;
+        const double ca = TMath::Cos( p[3] ), sa = TMath::Sin( p[3] );
+        const double cb = TMath::Cos( p[4] ), sb = TMath::Sin( p[4] );
+        const double cg = TMath::Cos( p[5] ), sg = TMath::Sin( p[5] );
+        double *r = rot + 9 * ir;
+        r[0] =  cg * cb;  r[1] = cg * sb * sa - sg * ca;  r[2] = cg * sb * ca + sg * sa;
+        r[3] =  sg * cb;  r[4] = sg * sb * sa + cg * ca;  r[5] = sg * sb * ca - cg * sa;
+        r[6] = -sb;       r[7] = cb * sa;                 r[8] = cb * ca;
+        tr[ 3 * ir ]     = p[0];
+        tr[ 3 * ir + 1 ] = p[1];
+        tr[ 3 * ir + 2 ] = p[2];
+    }
+    const bool okw = writeSurveyTableRT( fileName, tableName, nRows, rot, tr,
+                                         sig, provenance, par );
+    delete [] rot;
+    delete [] tr;
+    return okw;
+}
+
+//_____________________________________________________________________________
+bool StFttDb::writeSurveyTableRT( const char *fileName, const char *tableName,
+                                  int nRows, const double *rot, const double *tr,
+                                  const double *sig, const char *provenance,
+                                  const double *parForComment )
+{
+    if ( !rot || !tr ) {
+        LOG_ERROR << "StFttDb::writeSurveyTableRT: null rotation or translation" << endm;
+        return false;
+    }
+
+    // The row count is a property of the TABLE, not of the caller. A table
+    // written with the wrong number of rows loads and is then applied to the
+    // wrong elements, which is silent, so refuse here rather than warn.
+    const int nWant = surveyTableRows( tableName );
+    if ( nWant < 0 ) {
+        LOG_ERROR << "StFttDb::writeSurveyTableRT: " << tableName
+                  << " is not one of stgcOnTpc, stationOnStgc, pentOnStation" << endm;
+        return false;
+    }
+    if ( nRows != nWant ) {
+        LOG_ERROR << "StFttDb::writeSurveyTableRT: " << tableName << " has "
+                  << nWant << " rows, not " << nRows << " -- nothing written" << endm;
+        return false;
+    }
+
+    std::ofstream out( fileName );
+    if ( !out ) {
+        LOG_ERROR << "StFttDb::writeSurveyTableRT: cannot open " << fileName << endm;
+        return false;
+    }
+
+    TString stamp;
+    {   time_t tnow = time( 0 );
+        struct tm tmv;
+        localtime_r( &tnow, &tmv );
+        char buf[64];
+        strftime( buf, sizeof(buf), "%Y-%m-%d %H:%M:%S %Z", &tmv );
+        stamp = buf;
+    }
+
+    out << "// " << tableName << " -- Geometry/ftt Survey table\n"
+        << "//\n"
+        << "// GENERATED by StFttDb::writeSurveyTableRT() on " << stamp << ".\n"
+        << "// Do not hand-edit: regenerate, so the conventions below stay enforced.\n"
+        << "//\n"
+        << "// Provenance: " << ( (provenance && provenance[0]) ? provenance : "(not stated)" ) << "\n"
+        << "//\n"
+        << "// CONVENTION. Each row is a small misalignment of the element in its own\n"
+        << "// local frame, given as (du, dv, dw) in CENTIMETRES and (alpha, beta,\n"
+        << "// gamma) in RADIANS, with alpha and beta tilting the plane out of w and\n"
+        << "// gamma rotating it in plane. The rotation written below is the exact\n"
+        << "// orthonormal Rz(gamma)Ry(beta)Rx(alpha), which to first order is the\n"
+        << "// Survey table's own small-angle form\n"
+        << "//     R ~ ( 1 -gamma beta ; gamma 1 -alpha ; -beta alpha 1 )\n"
+        << "// and the translation is t = (du, dv, dw). m = R*l + t, local to master.\n"
+        << "//\n"
+        << "// ROW ORDER IS WHAT PLACES AN ELEMENT. StFttDb reads these tables by row\n"
+        << "// POSITION, and AGML's <Misalign row=\"N\"/> indexes the same way, so a\n"
+        << "// permuted table is applied to the WRONG elements with no warning\n"
+        << "// anywhere. (The FST is the other way round -- its fstSensorOnWedge rows\n"
+        << "// are found BY their Id column, so there, order does not matter.)\n"
+        << "//\n"
+        << "// Id IS STILL READ, and it is ONE-BASED: fttGeometry_db.C uses each row's\n"
+        << "// Id as the elementID it stores under, and Geometry_ftt's element lists are\n"
+        << "// PentIDs 1-16 and StationIDs 1-4. So Id = row + 1 here, and it must stay\n"
+        << "// consistent with the position -- a row in the right place with the wrong\n"
+        << "// Id is stored against the wrong element.\n"
+        << "//\n";
+
+    if ( TString(tableName) == "pentOnStation" )
+        out << "// row = 4*station + pent, station 0-3, pent 0-3 -- and PENT IS NOT QUAD.\n"
+            << "// AGML orders the four pentagons A,D,C,B by rotation about z while\n"
+            << "// StFttDb numbers its quadrants A,B,C,D, so the permutation {0,3,2,1}\n"
+            << "// stands between a fit (per quadrant) and a row (per pentagon). Build\n"
+            << "// the row with StFttDb::surveyRow(station, quad) and never by hand.\n"
+            << "// " << 4 * (int)nPlane << " rows, one per chamber. The row is ALSO the AGML\n"
+            << "// chamber number STFM_<row+1> and the genfit plane index the tracker\n"
+            << "// stores, so all three are the same number.\n//\n";
+    if ( TString(tableName) == "stationOnStgc" )
+        out << "// row = station, 0-3. One row per sTGC station.\n//\n";
+    if ( TString(tableName) == "stgcOnTpc" )
+        out << "// A single row: the whole sTGC inside the TPC frame.\n//\n";
+
+    if ( !sig )
+        out << "// NOTE: no uncertainties were supplied, so sigmaRot*/sigmaTr* are all\n"
+            << "// zero. Zero here means UNKNOWN, not perfectly known.\n//\n";
+
+    out << "\n#include \"tables/St_Survey_Table.h\"\n\n"
+        << "TDataSet *CreateTable() {\n"
+        << "    if (!TClass::GetClass(\"St_Survey\")) return 0;\n"
+        << "    Survey_st row;\n"
+        << "    St_Survey *tableSet = new St_Survey(\"" << tableName << "\"," << nRows << ");\n\n";
+
+    for ( int ir = 0; ir < nRows; ir++ ) {
+        const double *r = rot + 9 * ir;
+        const double t0 = tr[ 3 * ir ], t1 = tr[ 3 * ir + 1 ], t2 = tr[ 3 * ir + 2 ];
+
+        // Say which element the row IS, in the numbering a person uses, so the
+        // generated file can be read without the permutation in your head.
+        TString what;
+        if ( nWant == 4 * (int)nPlane ) {
+            int st = -1, qd = -1;
+            if ( surveyRowToStationQuad( ir, st, qd ) )
+                what = TString::Format( "station %d (0-based), pent %d = quadrant %c",
+                                        st, ir % 4, (char)('A' + qd) );
+        } else if ( nWant == (int)nPlane ) {
+            what = TString::Format( "station %d (0-based)", ir );
+        } else {
+            what = "the whole sTGC on the TPC";
+        }
+
+        out << "    // row " << ir << ": " << what.Data() << "\n";
+        if ( parForComment ) {
+            const double *p = parForComment + 6 * ir;
+            out << "    //   du " << p[0] << "  dv " << p[1] << "  dw " << p[2]
+                << " cm   alpha " << p[3] << "  beta " << p[4] << "  gamma " << p[5]
+                << " rad\n";
+        }
+        out << "    memset(&row,0,tableSet->GetRowSize());\n";
+        out << "    row.r00 = " << r[0] << "; row.r01 = " << r[1] << "; row.r02 = " << r[2] << ";\n";
+        out << "    row.r10 = " << r[3] << "; row.r11 = " << r[4] << "; row.r12 = " << r[5] << ";\n";
+        out << "    row.r20 = " << r[6] << "; row.r21 = " << r[7] << "; row.r22 = " << r[8] << ";\n";
+        out << "    row.t0 = " << t0 << "; row.t1 = " << t1 << "; row.t2 = " << t2 << ";\n";
+        if ( sig ) {
+            const double *g = sig + 6 * ir;
+            out << "    row.sigmaTrX = " << g[0] << "; row.sigmaTrY = " << g[1]
+                << "; row.sigmaTrZ = " << g[2] << ";\n";
+            out << "    row.sigmaRotX = " << g[3] << "; row.sigmaRotY = " << g[4]
+                << "; row.sigmaRotZ = " << g[5] << ";\n";
+        }
+        // Id IS READ BACK, and it is ONE-BASED. fttGeometry_db.C takes each
+        // row's Id as its elementID when storing, and Geometry_ftt's element
+        // lists are PentIDs 1-16 and StationIDs 1-4. Writing the 0-based row
+        // here would store every row one off -- elementID 0 is invisible to
+        // every read and the last element would simply be missing -- and we
+        // hold INSERT but not DELETE, so it could not be cleaned up afterwards.
+        // Every existing file in macro/Geometry/ftt numbers from 1; match them.
+        out << "    row.Id = " << ir + 1 << ";\n";
+        out << "    tableSet->AddAt(&row);\n\n";
+    }
+
+    out << "    return (TDataSet *)tableSet;\n}\n";
+    out.close();
+
+    LOG_INFO << "StFttDb::writeSurveyTableRT: wrote " << nRows << " rows to "
+             << fileName << endm;
+    return true;
 }

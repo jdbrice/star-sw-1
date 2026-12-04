@@ -226,6 +226,81 @@ public:
     /// needs only this origin and not a rotation. Returns false on a bad row.
     bool chamberCentre( int row, TVector3 &o ) const;
 
+    // ---- WRITING an alignment table ---------------------------------------
+    // The FST twin of these lives in StFstDb and is deliberately separate, not
+    // shared: what differs between the two is not the arithmetic but the
+    // CONVENTIONS, and those are exactly what must be stated per subsystem.
+    // FTT rows are POSITIONAL (row = 4*station + pent, no Id column), there are
+    // three tables with three different row counts, and the namespace is
+    // Geometry/ftt, and the Id column is ONE-BASED and really is read -- see the
+    // note on writeSurveyTableRT. StRoot/StFttDbMaker/macro/Geometry/writeFttAlignment.C is a
+    // thin CINT front end over these -- so an alignment fitter can link this
+    // library and emit the table directly, with no intermediate text file.
+
+    /// Rows in one of the three sTGC survey tables: 1 for stgcOnTpc, 4 for
+    /// stationOnStgc, 16 for pentOnStation. -1 for a name that is none of them.
+    /// A writer that gets this wrong produces a table that LOADS and is applied
+    /// to the wrong elements, so it is checked rather than passed in.
+    static int     surveyTableRows( const char *tableName );
+
+    /// Where an iteration of a table belongs on disk, in St_db_Maker's
+    /// <table>.<yyyymmdd>.<hhmmss>.C naming. The DAY in beginDate is the lane
+    /// and the SECONDS field is the iteration; see macro/Geometry/README.
+    /// Iterations start at 1 because the alignment day's 00:00:00 is left
+    /// deliberately EMPTY, so that an sdt naming just that date resolves to the
+    /// baseline rather than to an alignment.
+    static TString surveyFileName( const char *dir, const char *tableName,
+                                   int beginDate, int iteration );
+
+    /// Loose sanity check on six-parameter rows: catches a unit mistake (mm for
+    /// cm, mrad or degrees for rad) and a non-finite value, not a real
+    /// misalignment. Returns false if anything fails, and then nothing is
+    /// written.
+    ///
+    /// UNITS, because this is the one that bites: the Survey translations are
+    /// CENTIMETRES, like every other STAR Survey table. The millimetres in this
+    /// class are on the other side of loadGeometryFromDb()'s scaling -- they are
+    /// the LOCAL HIT coordinate, not the table. Nothing in this writer is in mm.
+    static bool    checkSurveyPars( const char *tableName, int nRows,
+                                    const double *par );
+
+    /// Emit a loadable Survey table from six parameters per row:
+    /// (du, dv, dw) in CENTIMETRES and (alpha, beta, gamma) in RADIANS, flat,
+    /// 6*nRows, in ROW order -- which for these tables is POSITION order,
+    /// row = 4*station + pent. Use surveyRow(station, quad) to build it.
+    ///
+    /// The emitted Id column is row + 1, because fttGeometry_db.C stores each
+    /// row under its own Id as the elementID and Geometry_ftt's element lists
+    /// are PentIDs 1-16 and StationIDs 1-4. Zero-basing it would store every
+    /// row one off, with elementID 0 invisible to every read and the last
+    /// element missing -- and we hold INSERT but not DELETE on that database,
+    /// so it could not be undone. Every file already in macro/Geometry/ftt
+    /// numbers from 1.
+    /// sig is optional, flat 6*nRows; 0 writes zeros and says so in the file,
+    /// and zero means UNKNOWN rather than perfectly known.
+    static bool    writeSurveyTableC( const char *fileName, const char *tableName,
+                                      int nRows, const double *par,
+                                      const double *sig = 0,
+                                      const char *provenance = "" );
+
+    /// The same emitter entered with a ROTATION MATRIX instead of six
+    /// parameters, for a table that is a COMPOSITION rather than a fresh fit.
+    /// The entries in this lane are ABSOLUTE, not cumulative: loadGeometryFromDb()
+    /// uses each table once, as one factor of
+    ///     stgcOnTpc * stationOnStgc[station] * pentOnStation[4*station+pent]
+    /// so iteration N's row REPLACES iteration N-1's outright. A fit made on a
+    /// geometry that already had iteration N-1 loaded produces a DELTA, and the
+    /// row to write is the composition, not the delta.
+    /// rot : flat, 9*nRows, ROW-major per row (r00 r01 r02 r10 ... r22)
+    /// tr  : flat, 3*nRows (t0 t1 t2), CENTIMETRES
+    /// parForComment : optional 6*nRows, only to print the angles in a trailing
+    ///                 comment; pass 0 when the row did not come from angles.
+    static bool    writeSurveyTableRT( const char *fileName, const char *tableName,
+                                       int nRows, const double *rot, const double *tr,
+                                       const double *sig = 0,
+                                       const char *provenance = "",
+                                       const double *parForComment = 0 );
+
     double xShift( int quad, int plane ) const { return mXShift[quad][plane]; }
     /// Effective y offset of a quadrant, in mm. \param quad 0..3 \param plane 0..3
     double yShift( int quad, int plane ) const { return mYShift[quad][plane]; }
