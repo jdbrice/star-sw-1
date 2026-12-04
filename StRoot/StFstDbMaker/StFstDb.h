@@ -293,10 +293,10 @@ public:
    // StFstSlowSimMaker held the same algebra inverted, and StFwdHitLoader
    // patched its output -- three copies of kFstzFilp x kFstzDirct and two of
    // kFstStripGapPhi, which is why a change to one of them could not be made
-   // safely. TrackFitter.h keeps its own GEOMETRY-driven version on purpose
-   // (the fit must work from the AGML shape, and that one follows the wedge
-   // mirror automatically); script/checkStripMap.C is what keeps the two models
-   // from drifting apart.
+   // safely. TrackFitter.h used to keep its own GEOMETRY-driven version, reading
+   // each sensor's TGeoTubeSeg out of the AGML cache; it now takes the same
+   // limits from sensorShape() below, so there is no second model left to drift.
+   // script/checkStripMap.C still compares the two formulations.
    //
    // phiStrip is a double on purpose: clustering makes it a charge-weighted
    // mean, and truncating it to int costs a third of a pitch.
@@ -309,6 +309,39 @@ public:
    /// is already a coordinate in the frame the survey matrices call "local".
    static bool   stripPosition(int disk, int wedge, int sensor,
                                int rStrip, double phiStrip, double xyz[3]);
+
+   /// The ACTIVE AREA of one FST sensor, in the sensor's OWN local frame:
+   /// radial limits in cm and azimuthal limits in DEGREES. sensor 0 is the
+   /// inner, 1 and 2 are the two outer halves. Returns false and leaves every
+   /// output untouched for a sensor index out of range.
+   ///
+   /// This is the one thing a planar fit needs that a placement matrix cannot
+   /// carry, and it used to be read out of the geometry cache, per sensor, as a
+   /// TGeoTubeSeg. MEASURED 2026-12-04 by walking all 108 FTUS* nodes of
+   /// fGeom.root: they are 108 distinct shape OBJECTS carrying exactly THREE
+   /// distinct value sets, 36 nodes each, and all three are reproduced from
+   /// StFstConsts to the last digit:
+   ///
+   ///     sensor 0   rmin  5.0000  rmax 16.5000   phi 345.0 .. 375.0  (30 deg)
+   ///     sensor 1   rmin 16.5000  rmax 28.0000   phi 344.5 .. 359.5  (15 deg)
+   ///     sensor 2   rmin 16.5000  rmax 28.0000   phi   0.5 ..  15.5  (15 deg)
+   ///
+   /// so twelve numbers replace a 379 KB geometry file for this purpose. The
+   /// phi are returned in the AGML convention, centred on 360 rather than 0 for
+   /// the inner sensor and the first outer half, because that is the frame the
+   /// strip decode counts in and wrapping it to (-180,180] would put a branch
+   /// cut through the middle of sensor 0.
+   ///
+   /// NOTE THE GAP IS INSERTED, NOT SUBTRACTED, which is the one thing about
+   /// this that is easy to get backwards and was got backwards in review. Each
+   /// outer half is a FULL half-wedge of strips (64 x kFstStripPitchPhi =
+   /// 15.000 deg); kFstStripGapPhi is opened at the wedge centre and the two
+   /// halves move OUTWARD by half of it, so the pair spans 31 deg and reaches
+   /// 0.5 deg BEYOND the inner sensor on each side. The outer sensors are not
+   /// trimmed, and a decode written as "half the wedge minus the gap" is wrong
+   /// by the full gap, as a step at the wedge centre.
+   static bool   sensorShape(int sensor, double &phi1Deg, double &phi2Deg,
+                             double &rmin, double &rmax);
 
    // ---- survey-table index convention ------------------------------------
    // fstSensorOnWedge rows are addressed by the Id COLUMN, not by their

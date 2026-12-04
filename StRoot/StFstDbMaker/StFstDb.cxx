@@ -309,6 +309,43 @@ double StFstDb::stripR(int rStrip)
    return kFstrStart[rStrip] + 0.5 * kFstStripPitchR;
 }
 //_____________________________________________________________________________
+bool StFstDb::sensorShape(int sensor, double &phi1Deg, double &phi2Deg,
+                          double &rmin, double &rmax)
+{
+   if (sensor < 0 || sensor >= kFstNumSensorsPerWedge) return false;
+
+   // Everything below is DERIVED, so that a change to StFstConsts moves the fit
+   // with it instead of leaving a literal behind. The measured AGML values the
+   // expressions reproduce are in the header.
+   const double kPitchDeg = kFstStripPitchPhi * TMath::RadToDeg(); // 30/128 deg
+   const double kGapDeg   = kFstStripGapPhi   * TMath::RadToDeg(); // 1 deg
+   const int    kNInner   = kFstNumPhiSegPerSensor;                // 128
+   const int    kNOuter   = kFstNumPhiSegPerSensor / 2;            // 64, per half
+
+   if (sensor == 0) {                        // inner, one full wedge of strips
+      rmin = kFstrStart[0];
+      rmax = kFstrStop[kFstNumRStripsPerSensor - 1];
+      const double half = 0.5 * kNInner * kPitchDeg;               // 15 deg
+      phi1Deg = 360.0 - half;
+      phi2Deg = 360.0 + half;
+      return true;
+   }
+
+   // Both outer halves span the sensor's OWN 64 strips, starting half a gap off
+   // the wedge centre and running outward -- not inward from the wedge edge.
+   rmin = kFstrStart[kFstNumRStripsPerSensor];
+   rmax = kFstrStop[kFstNumRStripsPerWedge - 1];
+   const double span = kNOuter * kPitchDeg;                        // 15 deg
+   if (sensor == 1) {                        // the half at phi < the bisector
+      phi2Deg = 360.0 - 0.5 * kGapDeg;
+      phi1Deg = phi2Deg - span;
+   } else {                                  // the half at phi > the bisector
+      phi1Deg = 0.5 * kGapDeg;
+      phi2Deg = phi1Deg + span;
+   }
+   return true;
+}
+//_____________________________________________________________________________
 double StFstDb::stripPhi(int disk, int wedge, int sensor, int rStrip, double phiStrip)
 {
    if (disk < 1 || disk > kFstNumDisk) return 0.0;

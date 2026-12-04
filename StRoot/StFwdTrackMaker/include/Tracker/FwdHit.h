@@ -146,6 +146,21 @@ class FwdHit : public KiTrack::IHit {
 
     StHit *_hit = nullptr;
     unsigned int _genfit_plane_index = 0; //NOT used for isPV==True, since that is an abs measurement
+
+    /// The FST strip this hit was made from, as a position in the SENSOR's own
+    /// frame: [0] = the r-strip radius in cm, [1] = the phi-strip offset in rad.
+    /// Both are -1 when no strip information is available, which is the state to
+    /// test before using them -- StFstFastSimMaker builds its StFstHit with the
+    /// StHit-style constructor and never sets the strips at all.
+    ///
+    /// WHY A HIT CARRIES ITS STRIPS. The global x,y,z above are built from the
+    /// strip and then rotated into global; a planar fit then has to UNDO that
+    /// rotation to get back to the sensor frame it needs, and the round trip
+    /// costs the precision the strip had. Keeping the strip-native pair lets the
+    /// planar measurement be formed where the measurement was actually made.
+    /// Nothing but the planar path reads it, so a loader that leaves it at -1
+    /// is not broken, just less precise.
+    float _localPosition[2] = {-1.f, -1.f};
 };
 
 // Track Seed typdef
