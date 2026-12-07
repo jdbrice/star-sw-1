@@ -117,26 +117,30 @@ private:
 
    /// global (x,y,z) of a GEANT hit -> (wedge 1-36, sensor 0-2, rStrip 0-7,
    /// phiStrip 0-127). Returns false if the hit is outside the active area.
-   // GEANT volume_id -> reco module index 1-12. volume_id = disk*1000 +
-   // geantWedge*10 + sensor, and the GEANT wedge IS a 30-degree module, one
-   // for one with a reco module -- but the numbering differs, and differs
-   // per disk. Measured on the geometry in use (see summary_20261017.txt):
+   // The module decode that used to live here is now
+   // StFstDb::getModuleFromG2TVolumeId(). It was a hardcoded GEANT-wedge table,
+   // measured on an FSTMv1 tag (summary_20261017.txt) and therefore right for
+   // FstmGeo and WRONG for the misaligned tags (FSTMv1m/v1sm/v2m/v2sm, y2022c
+   // among them), which place twelve wedges monotonically instead of two
+   // interleaved layers of six. g2t_fst_volume_id now normalises the wedge digit
+   // to the phi sector in BOTH layouts, so there is one table left and it lives
+   // in StFstDb. Kept here as the record of what the old digits meant:
    //
-   //   disk 4: gw 1-6 -> phi sectors 0,2,4,6,8,10   gw 7-12 -> 1,3,5,7,9,11
-   //   disk 5: gw 1-6 -> phi sectors 1,3,5,7,9,11   gw 7-12 -> 2,4,6,8,10,0
-   //   disk 6: same as disk 4
+   //   digit 4 = disk 1, z 151.750 cm
+   //       gw 1-6 -> phi sectors 0,2,4,6,8,10    gw 7-12 -> 1,3,5,7,9,11
+   //   digit 5 = disk 2, z 165.248 cm
+   //       gw 1-6 -> phi sectors 1,3,5,7,9,11    gw 7-12 -> 2,4,6,8,10,0
+   //   digit 6 = disk 3, z 178.781 cm      same as digit 4
    //
-   // i.e. 1-6 and 7-12 are the two z layers of a disk, interleaved in phi,
-   // and disk 5 is rotated by one sector relative to disks 4 and 6.
-   Int_t  moduleFromVolumeId(Int_t volumeId) const;
+   // NOTE the DIGIT is 4-6; there are only three FST disks, numbered 1-3 by
+   // StFstConsts (StFstDb::getDiskFromG2TVolumeId() returns diskDigit - 3).
 
-   // GEANT volume_id -> reco sensor. The sensor digit separates cleanly in r:
-   // 1 = inner (5.00-16.50 cm), 2 and 3 = the two outer halves (16.51-27.99).
-   // Measured against the maker's own two-pass guess: digit 2 -> sensor 1
-   // (1128/1128) and digit 3 -> sensor 2 (1079/1079), no disagreement. Taking
-   // it from volume_id removes the guess, which the code itself notes is
-   // ambiguous for strips right at the inter-sensor gap.
-   Int_t  sensorFromVolumeId(Int_t volumeId) const;
+   // The sensor decode that used to live here is now
+   // StFstDb::getSensorFromG2TVolumeId(), which is the same mapping: digit 1 ->
+   // 0 (inner, 5.00-16.50 cm), 2 -> 1 and 3 -> 2 (the two outer halves,
+   // 16.51-27.99). Kept here only as the record of why it is trusted: measured
+   // against this maker's own two-pass guess, digit 2 -> sensor 1 (1128/1128)
+   // and digit 3 -> sensor 2 (1079/1079), no disagreement.
 
    Bool_t getStripsFromConsts(Double_t x, Double_t y, Double_t z, Int_t disk, Int_t moduleIn, Int_t sensorIn,
                               Int_t &wedge, Int_t &sensor,
