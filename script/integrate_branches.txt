@@ -68,14 +68,25 @@ fwd-fcs-beamline-and-showermax   # 82
 fwd-utils-qa-makers              # 74
 fwd-werror-setcalibmode          # 75
 
-# MERGES CLEAN AND DOES NOT COMPILE -- see script/integrate_patches/
-#   #64 and #82 both declare ForwardTrackMaker::setBeamline(double,double,
-#   double,double) with byte-identical bodies, and both declare mBeamlineDxDz
-#   and mBeamlineDyDz.  They add them in DIFFERENT places, so git finds no
-#   conflict and gcc says "cannot be overloaded" plus two redeclarations.
-#   MEASURED 12-07: 12 of 14 packages build, StFwdTrackMaker and StFwdUtils do
-#   not.  Whichever PR merges second breaks the build on main, so one arm has
-#   to come out before review.  Until then the bench patch stands in.
+# MERGED CLEAN AND DID NOT COMPILE -- FIXED UPSTREAM 12-07, kept as the worked
+# example of the failure mode this file exists to catch.
+#   #64 and #82 both declared ForwardTrackMaker::setBeamline(double,double,
+#   double,double) with byte-identical bodies, and both declared mBeamlineDxDz
+#   and mBeamlineDyDz.  They added them in DIFFERENT places, so git found no
+#   conflict and gcc said "cannot be overloaded" plus two redeclarations: 12 of
+#   14 packages built, StFwdTrackMaker and StFwdUtils did not, and whichever PR
+#   merged second would have broken the build on main.
+#   RESOLVED by dropping #82's arm (31013012b3, pushed 12-07); #64 keeps it,
+#   with mUseBeamlineFromDB = true.  Re-measured after the push: #82 merges with
+#   no resolution at all, 25/25 clean, and the bench patch stopped applying --
+#   which is how a patch here is supposed to end.
+#
+# ORDERING RULE FROM THE SAME MEASUREMENT: #75 BEFORE #74.  #74 raises
+#   pre-existing 'sec_closest' (FwdTracker.h:1692 in main) from
+#   StFwdAlignmentMaker.cxx and StFwdFitQAMaker.cxx, StFwdUtils is not in
+#   warnoff_dirs, and CI is -Werror -- so #74 cannot pass CI against main until
+#   #75, which comments that declaration out, has landed.  akio noted the
+#   dependency on the PR 12-07.
 #
 # NOT IN THE LIST, on purpose:
 #   codeowners-akio-forward        #84 merged 12-04 (squash: still looks unmerged)
