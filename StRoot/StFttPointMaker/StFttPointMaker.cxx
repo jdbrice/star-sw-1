@@ -116,13 +116,19 @@ void StFttPointMaker::MakeLocalPoints(){
     std::vector< StFttCluster *> clusters[StFttDb::nRob][StFttDb::nRowsPerQuad][StFttDb::nStripOrientations];
 
     for ( StFttCluster* clu : mFttCollection->clusters() ) {
+        // StFttDb::rob(StFttCluster*) is 0-BASED. The rob(StFttRawHit*) overload
+        // of the same name is 1-based, which is where the mismatch below came from.
         UChar_t rob = mFttDb->rob( clu );
         if ( clu->nStrips() < 2 ) continue;
         clusters[ rob ][ clu->row() ][ clu->orientation() ].push_back( clu );
     } // loop on hit
 
-    
-    for ( size_t iRob = 1; iRob < StFttDb::nRob; iRob ++ ){
+    // The fill above is 0-based, so starting this loop at 1 meant clusters[0] was
+    // never read and no StFttPoint was ever made for rob 0 -- quadrant A of
+    // plane 0. That region is ABSENT from the output, not merely sparse, and the
+    // bfc "ftt" chain includes FttPoint, so it is absent from every production
+    // MuDst written with this maker.
+    for ( size_t iRob = 0; iRob < StFttDb::nRob; iRob ++ ){
         for ( size_t iRowH = 0; iRowH < 3; iRowH++ ){
             size_t nH = clusters[ iRob ][ iRowH ][ kFttHorizontal ].size();
             for ( size_t iRowV = 0; iRowV < 3; iRowV++ ){
@@ -132,7 +138,11 @@ void StFttPointMaker::MakeLocalPoints(){
                     for ( size_t iV = 0; iV < nV; iV++ ){
                         auto cluV = clusters[ iRob ][ iRowV ][ kFttVertical ][ iV ];
 
-                        StFttPoint * p = makePoint( cluH, cluV );
+                        // makePoint() adds the point to the collection itself
+                        // and the returned pointer is not wanted here, so it is
+                        // not taken -- an unused local trips -Werror, which CI
+                        // builds with.
+                        makePoint( cluH, cluV );
                     } // iV
                 } // iH
             } // iRowV
@@ -141,20 +151,12 @@ void StFttPointMaker::MakeLocalPoints(){
 } // MakeLocalPoints
 
 void StFttPointMaker::MakeGlobalPoints() {
+    // The transform itself lives in StFttDb, which owns the geometry: units,
+    // quadrant offsets and the order of the reflection are its business, not this
+    // maker's. This loop used to carry its own copy of the expression and had both
+    // the mm/cm scaling and the reflection order wrong.
     for ( StFttPoint * p : mFttCollection->points() ){
-
-        float x = p->x();
-        float y = p->y();
-        float z = 0.0;
-        StThreeVectorD global;
-
-        // dx is a local shift
-        float dx = 0, dy = 0, dz = 0;
-        // sx is only {1,-1} -> reflected or normal
-        float sx = 0, sy = 0, sz = 0;
-        mFttDb->getGloablOffset( p->plane(), p->quadrant(), dx, sx, dy, sy, dz, sz );
-        global.set( (x + dx) * sx, (y + dy) * sy, (z + dz) * sz );
-        p->setXYZ( global );
+        p->setXYZ( mFttDb->getGlobal( p ) );
     }
 }
 

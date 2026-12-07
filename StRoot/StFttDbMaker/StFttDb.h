@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <map>
 #include <vector>
+#include "StThreeVectorD.hh"
 
 
 class StFttRawHit;
@@ -330,6 +331,23 @@ public:
                       int rowB, int stripB, UChar_t orientB,
                       double &crossX, double &crossY, double tolerance = 0.0 ) const;
 
+    /// Quadrant-local -> global STAR position, in cm: the whole transform, once.
+    ///
+    /// Prefer this to calling getGloablOffset() and doing the arithmetic. It is the
+    /// same expression the comment above prescribes, in the one place that owns the
+    /// geometry, so a caller cannot get the unit scaling or the order of the
+    /// reflection wrong -- and the order matters: dx,dy are already expressed in the
+    /// reflected (global) frame, so reflecting the SUM displaces the quadrant by
+    /// 2*|d|, which is up to 21 cm.
+    ///
+    /// \param point a point carrying its own plane, quadrant and local x,y in mm
+    /// \return global position in cm; (0,0,0) for a null point
+    StThreeVectorD getGlobal( const StFttPoint *point );
+
+    /// The same transform for a caller that has no StFttPoint.
+    /// \param xLocal,yLocal quadrant-local, in MILLIMETRES
+    /// \param zLocal in CENTIMETRES, normally 0 -- the global z comes from the geometry
+    StThreeVectorD getGlobal( UChar_t plane, UChar_t quad, double xLocal, double yLocal, double zLocal = 0.0 );
     // The inverse of hardwareMap(): which channel reads a given strip. Note that
     // (row,strip) is AMBIGUOUS on its own -- the same pair exists once per
     // orientation in the real map (H and V, or DiagonalH and DiagonalV on rows
