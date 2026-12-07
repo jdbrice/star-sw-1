@@ -153,6 +153,35 @@ public:
     // A value of -1 means the strip is not in the map at all.
     bool hardwareMap( StFttRawHit * rawHit ) const;
 
+    // ---- the diagonal strip frame ----
+    // Rows 3 and 4 carry strips at 45 degrees, so a diagonal cluster is measured
+    // in a frame rotated by +45 degrees about the quadrant origin and offset to
+    // the strip-group edge a = D_StripGroupEdge[0]:
+    //
+    //     x = a + (sqrt(2)/2)( xPrime - yPrime )   xPrime = measured coordinate
+    //     y = a + (sqrt(2)/2)( xPrime + yPrime )   yPrime = band offset, +-L/2
+    //
+    // which inverts exactly to
+    //
+    //     xPrime = ( x + y - 2a ) / sqrt(2)
+    //     yPrime = ( y - x ) / sqrt(2)
+    //
+    // mm, like the rest of the strip geometry.
+    //
+    // STATIC because the transform depends only on the static edge constant --
+    // and because StFttSlowSimMaker::computeRowStrip(), one of the three callers,
+    // is itself static and has no StFttDb instance to call through.
+    //
+    // void, not bool: a rotation has no failure mode, and a result that is
+    // always true only invites the question why it is returned.
+    //
+    // The SIGN of yPrime is set by the row and is the CALLER's business, because
+    // the two diagonal orientations use opposite conventions: kFttDiagonalV takes
+    // yPrime > 0 on row 4, kFttDiagonalH on row 3. Verified against
+    // StFttSlowSimMaker::computeRowStrip(), which inverts both the same way.
+    static void diagonalToLocal( double xPrime, double yPrime, double &x, double &y );
+    static void localToDiagonal( double x, double y, double &xPrime, double &yPrime );
+
     // ---- geometry offsets: from the DB (default) or the original hardcoded numbers ----
     // The X_shift_Quad* / Y_shift_Quad* / idealPlaneZLocations_Quad* statics above are
     // the ORIGINAL hardcoded numbers. They stay as the placeholder, and are exactly what
