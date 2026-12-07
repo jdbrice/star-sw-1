@@ -523,7 +523,9 @@ class ForwardTrackMaker {
      * @param includeVertex : include the primary vertex in the fit or not
      * @return GenfitTrackResult : result of the fit
      */
-    GenfitTrackResult fitTrack(Seed_t &seed, TVector3 *momentumSeedState = nullptr) {
+    /// \param chargeSeed if non-zero, use this seed charge rather than the one derived
+    /// from the seed's own curvature. See TrackFitter::setupTrack().
+    GenfitTrackResult fitTrack(Seed_t &seed, TVector3 *momentumSeedState = nullptr, int chargeSeed = 0) {
         LOG_DEBUG << "FwdTracker::fitTrack->" << endm;
         if (kProfile) mEventStats.mAttemptedFits++;
         // We will build this up as we go
@@ -536,10 +538,10 @@ class ForwardTrackMaker {
         // If we are using a provided momentum state
         if ( momentumSeedState ){
             LOG_DEBUG << "--FitTrack with provided momentum seed state" << endm;
-            mTrackFitter->fitTrack( seed, momentumSeedState );
+            mTrackFitter->fitTrack( seed, momentumSeedState, chargeSeed );
         } else {
             LOG_DEBUG << "--FitTrack without provided momentum seed state" << endm;
-            mTrackFitter->fitTrack( seed );
+            mTrackFitter->fitTrack( seed, nullptr, chargeSeed );
         }
 
         /*******************************************************/
@@ -766,8 +768,15 @@ class ForwardTrackMaker {
             Seed_t seedWithPV = gtr.mSeed;
             seedWithPV.push_back( &mEventVertexHit );
 
-            TVector3 seedMomPV = gtr.mMomentum;
-            GenfitTrackResult gtrPV = fitTrack(seedWithPV, &seedMomPV);
+            // Only a CONVERGED global has a momentum and charge worth reusing; for a
+            // failed one gtr.mMomentum is its seed estimate, so let the seeder run.
+            GenfitTrackResult gtrPV;
+            if ( gtr.mIsFitConvergedFully ){
+                TVector3 seedMomPV = gtr.mMomentum;
+                gtrPV = fitTrack(seedWithPV, &seedMomPV, gtr.mCharge);
+            } else {
+                gtrPV = fitTrack(seedWithPV);
+            }
             gtrPV.mTrackType = StFwdTrack::kPrimaryVertexConstrained;
             gtrPV.mGlobalTrackIndex = gtr.mIndex;
             gtrPV.mVertexIndex = 0;
@@ -864,13 +873,16 @@ class ForwardTrackMaker {
 
             GenfitTrackResult gtrPV; 
             
-            if ( true || gtr.mIsFitConvergedFully == false ){
+            if ( gtr.mIsFitConvergedFully == false ){
                 // if we do not provide a momentum seed state then the setup will compute one using the selected scheme
-                gtrPV = fitTrack(seedWithPV);    
+                gtrPV = fitTrack(seedWithPV);
             } else {
-                // Only use the momentum of the global track if it converged
+                // Only use the momentum AND CHARGE of the global track if it converged.
+                // The "true ||" that used to stand here made this branch dead code, so
+                // the beamline fit always re-seeded from scratch over a seed that now
+                // contains the beamline hit -- see setupTrack()'s externalCharge.
                 TVector3 seedMomBL = gtr.mMomentum;
-                gtrPV = fitTrack(seedWithPV, &seedMomBL);
+                gtrPV = fitTrack(seedWithPV, &seedMomBL, gtr.mCharge);
             }
 
             gtrPV.mTrackType = StFwdTrack::kBeamlineConstrained;
