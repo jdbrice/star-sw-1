@@ -480,9 +480,99 @@ class TrackFitter {
         // components and cannot notice. Never seen because the planar branch is
         // unreachable while useSpacePoints is true.
         TVectorD hitOnPlane(2);
-        TVector3 diff = TVector3( fh->getX(), fh->getY(), fh->getZ() ) - plane->getO();
-        hitOnPlane[0] = diff.Dot( plane->getU() );
-        hitOnPlane[1] = diff.Dot( plane->getV() );
+
+        // For an FST hit that still carries its strips, form the measurement
+        // where the measurement was MADE -- in the sensor's own frame, from the
+        // strip -- instead of taking the global position apart again. The global
+        // x,y,z on the hit were built from this same strip and then rotated into
+        // global; projecting them back costs the precision the strip had, and it
+        // reintroduces the rotation as a second place to get the convention
+        // wrong. The sensor's own u and v come from StFstDb::sensorPlacement()
+        // (createAllFstPlanes below), and so does the plane origin, so (r, phi)
+        // here are expressed in exactly the frame the plane is built in:
+        //     hitOnPlane[0] = r*cos(phiLocal)   along U, the wedge bisector
+        //     hitOnPlane[1] = r*sin(phiLocal)   along V
+        // with nothing subtracted, because the origin of that frame IS the
+        // plane origin. V is deliberately not sign-corrected: the front/back
+        // flip of the wedge is part of the placement, so the frame carries it.
+        //
+        // Nothing here reads the geometry cache. It used to: the shape limits
+        // came from each sensor's TGeoTubeSeg, via a 92-line sensor map in
+        // FwdGeomUtils, which is why the tracker needed fGeom.root even when
+        // every placement already came from the DB. StFstDb::sensorShape() is
+        // the same twelve numbers, derived from StFstConsts and MEASURED equal
+        // to all 108 AGML shapes.
+        //
+        // Strip mapping measured from data, script/fstLocalMap.C, pitch
+        // 0.234375 deg:
+        //   sensor 0 = inner, shape [345,375], wedge strips 0-127, phi DECREASING
+        //   sensor 1 = outer, shape [344.5,359.5], wedge strips 0-63,  increasing
+        //   sensor 2 = outer, shape [0.5,15.5],    wedge strips 64-127, increasing
+        // Cross-check: the geometry puts inner strip 0 at
+        // 375 - 0.5*0.234375 = 374.883, and the data says 374.883.
+        double fstPhi1 = 0, fstPhi2 = 0, fstRmin = 0, fstRmax = 0;
+        const int fstSensor = fh->isFst()
+                            ? StFstDb::sensorIndexSensor( fh->_genfit_plane_index ) : -1;
+        if ( fh->isFst() && fh->_localPosition[0] >= 0.f && fstSensor >= 0
+             && StFstDb::sensorShape( fstSensor, fstPhi1, fstPhi2, fstRmin, fstRmax ) ) {
+
+            // R. _localPosition[0] is StFstDb::stripR() of the r-strip, so this
+            // only identifies WHICH of the sensor's four R strips it is; the
+            // position itself then comes from the shape, the same source as phi.
+            // The two agree exactly today -- AGML's 5.0/16.5/28.0 are kFstrStart's
+            // strip edges to the micron -- so this re-quantisation is a no-op now
+            // and stays correct if either side ever moves.
+            double r = fh->_localPosition[0];
+            if ( fstRmax > fstRmin ) {
+                const double pitchR = ( fstRmax - fstRmin ) / kFstNumRStripsPerSensor;
+                int iR = (int) TMath::Floor( ( r - fstRmin ) / pitchR );
+                if ( iR < 0 ) iR = 0;
+                if ( iR >= kFstNumRStripsPerSensor ) iR = kFstNumRStripsPerSensor - 1;
+                r = fstRmin + ( iR + 0.5 ) * pitchR;
+            }
+
+            // phi. _localPosition[1] is the phi strip times the pitch, and the
+            // strip is numbered across the WEDGE (0-127), not within the sensor,
+            // which is why sensor 2 takes off the half-wedge.
+            const double strip  = fh->_localPosition[1] / kFstStripPitchPhi;
+            const int    nStrip = ( fstSensor == 0 ) ? kFstNumPhiSegPerWedge
+                                                     : kFstNumPhiSegPerWedge / 2;
+            const double pitchDeg = ( fstPhi2 - fstPhi1 ) / nStrip;
+            double phiLocalDeg;
+            if ( fstSensor == 0 ) {                 // inner: strip counts DOWN in phi
+                phiLocalDeg = fstPhi2 - ( strip + 0.5 ) * pitchDeg;
+            } else {                                // outer: strip counts up
+                const double sLocal = ( fstSensor == 2 )
+                                    ? ( strip - kFstNumPhiSegPerWedge / 2 ) : strip;
+                phiLocalDeg = fstPhi1 + ( sLocal + 0.5 ) * pitchDeg;
+            }
+
+            // Undo AGML's phi mirror. The wedge flip is real and so is the z
+            // change with it, but the strip-to-phi relation is NOT mirrored: a
+            // given phi strip sits at the same global azimuth it always did,
+            // which is what the data says (the 36 measured per-wedge corrections
+            // are 1-3 mrad, where a mirrored phi would be 15 deg). AGML cannot
+            // express that split -- it implements the flip as a 180 deg rotation
+            // about the wedge's local x, which moves the silicon to the right
+            // face AND mirrors local phi -- so the shape limits carry a mirror
+            // the detector does not have. The same is true of sensorPlacement(),
+            // which reproduces AGML's placement on purpose, so the correction is
+            // needed here exactly as it was with the TGeo shapes. StFstDb owns
+            // the way back and the switch that controls it (default
+            // kFstmAsInstalled); it also handles the outer halves, because
+            // reflecting about the bisector maps one half's phi range onto the
+            // other's. It returns its argument unchanged under kFstmPreMirror,
+            // so this is unconditional here.
+            phiLocalDeg = StFstDb::agmlLocalPhi( phiLocalDeg );
+
+            const double phiLocal = phiLocalDeg * TMath::DegToRad();
+            hitOnPlane[0] = r * TMath::Cos( phiLocal );
+            hitOnPlane[1] = r * TMath::Sin( phiLocal );
+        } else {
+            TVector3 diff = TVector3( fh->getX(), fh->getY(), fh->getZ() ) - plane->getO();
+            hitOnPlane[0] = diff.Dot( plane->getU() );
+            hitOnPlane[1] = diff.Dot( plane->getV() );
+        }
         auto tp = new genfit::TrackPoint();
         genfit::PlanarMeasurement *measurement = new genfit::PlanarMeasurement(hitOnPlane, CovMatPlane(fh), fh->_detid, ++hitId, tp);
         int planeId = fh->_genfit_plane_index;

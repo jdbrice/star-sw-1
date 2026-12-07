@@ -37,6 +37,31 @@
 #define LOG_INFO  if (true) {} else LOGGERMESSAGE(Info)
 #define LOG_DEBUG if (true) {} else LOGGERMESSAGE(Debug)
 
+// Record the FST strip a hit was made from in the hit itself, in the SENSOR's
+// own frame, for the planar fit to use instead of un-rotating the global
+// position. See FwdHit::_localPosition.
+//
+// BOUNDS, AND WHY THE SENTINEL MATTERS MORE THAN THE CLAMP. On MC these come
+// back as -1, because StFstFastSimMaker builds its StFstHit with the StHit-style
+// constructor and never sets the strips. kFstrStart[-1] is an out-of-bounds read
+// and whatever it returns then feeds the strip decode, which tests
+// _localPosition[0] >= 0 and so cannot tell a plausible wrong number from a real
+// one. Leaving the sentinel in place makes the decode fall back to the hit's
+// global position, which is correct, just less precise. StFstDb::stripR() owns
+// the radius convention; it returns 0 out of range, which is why the range is
+// tested here rather than inferred from its return value.
+static void setFstStripNative(FwdHit &fh, double rStripIn, double phiStripIn)
+{
+    const int rStrip = (int)rStripIn;
+    if ( rStrip >= 0 && rStrip < kFstNumRStripsPerWedge && phiStripIn >= 0 ) {
+        fh._localPosition[0] = (float)StFstDb::stripR( rStrip );
+        fh._localPosition[1] = (float)( phiStripIn * kFstStripPitchPhi );
+    } else {
+        fh._localPosition[0] = -1.0f;
+        fh._localPosition[1] = -1.0f;
+    }
+}
+
 TMatrixDSym makeFstCovMat(TVector3 hit, float rSize = 3.0 , float phiSize = 0.0040906154) {
     // we can calculate the CovMat since we know the det info, but in future we should probably keep this info in the hit itself
     // measurements on a plane only need 2x2
@@ -380,6 +405,8 @@ int StFwdHitLoader::loadFstHitsFromMuDst( FwdDataSource::McTrackMap_t &mcTrackMa
             )
         );
         mFwdHitsFst.back()._genfit_plane_index = globalIndex;
+        setFstStripNative( mFwdHitsFst.back(),
+                           muFstHit->getMeanRStrip(), muFstHit->getMeanPhiStrip() );
     } // index
 
     // this has to be done AFTER because the vector reallocates mem when expanding, changing addresses
@@ -464,6 +491,9 @@ int StFwdHitLoader::loadFstHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
                     // store a pointer to the original StFstHit
                     mFwdHitsFst.back()._hit = fsthits[ih];
                     mFwdHitsFst.back()._genfit_plane_index = globalIndex;
+                    setFstStripNative( mFwdHitsFst.back(),
+                                       fsthits[ih]->getMeanRStrip(),
+                                       fsthits[ih]->getMeanPhiStrip() );
                 }
             } // loop is
         } // loop iw
