@@ -1,15 +1,63 @@
-//usr/bin/env root4star -l -b -q $0'("'${1:-/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw/Jet_Data_NoFilter_500/pythia_jet_vz0_run100.fzd}'",'${2:-100}')'; exit $?
+//usr/bin/env root4star -l -b -q $0'("'${1:-/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev2022sm.vz0.run1.fzd}'",'${2:-100}')'; exit $?
 // that is a valid shebang to run script as executable, but with only two arg
 
 // generate some input data using genfzd
 
 TFile *output = 0;
 
-bool RunFttChain = false; // we use GEANT directly
-bool RunFstChain = false; // we use GEANT directly
+// ---------------------------------------------------------------------------
+// WHICH SIMULATION PATH.  One knob, three levels, replacing the two booleans
+// that used to encode a third state by both being false.
+//
+//   kSimSlow  (DEFAULT)  slow sim -> raw hits -> cluster -> hit/point, i.e. the
+//                        SAME makers real data goes through, from the raw hit
+//                        onward.  This is what makes an MC validation mean
+//                        anything, and it is the only level where the FST
+//                        strip coordinates exist at all (the fast sim never
+//                        sets them -- see StFwdHitLoader::setFstStripNative).
+//   kSimFast             StFstFastSimMaker + StFttFastSimMaker.  Fast, and a
+//                        test path only: it skips clustering entirely, so the
+//                        FTT point comes straight out of the simulator and the
+//                        FST hit carries no strip.
+//   kSimGeant            GEANT truth hits straight into the tracker, DEBUG
+//                        ONLY.  The weakest path we have: no FST sensor index
+//                        on the hits, no strips, and the position rasterised
+//                        by mFstRasterizer.  Kept because it is useful when
+//                        asking whether a problem is in the digitisation.
+const int kSimSlow  = 0;
+const int kSimFast  = 1;
+const int kSimGeant = 2;
+int SimLevel = kSimSlow;
+
 bool RunFcsChain = true;
 bool RunFwdChain = true;
 bool RunMuDstMaker = true;
+
+// OFF by default since 2026-12-07, and the reason is a crash, not a preference.
+// StPicoDstMaker takes the YEAR from the run number, a .fzd made by genfzd
+// carries run = 1, and 1999 is what that decodes to:
+//     StPicoDstMaker:INFO - Run = 1 year = 1999
+//     StPicoDstMaker:INFO - Retrieving mtdModuleToQTmap table from database ...
+//     StPicoDstMaker:INFO - Retrieving mtdQTSlewingCorr table from database ...
+//     <SIGSEGV, exit 139>
+// It dies on the FIRST event, after the forward tracking and the MuDst have
+// already succeeded, so the loss is silent unless you check the exit code --
+// and a pipe into `tr -d '\000'` hides it, because the shell reports the exit
+// of tr.  This is $STAR DEV code (no local copy exists in any of our trees) and
+// it has nothing to do with the forward detectors; the MTD table it dies on
+// does not exist for 1999.  The MuDst is what a forward validation reads
+// anyway.  Turn it on only for a sample whose run number decodes to a real
+// year, and check the exit code when you do.
+bool RunPicoDstMaker = false;
+
+// Which GenFit measurement the forward fit uses.  true = SpacepointMeasurement,
+// which is production today; false = PlanarMeasurement, i.e. the strip-native
+// arm (#88 makes it selectable, #89 fills it in for the FST, #49 for the FTT).
+//
+// At SimLevel = kSimGeant this MUST stay true: loadFstHitsFromGEANT sets no
+// FwdHit::_genfit_plane_index, so planar mode would put every FST hit on
+// mFstSensorPlanes[0].  sim() refuses the combination.
+bool UseSpacePoints = true;
 
 bool UseCachedGeom = true;
 bool UseConstBz = false;
@@ -18,11 +66,23 @@ bool UseFwdVertexBeamConstraint = false; // diagnostic, see where it is used bel
 int     RaveVerbosity = 0;   // RAVE's own verbosity; 0 says nothing, even on failure
 TString RaveMethod    = "";  // "" = GenFit default; try "avr", "kalman", "mvf"
 
-TString _fttChain = "fttSim";
+// The chain words per level are set in sim() from SimLevel; these are only the
+// FCS and tracking halves, which do not depend on it.
+//
+// NOTE, and this was a latent bug: the FTT word used to be hardcoded "fttSim",
+// which exists ONLY in this fork's BigFullChain.h and was never pushed.  It was
+// never reached because RunFttChain=false blanked the string, so the default
+// chain ran without it -- but the moment anybody turned the FTT chain on
+// against main, BFC would not know the word.  main's words are "fttFastSim" and
+// "fttSlowSim", and those are what this macro names now.
+TString _fttChain = "";
 TString _fcsChain = "fcsSim fcsWFF fcsCluster";
-TString _fstChain = "fstFastSim";
+TString _fstChain = "";
 TString _fwdTrackChain = "fwdTrack";
-TString _geom = "y2024 agml usexgeom";
+
+// AGML geometry tag, used only when UseCachedGeom is false.  It MUST be the tag
+// the sample was generated with; see the banner sim() prints.
+TString _geom = "dev2022sm agml usexgeom";
 
 // Which DB table lane the reconstruction reads. This MUST match the lane the
 // sample was generated on, or reco applies different sTGC constants than GEANT
@@ -30,7 +90,13 @@ TString _geom = "y2024 agml usexgeom";
 // plain "sdt20211112" is midnight and silently selects the nominal tables.
 // Run-22 post-strip-frame-fix is sdt20211112.000004; the old default here was
 // sdt20211016, which is the unaligned lane.
-TString _sdt = "sdt20211016";
+// DEFAULT CHANGED 2026-12-07: was "sdt20211016", which is the UNALIGNED lane,
+// while the geometry default above was y2024 -- a Run-24 geometry read with a
+// Run-22 unaligned DB lane, and nothing said so.  The default is now a
+// CONSISTENT triple: dev2022sm geometry, the Run-22 post-strip-frame-fix
+// aligned lane, and the cache built from both.  sim() prints all three and
+// checks the cache's own filename against the lane.
+TString _sdt = "sdt20211112.000004";
 
 // The geometry cache GenFit builds its planes from. This MUST have been built
 // for the same geometry tag and the same DB lane as _sdt above, and as the
@@ -55,7 +121,16 @@ TString _sdt = "sdt20211016";
 //   _sdt = "sdt20240622";
 //   _geomCache = "fGeom.y2024.misalign0.sdt20240622.root";
 //   sim("fwd_lambda_gun.fzd", 10);
-TString _geomCache = "fGeom.root";
+// Absolute, and named for what it is.  "fGeom.root" was a symlink at the top of
+// the checkout, so the default silently followed whatever it last pointed at --
+// and a fresh checkout (the integration bench, for instance) has no such file
+// at all.
+TString _geomCache = "/gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.dev2022sm.misalign1.sdt20211112.000004.root";
+
+// Refuse to run when the cache's filename disagrees with _sdt.  The name is the
+// only record of which lane a cache was built for, so this is the only check
+// available -- set false if you are deliberately crossing them.
+bool StrictGeomCheck = true;
 
 void DisableTrackFitting() {
     // Disable track fitting
@@ -81,19 +156,84 @@ void DoOnlyGlobalTrackFitting() {
 // sdt and geomCache: "" means "leave the global as it is", so every existing
 // caller -- including the LoadMacro-then-set route -- behaves exactly as before.
 // Passing either one overrides the corresponding global.
-void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw/Jet_Data_NoFilter_500/pythia_jet_vz0_run100.fzd",
+void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev2022sm.vz0.run1.fzd",
             int n = 100, // nEvents to run
             const char *sdt = "",       // DB lane, e.g. "sdt20211112.000004"
             const char *geomCache = ""  // e.g. "fGeom.y2022c.misalign0.sdt20211112.000004.root"
         ) {
     if ( sdt       && sdt[0]       ) _sdt       = sdt;
     if ( geomCache && geomCache[0] ) _geomCache = geomCache;
-    // report all of the parameters passed in
-    cout << "inFile = " << inFile << endl;
-    cout << "# of Events = " << n << endl;
-    cout << "DB lane     = " << _sdt << endl;
-    cout << "geom cache  = " << (UseCachedGeom ? _geomCache : TString("(none, AGML: ") + _geom + ")") << endl;
-    cout << "  ^ both must match the geometry the sample was GENERATED with." << endl;
+    // ---- what this run is, said out loud -----------------------------------
+    TString simLevelName = "slow sim + clustering (the real-data makers)";
+    if ( SimLevel == kSimFast  ) simLevelName = "FAST sim (test path: no clustering, no FST strips)";
+    if ( SimLevel == kSimGeant ) simLevelName = "GEANT direct (DEBUG ONLY: no sensor index, no strips)";
+
+    cout << "=====================================================================" << endl;
+    cout << "sim.C" << endl;
+    cout << "  input       = " << inFile << endl;
+    cout << "  events      = " << n << endl;
+    cout << "  SimLevel    = " << SimLevel << "  " << simLevelName << endl;
+    cout << "  measurement = " << (UseSpacePoints ? "space points (production)" : "PLANAR (strip-native)") << endl;
+    cout << "  DB lane     = " << _sdt << endl;
+    cout << "  geometry    = " << (UseCachedGeom ? TString("cache ") + _geomCache
+                                                 : TString("AGML ") + _geom) << endl;
+    cout << "  ^ the lane AND the geometry must both match what the sample was" << endl;
+    cout << "    GENERATED with; nothing in either file records that." << endl;
+    cout << "=====================================================================" << endl;
+
+    // The cache's filename is the only record of the lane it was built for, so
+    // cross-check it against _sdt before trusting a single number out of this.
+    if ( UseCachedGeom && StrictGeomCheck ){
+        TString cacheBase = gSystem->BaseName( _geomCache );
+        if ( !cacheBase.Contains( _sdt ) ){
+            cout << "sim.C: FATAL -- the geometry cache does not name this DB lane." << endl;
+            cout << "  lane  = " << _sdt << endl;
+            cout << "  cache = " << cacheBase << endl;
+            cout << "  Reconstructing with a cache built for a different lane tracks" << endl;
+            cout << "  with the wrong geometry and says nothing about it.  Pass a" << endl;
+            cout << "  matching cache, or set StrictGeomCheck = false on purpose." << endl;
+            return;
+        }
+    }
+
+    // Planar mode on GEANT hits is a silent wrong answer, not a slow one.
+    if ( !UseSpacePoints && SimLevel == kSimGeant ){
+        cout << "sim.C: FATAL -- planar measurements with SimLevel = kSimGeant." << endl;
+        cout << "  loadFstHitsFromGEANT sets no FwdHit::_genfit_plane_index, so" << endl;
+        cout << "  every FST hit would be fitted on mFstSensorPlanes[0] and the" << endl;
+        cout << "  fit would still converge.  Use kSimSlow for planar mode." << endl;
+        return;
+    }
+
+    // ---- the chain words that depend on SimLevel ---------------------------
+    // kSimSlow: the slow sims write raw hits, so clustering follows, exactly as
+    //   on real data.  FTT: fttSlowSim -> StFttRawHit, FttClu -> clusters,
+    //   FttCluPoint -> StFttClusterPointMaker's points (#47, merged 12-02).
+    //   FST: fstSlowSim -> StFstCollection, then fstCluster and fstHit.
+    //   fstRawHit is NOT named: that maker reads real DAQ, and in MC the slow
+    //   sim is the raw-hit producer.
+    // kSimFast: StFttFastSimMaker makes StFttPoint DIRECTLY and StFstFastSimMaker
+    //   makes hits directly, so neither needs a clustering word.
+    // kSimGeant: no simulator at all; the tracker reads GEANT, and the FTT
+    //   points are made by a hand-added StFttClusterPointMaker below.
+    if ( SimLevel == kSimSlow ){
+        _fstChain = "fstSlowSim fstCluster fstHit";
+        _fttChain = "fttSlowSim FttClu FttCluPoint";
+    } else if ( SimLevel == kSimFast ){
+        _fstChain = "fstFastSim";
+        _fttChain = "fttFastSim";
+    } else {
+        // NOT empty, and this was MEASURED the hard way on 2026-12-07: with no
+        // FTT word at all, nothing loads libStFttDbMaker, and then
+        // libStFwdTrackMaker fails at dlopen with
+        //     undefined symbol: _ZTI7StFttDb
+        //     BFC:FATAL - problem with loading of libStFwdTrackMaker
+        // because the tracker takes the FTT geometry from StFttDb now.  The
+        // whole chain then aborts in StBFChain::Load.  So the GEANT level asks
+        // for the two DB makers and nothing else: no simulator, no clustering.
+        _fstChain = "fstDb";
+        _fttChain = "fttDb";
+    }
 
     // to use the geom cache (skip agml build which is faster)
     // set the _geom string to "" and make sure the cache file ("fGeom.root") is present
@@ -104,12 +244,8 @@ void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw
     TString _chain = "";
 
     // Now turn off parts of the chain that we don't need
-    if (!RunFttChain)
-        _fttChain = "";
     if (!RunFcsChain)
         _fcsChain = "";
-    if (!RunFstChain)
-        _fstChain = "";
     if (!RunFwdChain)
         _fwdTrackChain = "";
 
@@ -157,9 +293,9 @@ void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw
 
     gSystem->Load("StFwdUtils.so");
 
-    // Configure FST FastSim
-    if (RunFstChain){ // otherwise it is not loaded
-        StFstFastSimMaker *fstFastSim = (StFstFastSimMaker*) chain->GetMaker( "fstFastSim" );;
+    // Configure FST FastSim -- only exists at kSimFast
+    if (SimLevel == kSimFast){
+        StFstFastSimMaker *fstFastSim = (StFstFastSimMaker*) chain->GetMaker( "fstFastSim" );
         if (fstFastSim) {
             printf("fstFastSim = %p\n", fstFastSim);
             TString qaoutname(gSystem->BaseName(inFile));
@@ -174,12 +310,18 @@ void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw
 
     gSystem->Load( "StFttDbMaker" );
     gSystem->Load( "libStFttSimMaker" );
-    gSystem->Load( "libStFttClusterPointMaker" );
-    // make an StFttClusterPointMaker
-    StFttClusterPointMaker * fttClusterPointMaker = new StFttClusterPointMaker("fttClusterPointMaker");
-    fttClusterPointMaker->SetDebug(1);
-    fttClusterPointMaker->setUseGeantData( true );
-    chain->AddBefore("fwdTrack", fttClusterPointMaker);
+
+    // At kSimGeant there is no simulator and no clustering, so the FTT points
+    // have to be made by hand from the GEANT hits.  At kSimSlow the SAME maker
+    // runs from the chain as "FttCluPoint", on real clusters, and adding a
+    // second copy here would double the points -- which is why this is gated.
+    if ( SimLevel == kSimGeant ){
+        gSystem->Load( "libStFttClusterPointMaker" );
+        StFttClusterPointMaker * fttClusterPointMaker = new StFttClusterPointMaker("fttClusterPointMaker");
+        fttClusterPointMaker->SetDebug(1);
+        fttClusterPointMaker->setUseGeantData( true );
+        chain->AddBefore("fwdTrack", fttClusterPointMaker);
+    }
         
     // Configure the Forward Tracker
         StFwdTrackMaker * fwdTrack = (StFwdTrackMaker*) chain->GetMaker( "fwdTrack" );
@@ -195,7 +337,13 @@ void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw
                 fwdTrack->setGeoCache( _geomCache );
             }
 
-            fwdTrack->setOutputFilename( TString::Format( "%s.output.root", inFile ).Data() );
+            // Output beside the MACRO's working directory, not beside the input:
+            // the input often lives in somebody else's area, or in a read-only
+            // sample directory, and "%s.output.root" on an absolute input path
+            // tried to write there.
+            TString outBase( gSystem->BaseName( inFile ) );
+            outBase.ReplaceAll( ".fzd", "" );
+            fwdTrack->setOutputFilename( TString::Format( "%s.output.root", outBase.Data() ).Data() );
 
             // Fitter
             fwdTrack->setFitDebugLvl( 0 );
@@ -205,18 +353,35 @@ void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw
             fwdTrack->setDeltaPval( 1e-1 );
             fwdTrack->setRelChi2Change( 1e-6 );
             
-            // fwdTrack->setFttHitSource( 0 /*StFwdHitLoader::GEANT*/ );
-            // 1 is STEVENT, not IGNORE -- the enum is
-            // {GEANT=0, STEVENT, MUDST, IGNORE}. The FTT points come from
-            // StEvent, where fttClusterPointMaker above put them from the
-            // GEANT hits. The old comment read IGNORE and was simply wrong.
-            fwdTrack->setFttHitSource( 1 /*StFwdHitLoader::STEVENT*/ );
-            fwdTrack->setFstHitSource( 0 /*StFwdHitLoader::GEANT*/ );
+            // The hit sources follow SimLevel.  The enum is
+            // {GEANT=0, STEVENT=1, MUDST=2, IGNORE=3}.
+            //
+            // FTT is ALWAYS StEvent: at kSimSlow the chain's FttCluPoint put the
+            // points there, at kSimFast StFttFastSimMaker did, and at kSimGeant
+            // the hand-added maker above did.  There is never a reason to read
+            // FTT from GEANT directly.
+            //
+            // FST is StEvent except at kSimGeant.  Reading FST from GEANT is
+            // what makes that level the weakest path: loadFstHitsFromGEANT sets
+            // no FwdHit::_genfit_plane_index, so in PLANAR mode every FST hit
+            // would land on mFstSensorPlanes[0].  Space points are the default,
+            // so it is not wrong today -- but do not combine kSimGeant with
+            // TrackFitter:useSpacePoints = 0.
+            fwdTrack->setFttHitSource( 1 /*STEVENT*/ );
+            fwdTrack->setFstHitSource( SimLevel == kSimGeant ? 0 /*GEANT*/ : 1 /*STEVENT*/ );
 
             // DisableTrackFitting();
             // DoOnlyGlobalTrackFitting();
             // fwdTrack->setTrackFittingOff();
             fwdTrack->setConfigKeyValue( "TrackFitter:refit", true );
+
+            // The measurement type.  Only set when false, so an unchanged run
+            // writes nothing new into the config and stays byte-comparable with
+            // the baseline.
+            if ( !UseSpacePoints ){
+                cout << "sim.C: PLANAR measurements (TrackFitter:useSpacePoints = 0)" << endl;
+                fwdTrack->setConfigKeyValue( "TrackFitter:useSpacePoints", 0 );
+            }
 
             // Diagnostic only: regularise the RAVE vertex fit with the
             // beamspot. Forward tracks are within ~10 deg of the beam, so the
@@ -289,12 +454,15 @@ void sim(   char *inFile =  "/gpfs01/star/pwg/mrosales/jetFinderTest2024/star-sw
     //         chain->AddAfter( "fwdAna", muDstMaker );
     // }
 
-    // The PicoDst
-    gSystem->Load("libStPicoEvent");
-    gSystem->Load("libStPicoDstMaker");
-    StPicoDstMaker *picoMk = new StPicoDstMaker(StPicoDstMaker::IoWrite);
-    cout << "picoMk = " << picoMk << endl;
-    picoMk->setVtxMode(StPicoDstMaker::Vtxless);
+    // The PicoDst -- see RunPicoDstMaker at the top of this file for why this
+    // is off by default.
+    if ( RunPicoDstMaker ){
+        gSystem->Load("libStPicoEvent");
+        gSystem->Load("libStPicoDstMaker");
+        StPicoDstMaker *picoMk = new StPicoDstMaker(StPicoDstMaker::IoWrite);
+        cout << "picoMk = " << picoMk << endl;
+        picoMk->setVtxMode(StPicoDstMaker::Vtxless);
+    }
 
     StMemStat stmem;
     stmem.PrintMem("MEM before Chain::Init");
