@@ -37,6 +37,8 @@ BRANCH=""
 DO_FETCH=1
 STOP_FIRST=0
 DISCOVER=0
+PATCHDIR=""
+NO_PATCHES=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -45,6 +47,8 @@ while [ $# -gt 0 ]; do
         -b) BRANCH="$2"; shift 2 ;;
         -F) DO_FETCH=0; shift ;;
         -1|--stop) STOP_FIRST=1; shift ;;
+        -P) PATCHDIR="$2"; shift 2 ;;
+        --no-patches) NO_PATCHES=1; shift ;;
         --discover) DISCOVER=1; shift ;;
         -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
         *) echo "integrate.sh: unknown argument '$1'" >&2; exit 2 ;;
@@ -184,6 +188,40 @@ for b in $BRANCHES; do
     fi
 done
 
+# ---------------------------------------------------------------- patches
+# rerere replays a resolution for a CONFLICTED hunk.  It cannot fix a clean
+# merge that is nonetheless broken -- two PRs adding the same declaration in
+# DIFFERENT places merge without a conflict and do not compile.  #64 and #82 do
+# exactly that with setBeamline() and mBeamlineDxDz/DyDz.  So the bench needs a
+# small post-merge patch, and it is kept in the tree rather than in somebody's
+# head.  Each patch is a standing BUG REPORT against a pair of PRs: when the
+# duplication is fixed upstream the patch stops applying, which is the signal
+# to delete it.
+PATCHED=""; PATCH_FAILED=""
+[ -n "$PATCHDIR" ] || PATCHDIR="$TOP/script/integrate_patches"
+if [ "$NO_PATCHES" = 0 ] && [ -d "$PATCHDIR" ]; then
+    for pf in "$PATCHDIR"/*.diff; do
+        [ -e "$pf" ] || continue
+        bn=$(basename "$pf")
+        if git apply --index "$pf" 2>/dev/null; then
+            echo "patch  $bn  applied"
+            PATCHED="$PATCHED$bn
+"
+        else
+            echo "patch  $bn  DID NOT APPLY -- if the PRs were fixed upstream, delete it"
+            PATCH_FAILED="$PATCH_FAILED$bn
+"
+        fi
+    done
+    if [ -n "$PATCHED" ]; then
+        git commit -q -m "integration patches applied by script/integrate.sh
+
+$(printf '%s' "$PATCHED")
+These are NOT fixes to keep. Each one works around a pair of open PRs that
+merge cleanly and do not compile. See script/integrate_patches/." || true
+    fi
+fi
+
 # ------------------------------------------------- did a skip land anyway?
 # A branch that was skipped can still be IN the tree: if a later branch is
 # stacked on it, merging the descendant brings the ancestor's commits along.
@@ -249,6 +287,13 @@ PKGS=$(git diff --name-only "$REMOTE/main..HEAD" \
     echo
     echo "LISTED BUT NOT ON THE REMOTE -- merged and deleted, or never pushed"
     printf '%s' "$MISSING" | sed 's/^/  /'
+  fi
+  if [ -n "$PATCHED" ] || [ -n "$PATCH_FAILED" ]; then
+    echo
+    echo "POST-MERGE PATCHES from $PATCHDIR"
+    [ -n "$PATCHED" ] && { echo "  applied:"; printf '%s' "$PATCHED" | sed 's/^/    /'; }
+    [ -n "$PATCH_FAILED" ] && { echo "  DID NOT APPLY (upstream may be fixed -- delete them):";
+                                printf '%s' "$PATCH_FAILED" | sed 's/^/    /'; }
   fi
   echo
   echo "PACKAGES TOUCHED vs main -- these are what to cons, and nothing else"

@@ -68,6 +68,15 @@ fwd-fcs-beamline-and-showermax   # 82
 fwd-utils-qa-makers              # 74
 fwd-werror-setcalibmode          # 75
 
+# MERGES CLEAN AND DOES NOT COMPILE -- see script/integrate_patches/
+#   #64 and #82 both declare ForwardTrackMaker::setBeamline(double,double,
+#   double,double) with byte-identical bodies, and both declare mBeamlineDxDz
+#   and mBeamlineDyDz.  They add them in DIFFERENT places, so git finds no
+#   conflict and gcc says "cannot be overloaded" plus two redeclarations.
+#   MEASURED 12-07: 12 of 14 packages build, StFwdTrackMaker and StFwdUtils do
+#   not.  Whichever PR merges second breaks the build on main, so one arm has
+#   to come out before review.  Until then the bench patch stands in.
+#
 # NOT IN THE LIST, on purpose:
 #   codeowners-akio-forward        #84 merged 12-04 (squash: still looks unmerged)
 #   fwd-fstdb-geometry-macro       #30 merged 12-03

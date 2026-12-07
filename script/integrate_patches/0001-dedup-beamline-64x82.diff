@@ -1,0 +1,48 @@
+diff --git a/StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h b/StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h
+index ccffa91bc1..e037defecc 100644
+--- a/StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h
++++ b/StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h
+@@ -174,21 +174,20 @@ class ForwardTrackMaker {
+         mBeamlineHit._covmat(2,2) = 100*100;
+     } //initialize
+ 
+-    /// Set the measured beamline, from Calibrations/rhic/vertexSeed via StFcsDb.
+-    /// Call it per run from StFwdTrackMaker::InitRun().
+-    /// \param x0,y0 beamline position at z = 0, cm
+-    /// \param dxdz,dydz beamline slopes
+-    /// The default (0,0,0,0) is the nominal beam along z, which is what the MC
+-    /// convention assumes and what this class used before the DB was consulted.
+-    void setBeamline( double x0, double y0, double dxdz, double dydz ) {
+-        mBeamlineHit.setXYZDetId( (float)x0, (float)y0, 0, kTpcId );
+-        mBeamlineDxDz = dxdz;
+-        mBeamlineDyDz = dydz;
+-    }
+-
+     /**
+      * @brief Move the beamline-constraint hit onto the measured beam line.
+      *
++     * \param x0,y0 beamline position at z = 0, cm
++     * \param dxdz,dydz beamline slopes.  The default (0,0,0,0) is the nominal
++     *        beam along z, which is the MC convention.
++     *
++     * DEDUPLICATED #64 x #82, integration bench 2026-12-07: both PRs declare
++     * this setter with byte-identical bodies and both declare mBeamlineDxDz /
++     * mBeamlineDyDz, so merging both DOES NOT COMPILE -- 'cannot be overloaded'
++     * plus two redeclarations.  Whichever lands second breaks the build on
++     * main.  One of the two arms has to come out of its PR before review; this
++     * is the bench patch that stands in until it does.
++     *
+      * initialize() puts the hit at (0,0,0), which is right for MC by
+      * construction and wrong for real data, where the crossing point is
+      * offset by O(0.1-1 mm).  StFwdTrackMaker calls this with StFcsDb's
+@@ -2540,10 +2539,6 @@ class ForwardTrackMaker {
+     /// Track types allowed to append EPD hits found in refitTrack(). See initialize().
+     int mEpdAddTypes = kAddForAllTypes;
+ 
+-    /// Measured beamline slopes, from Calibrations/rhic/vertexSeed. See setBeamline().
+-    double mBeamlineDxDz = 0.0;
+-    double mBeamlineDyDz = 0.0;
+-
+     /// The beamline-constrained vertex of the current event, as a position and as a
+     /// hit the fitter can take, plus how many tracks voted for its z.
+     TVector3 mBLCVtxPos;
