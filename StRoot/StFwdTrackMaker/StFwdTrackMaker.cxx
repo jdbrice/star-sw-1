@@ -495,27 +495,6 @@ int StFwdTrackMaker::Make() {
         LOG_WARN << "No FCS DB found, cannot load FCS hits" << endm;
     }
 
-    // Put the beamline-constraint hit on the measured beam line.  Done here
-    // rather than in an InitRun() on purpose: StMaker runs EVERY maker's
-    // Init() before ANY maker's InitRun(), and the beamline is filled in
-    // StFcsDb::InitRun(), so reading it from this maker's own InitRun() would
-    // depend on StFcsDbMaker sitting ahead of us in the chain.  By Make() time
-    // every InitRun() has run, so the value is there whatever the chain order.
-    // Cheap enough to repeat per event, and it also picks up a beamline that
-    // changes from run to run inside one job.
-    if ( mUseBeamlineFromDB ) {
-        if ( mFcsDb ) {
-            mForwardTracker->setBeamline( mFcsDb->getBeamlineX(),    mFcsDb->getBeamlineY(),
-                                          mFcsDb->getBeamlineDxDz(), mFcsDb->getBeamlineDyDz() );
-            LOG_DEBUG << Form("DB beamline x0=%8.4f y0=%8.4f dxdz=%10.3e dydz=%10.3e",
-                              mFcsDb->getBeamlineX(),    mFcsDb->getBeamlineY(),
-                              mFcsDb->getBeamlineDxDz(), mFcsDb->getBeamlineDyDz()) << endm;
-        } else {
-            LOG_WARN << "setUseBeamlineFromDB(true) but no fcsDb dataset; the "
-                     << "beamline constraint stays at (0,0)" << endm;
-        }
-    }
-
     /**********************************************************************/
     // get the primary vertex for use with FWD tracking
     mFwdVertexSource = StFwdTrackMaker::kFwdVertexSourceUnknown;
