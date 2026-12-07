@@ -880,7 +880,19 @@ StFwdTrack * StFwdTrackMaker::makeStFwdTrack( GenfitTrackResult &gtr, size_t ind
                 LOG_ERROR << "FCS database not initialized, cannot project to FCS" << endm;
                 continue;
             }
-            StThreeVectorD xyzoff = mFcsDb->getDetectorOffset(det);
+            // Project to SHOWER MAX, not to the front face.  An FCS cluster's
+            // position is reported at shower max -- getStarXYZfromColumnRow()
+            // defaults to FcsZ = getShowerMaxZ() -- so comparing it against a
+            // track projected to the front face compares two different planes,
+            // ~15 cm apart in z.  That z mismatch shows up as a slope in
+            // (FcsX, dx = FcsX - trkX) rather than as a constant offset, because
+            // the lever arm grows with |x|.
+            //
+            // getDetectorOffset() applies the depth along the detector normal
+            // itself, including the North/South angle sign, so the tilt is
+            // handled in the one place that owns the FCS geometry constants.
+            float shwDepth = mFcsDb->getShowerMaxZ(det);
+            StThreeVectorD xyzoff = mFcsDb->getDetectorOffset(det, shwDepth);
             StThreeVectorD planenormal = mFcsDb->getNormal(det);
             float xyz0[3] = { 0, 0, 575.0 };
             float xyz1[3] = { 0, 0, 625.0 };

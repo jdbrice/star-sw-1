@@ -370,6 +370,8 @@ public:
 
   //copy of tables from DB
   fcsDetectorPosition_st  mFcsDetectorPosition; 
+  bool mFcsDetectorPositionLoaded = false; //! did setFcsDetectorPosition() ever get a table?
+  mutable bool mWarnedNoDetectorPosition = false; //! warn once, not per call
   fcsEcalGain_st          mFcsEcalGain;
   fcsHcalGain_st          mFcsHcalGain;
   fcsPresGain_st          mFcsPresGain;
