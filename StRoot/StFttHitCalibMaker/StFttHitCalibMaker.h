@@ -53,9 +53,27 @@ public:
         Calibration = 2
     };
 
-    void SetMode( StFttHitCalibMaker::CalibMode  mode ){
+    // StMaker::SetMode(Int_t) stays visible. Declaring any SetMode in this
+    // class hides it, which is the -Woverloaded-virtual warning this header
+    // used to carry, and CI builds -Werror.
+    using StMaker::SetMode;
+
+    // SetCalibMode, not SetMode: StMaker already declares virtual
+    // SetMode(Int_t), so a SetMode(CalibMode) here hid it and
+    //
+    //     fttHitCalib->SetMode( 2 );        // reads as "Calibration"
+    //
+    // compiled, set StMaker's mode, and left the calibration mode at its
+    // default with nothing warning about it. A distinct name ends that.
+    void SetCalibMode( StFttHitCalibMaker::CalibMode  mode ){
         mCalibMode = mode;
     }
+
+    // The old spelling, kept and forwarded so nothing that already calls it
+    // breaks -- including interpreted macros, which cannot be given a deleted
+    // overload. An enum argument lands here and does the right thing; an int
+    // still goes to StMaker::SetMode, exactly as it did before.
+    void SetMode( StFttHitCalibMaker::CalibMode  mode ){ SetCalibMode( mode ); }
 
     StEvent*             mEvent;
     StFttCollection*     mFttCollection;
