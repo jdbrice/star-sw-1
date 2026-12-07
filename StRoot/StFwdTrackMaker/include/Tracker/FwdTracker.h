@@ -23,6 +23,7 @@
 #include <numeric>
 
 #include "StFwdTrackMaker/include/Tracker/FwdHit.h"
+#include "StFttDbMaker/StFttDb.h"
 #include "StFwdTrackMaker/include/Tracker/FwdDataSource.h"
 #include "StFwdTrackMaker/include/Tracker/TrackFitter.h"
 
@@ -87,6 +88,30 @@ class ForwardTrackMaker {
 
     // Adopt external configuration file
     void setConfig(FwdTrackerConfig cfg) { mConfig = cfg; }
+    /// The chain's StFttDb -- owner of the FTT chamber geometry. Set before
+    /// initialize(), because setup() builds the chamber planes from it.
+    void setFttDb( StFttDb *db ) { mFttDb = db; }
+
+    /// Called from StFwdTrackMaker::InitRun(), i.e. AFTER StFttDbMaker and
+    /// StFstDbMaker have loaded this run's geometry. Rebuilds the detector
+    /// planes, which setup() could only fill with pre-run placeholders --
+    /// see TrackFitter::rebuildDetectorPlanes(). Re-entrant: a run change
+    /// calls it again and the planes follow.
+    void initializeRun() {
+        if ( !mTrackFitter ) {
+            LOG_ERROR << "ForwardTrackMaker::initializeRun() before initialize(); "
+                      << "the detector planes are still the pre-run placeholders" << endm;
+            return;
+        }
+        mTrackFitter->setFttDb( mFttDb );
+        mTrackFitter->rebuildDetectorPlanes( true );
+    }
+
+    /// The four FTT station z the planes were actually built on; empty if the
+    /// planes are not built yet. See TrackFitter::fttStationZ().
+    std::vector<double> fttStationZ() const {
+        return mTrackFitter ? mTrackFitter->fttStationZ() : std::vector<double>();
+    }
     // Adopt external hit loader
     void setData(std::shared_ptr<FwdDataSource>data) { mDataSource = data; }
 
@@ -1980,6 +2005,8 @@ class ForwardTrackMaker {
     genfit::GFRaveVertexFactory mGFRVertexFactory;
 
     std::shared_ptr<FwdDataSource> mDataSource;
+
+    StFttDb *mFttDb = nullptr;   ///< not owned here
 
     TrackFitter *mTrackFitter = nullptr;
 
