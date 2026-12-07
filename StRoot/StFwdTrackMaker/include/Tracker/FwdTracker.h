@@ -174,6 +174,18 @@ class ForwardTrackMaker {
         mBeamlineHit._covmat(2,2) = 100*100;
     } //initialize
 
+    /// Set the measured beamline, from Calibrations/rhic/vertexSeed via StFcsDb.
+    /// Call it per run from StFwdTrackMaker::InitRun().
+    /// \param x0,y0 beamline position at z = 0, cm
+    /// \param dxdz,dydz beamline slopes
+    /// The default (0,0,0,0) is the nominal beam along z, which is what the MC
+    /// convention assumes and what this class used before the DB was consulted.
+    void setBeamline( double x0, double y0, double dxdz, double dydz ) {
+        mBeamlineHit.setXYZDetId( (float)x0, (float)y0, 0, kTpcId );
+        mBeamlineDxDz = dxdz;
+        mBeamlineDyDz = dydz;
+    }
+
     /**
      * @brief Loads Criteria from XML configuration.
      * Utility function for loading criteria from XML config.
@@ -1002,6 +1014,167 @@ class ForwardTrackMaker {
         return beamlineTracks;
     }
 
+    /**
+     * @brief Fit a vertex to the beamline-constrained tracks, then refit them to it.
+     *
+     * The beamline constrains a track in x and y but says nothing about z: a BLC
+     * track's DCA z is a free parameter, so the z of the collision is still
+     * unmeasured by the forward system alone. This takes the BLC tracks' DCA z
+     * values as independent estimates of one number, forms a weighted mean with
+     * outlier rejection, and refits every BLC track against the resulting point.
+     *
+     * The result is track type kBLCVertexConstrained (4). It is NOT the primary
+     * vertex: no TPC vertex is involved, and on a forward-only event there is
+     * often no TPC vertex to have. It is also not the RAVE forward vertex, which
+     * is reconstructed from the tracks' crossing point rather than along a
+     * measured beamline.
+     *
+     * @param beamlineTracks output of doBeamlineTrackFitting()
+     * @return the refitted tracks, type kBLCVertexConstrained
+     */
+    std::vector<GenfitTrackResult> doBLCVertexFitting( std::vector<GenfitTrackResult> &beamlineTracks ) {
+        if (verbose) LOG_INFO << ">>doBLCVertexFitting( #blc = " << beamlineTracks.size() << " )" << endm;
+        long long itStart = FwdTrackerUtils::nowNanoSecond();
+        mBLCVtxNTracks = 0; // reset per-event
+
+        std::vector<GenfitTrackResult> blcVtxTracks;
+
+        const int    minNFit      = mConfig.get<int>   ("TrackFitter:blcVtxMinNFitHits",    4);
+        const double maxChi2Ndf   = mConfig.get<double>("TrackFitter:blcVtxMaxChi2Ndf",    10.0);
+        const double looseDcaZ    = mConfig.get<double>("TrackFitter:blcVtxLooseDcaZ",    150.0);
+        // Rejects the (99,99,99) sentinel a failed extrapolateToLine leaves in mDCA;
+        // a valid beamline-constrained track has DCA-XY of order zero by construction.
+        const double maxDcaXY     = mConfig.get<double>("TrackFitter:blcVtxMaxDcaXY",      10.0);
+        const double outlierN     = mConfig.get<double>("TrackFitter:blcVtxOutlierNSigma",  3.0);
+        const double sigmaXY      = mConfig.get<double>("TrackFitter:blcVtxSigmaXY",        0.1);
+        const double sigmaZsingle = mConfig.get<double>("TrackFitter:blcVtxSigmaZSingle",  30.0);
+
+        // --- which BLC tracks may vote on the vertex z ---
+        struct TrkZ { double z; double w; };
+        std::vector<TrkZ> trkZs;
+        for (auto &gtr : beamlineTracks) {
+            if (!gtr.mIsFitConvergedFully) continue;
+            if (gtr.mNumFitPoints < minNFit) continue;
+            if (gtr.mNdf > 0 && gtr.mChi2 / gtr.mNdf > maxChi2Ndf) continue;
+            double dcaXY = sqrt(gtr.mDCA.X()*gtr.mDCA.X() + gtr.mDCA.Y()*gtr.mDCA.Y());
+            if (dcaXY > maxDcaXY) continue;
+            double zi = gtr.mDCA.Z();
+            if (fabs(zi) > looseDcaZ) continue;
+            trkZs.push_back({zi, (double)gtr.mNumFitPoints}); // weight = hits on the fit
+        }
+
+        // --- weighted mean with outlier rejection, at most three passes ---
+        double z_vtx     = mBeamlineHit.getZ(); // no voters: fall back to the beam hit z
+        double sigma_vtx = sigmaZsingle;        // and to a deliberately loose sigma
+
+        if (!trkZs.empty()) {
+            for (int iter = 0; iter < 3; iter++) {
+                double sumW = 0, sumWZ = 0;
+                for (auto &tz : trkZs) { sumW += tz.w; sumWZ += tz.w * tz.z; }
+                if (sumW <= 0) break;
+                z_vtx = sumWZ / sumW;
+
+                if (trkZs.size() >= 2) {
+                    double sumWdz2 = 0;
+                    for (auto &tz : trkZs) sumWdz2 += tz.w * (tz.z - z_vtx) * (tz.z - z_vtx);
+                    // Weighted RMS, floored at 1 cm so a chance agreement between two
+                    // tracks cannot over-constrain the refit below.
+                    sigma_vtx = std::max(1.0, sqrt(sumWdz2 / (((double)trkZs.size()-1.0) * sumW / trkZs.size())));
+                }
+
+                bool removed = false;
+                for (auto it = trkZs.begin(); it != trkZs.end(); ) {
+                    if (fabs(it->z - z_vtx) > outlierN * sigma_vtx) {
+                        it = trkZs.erase(it); removed = true;
+                    } else { ++it; }
+                }
+                if (!removed) break;
+            }
+        }
+
+        if (verbose || kProfile)
+            LOG_INFO << "BLCVertex: z_vtx=" << z_vtx << " cm  sigma_vtx=" << sigma_vtx
+                     << " cm  nTrkUsed=" << trkZs.size() << "/" << beamlineTracks.size() << endm;
+
+        // --- the vertex as a hit the fitter can take ---
+        // x,y come from the measured beamline AT the fitted z, which is why the
+        // slopes are needed: over a 100 cm z range a 1 mrad slope is 1 mm in x.
+        double x_BL = mBeamlineHit.getX() + mBeamlineDxDz * z_vtx;
+        double y_BL = mBeamlineHit.getY() + mBeamlineDyDz * z_vtx;
+        mBLCVtxPos.SetXYZ(x_BL, y_BL, z_vtx);
+        mBLCVtxHit.setXYZDetId(x_BL, y_BL, z_vtx, kTpcId);
+        mBLCVtxHit._covmat.Zero();
+        mBLCVtxHit._covmat(0, 0) = sigmaXY * sigmaXY;
+        mBLCVtxHit._covmat(1, 1) = sigmaXY * sigmaXY;
+        mBLCVtxHit._covmat(2, 2) = sigma_vtx * sigma_vtx; // the z we just measured
+        mBLCVtxNTracks = (int)trkZs.size();
+
+        // --- refit every BLC track against it ---
+        size_t index = 0;
+        for (auto &gtr : beamlineTracks) {
+            if (kProfile) mEventStats.mAttemptedBLCVtxFits++;
+
+            Seed_t seedWithVtx = gtr.mSeed;
+            seedWithVtx.push_back(&mBLCVtxHit);
+
+            GenfitTrackResult gtrV;
+            if (!gtr.mIsFitConvergedFully) {
+                gtrV = fitTrack(seedWithVtx);
+            } else {
+                gtrV = fitTrack(seedWithVtx, &gtr.mMomentum, gtr.mCharge);
+            }
+            gtrV.mTrackType        = StFwdTrack::kBLCVertexConstrained;
+            gtrV.mGlobalTrackIndex = gtr.mGlobalTrackIndex;
+            gtrV.mVertexIndex      = 0;
+
+            if (!gtrV.mIsFitConvergedFully) {
+                if (kProfile) mEventStats.mFailedBLCVtxFits++;
+                gtrV.mIndex = index;
+                if (kSaveFailedFits) blcVtxTracks.push_back(gtrV);
+                else gtrV.Clear();
+                index++;
+                continue;
+            }
+            if (kProfile) mEventStats.mGoodBLCVtxFits++;
+            // Type is set before setDCA on purpose: setDCA extrapolates to a POINT
+            // for this type and to the beam line for the others.
+            gtrV.setDCA(mBLCVtxPos);
+
+            GenfitTrackResult gtrVRefit  = refitTrack(gtrV, mBLCVtxPos);
+            gtrVRefit.mIndex             = index;
+            gtrVRefit.mTrackType         = StFwdTrack::kBLCVertexConstrained;
+            gtrVRefit.mGlobalTrackIndex  = gtr.mGlobalTrackIndex;
+            gtrVRefit.mVertexIndex       = 0;
+
+            if (gtrVRefit.mIsFitConvergedFully) {
+                blcVtxTracks.push_back(gtrVRefit);
+                gtrV.Clear();
+                if (kProfile) mEventStats.mGoodBLCVtxRefits++;
+            } else {
+                blcVtxTracks.push_back(gtrV);
+                gtrVRefit.Clear();
+                if (kProfile) mEventStats.mFailedBLCVtxRefits++;
+            }
+            index++;
+        }
+
+        long long duration = (FwdTrackerUtils::nowNanoSecond() - itStart) * 1e-6;
+        if (kProfile) mEventStats.mBLCVtxFitDuration.push_back((float)duration);
+
+        if (verbose > 0 && kProfile) {
+            LOG_INFO << "\tBLCVertex Track Fitting Results"
+                     << Form(" (took %lld ms): Attempts=%d Good=%d Failed=%d GoodRefit=%d FailedRefit=%d",
+                             duration,
+                             mEventStats.mAttemptedBLCVtxFits,
+                             mEventStats.mGoodBLCVtxFits,
+                             mEventStats.mFailedBLCVtxFits,
+                             mEventStats.mGoodBLCVtxRefits,
+                             mEventStats.mFailedBLCVtxRefits) << endm;
+        }
+
+        return blcVtxTracks;
+    } // doBLCVertexFitting
+
     std::vector<GenfitTrackResult> doSecondaryTrackFitting( const std::vector<GenfitTrackResult> &globalTracks) {
         mFwdVerticesAsHits.clear();
         if (verbose){
@@ -1213,6 +1386,18 @@ class ForwardTrackMaker {
         /***********************************************************************************************************/
 
 
+        /***********************************************************************************************************/
+        // Step 3.5: fit a vertex to the beamline tracks and refit them against it
+        std::vector<GenfitTrackResult> blcVtxTracks;
+        const bool do_blcvtx_fitting = mConfig.get<bool>("TrackFitter:doBLCVertexFitting", true);
+        if (do_beamline_fitting && do_blcvtx_fitting){
+            blcVtxTracks = doBLCVertexFitting( beamlineTracks );
+        } else if (do_blcvtx_fitting) {
+            LOG_WARN << "BLC-vertex fitting needs beamline tracks; skipping it too" << endm;
+        }
+        // End Step 3.5
+        /***********************************************************************************************************/
+
         const bool do_fwd_primary_fitting = mConfig.get<bool>("TrackFitter:doPrimaryTrackFitting", true);;
         /***********************************************************************************************************/
         // Step 4: Refit the track with the primary vertex
@@ -1240,8 +1425,9 @@ class ForwardTrackMaker {
         mTrackResults.insert( mTrackResults.end(), globalTracks.begin(), globalTracks.end() );
         mTrackResults.insert( mTrackResults.end(), primaryTracks.begin(), primaryTracks.end() );
         mTrackResults.insert( mTrackResults.end(), beamlineTracks.begin(), beamlineTracks.end() );
+        mTrackResults.insert( mTrackResults.end(), blcVtxTracks.begin(), blcVtxTracks.end() );
         mTrackResults.insert( mTrackResults.end(), secondaryTracks.begin(), secondaryTracks.end() );
-        LOG_DEBUG << "Copied globals, beamline, primary, and secondary. Now mTrackResults.size() = " << mTrackResults.size() << endm;
+        LOG_DEBUG << "Copied globals, beamline, BLC-vertex, primary, and secondary. Now mTrackResults.size() = " << mTrackResults.size() << endm;
 
         long long duration2 = (FwdTrackerUtils::nowNanoSecond() - itStart) * 1e-6; // milliseconds
         LOG_DEBUG << "Track fitting took " << duration2 << "ms" << endm;
@@ -2108,6 +2294,16 @@ class ForwardTrackMaker {
     int mFstAddTypes = kAddForAllTypes;
     /// Track types allowed to append EPD hits found in refitTrack(). See initialize().
     int mEpdAddTypes = kAddForAllTypes;
+
+    /// Measured beamline slopes, from Calibrations/rhic/vertexSeed. See setBeamline().
+    double mBeamlineDxDz = 0.0;
+    double mBeamlineDyDz = 0.0;
+
+    /// The beamline-constrained vertex of the current event, as a position and as a
+    /// hit the fitter can take, plus how many tracks voted for its z.
+    TVector3 mBLCVtxPos;
+    FwdHit   mBLCVtxHit;
+    int      mBLCVtxNTracks = 0;
     bool mSaveCriteriaValues = false;
     enum SeedSource { kFstSeed = 0, kFttSeed, kSimSeed, kSeqSeed };
     int mSeedSource = 1; // 0 = FST, 1 = FTT, 2 = FST+FTT simultaneous, 3 = FST+FTT sequential

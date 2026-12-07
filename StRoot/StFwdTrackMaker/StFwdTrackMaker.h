@@ -90,6 +90,9 @@ class StFwdTrackMaker : public StMaker {
 
     StFwdHitLoader mFwdHitLoader; // loads hits from StEvent or GEANT
     StFcsDb* mFcsDb = 0; // Pointer to fcs db object
+    /// Take the beamline from the DB (Calibrations/rhic/vertexSeed via StFcsDb)
+    /// rather than the nominal line along z. Set false for MC that assumes nominal.
+    bool mUseBeamlineFromDB = true;
 
     // for Wavefront OBJ export
     size_t eventIndex = 0; // counts up for processed events
