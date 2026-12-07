@@ -103,7 +103,7 @@ public:
     void setStripAdcThreshold( float adc ) { mStripAdcThreshold = adc; }
 
 private:
-    static bool computeRowStrip( UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset );
+    static bool computeRowStrip( const StFttDb *db, UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset );
     double gainFluctuation( double relWidth );
     // The part of mGainSpread left once the independent part is taken out.
     // The two draws MULTIPLY, so their relative widths combine as

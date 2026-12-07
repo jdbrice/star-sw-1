@@ -380,15 +380,46 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     // up to 0.042 mm^2. Subtracting the centroid strip by strip keeps every
     // term small and non-negative, so no cancellation happens and the clamp
     // below becomes belt and braces instead of load-bearing.
-    double m0Sum = 0;
+    //
+    // The position comes from the strip MAP, h->stripCenter(), not from the
+    // analytic ( strip*3.2 - 1.6 ) this used to compute. The two differ by a
+    // constant 17.5500 mm for XY strips and 26.7400 mm for diagonals: the
+    // analytic form puts strip 0 at -1.6 mm while the map puts it at +15.95,
+    // and the gap is the real distance from the quadrant-local origin -- the
+    // pentagon corner, which StFttDb's origin sits on to 0.000 mm
+    // (script/fttOriginProbe.C) -- out to the first strip's leading edge.
+    // StFttDb::hardwareMap() already puts that value on every raw hit, and
+    // THIS maker already uses it for setMaxStripCenter() a few lines below, so
+    // until now one cluster carried a correct maxStripCenter and an x() that
+    // was 17.55 mm short, from the same hits. The offset is not a constant that
+    // can be added once downstream, because XY and diagonal strips need
+    // different ones -- it has to be the lookup.
+    //
+    // The position weight is accumulated separately from sumAdc: a strip whose
+    // centre is missing from the map has no position and must stay out of the
+    // centroid, but its charge is real and sumAdc has to remain the full
+    // cluster charge, because StFttChargeSharingMaker's X-U ratios are built on
+    // it. In practice the two sums are equal; no production log has shown
+    // StFttDb's "Cannot find StripCenter".
+    double m0Sum = 0;   // sumAdc, every strip
+    double w0Sum = 0;   // weight of the strips that have a position
     double m1Sum = 0;
+    int    nNoCenter = 0;
 
     std::for_each (clu->rawHits().begin(), clu->rawHits().end(), [&](const StFttRawHit *h) {
-        double x = ( h->strip() * 3.2 - 1.6 ); // replace with CONST
-
         m0Sum += h->adc();
+
+        const double x = h->stripCenter();
+        if ( x < 0 ) { nNoCenter++; return; }   // unmapped strip: charge but no position
+
+        w0Sum += h->adc();
         m1Sum += (h->adc() * x);
     });
+
+    if ( nNoCenter > 0 && mDebug ) {
+        LOG_WARN << "CalculateClusterInfo: " << nNoCenter << " of " << clu->rawHits().size()
+                 << " strips have no centre in the DB map; left out of the centroid" << endm;
+    }
 
     if ( mDebug ) {
         LOG_DEBUG << "m0Sum = " << m0Sum << endm;
@@ -396,11 +427,11 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     }
 
     // m0Sum = sumAdc
-    // m1Sum / m0Sum = gravity center (1st moment)
+    // m1Sum / w0Sum = gravity center (1st moment)
 
     clu->setSumAdc( m0Sum );
-    if ( m0Sum > 0 ){
-        const double xBar = m1Sum / m0Sum;
+    if ( w0Sum > 0 ){
+        const double xBar = m1Sum / w0Sum;
         clu->setX( xBar );
 
         // Second pass for the 2nd moment: SUM q*(x-xBar)^2, so every term is
@@ -409,10 +440,12 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
         // longer has rounding to catch.
         double s2Sum = 0;
         std::for_each (clu->rawHits().begin(), clu->rawHits().end(), [&](const StFttRawHit *h) {
-            double dx = ( h->strip() * 3.2 - 1.6 ) - xBar;
+            const double x = h->stripCenter();
+            if ( x < 0 ) return;                // same strips as the first pass
+            const double dx = x - xBar;
             s2Sum += h->adc() * dx * dx;
         });
-        double var = s2Sum / m0Sum;
+        double var = s2Sum / w0Sum;
         // The variance is still zero EXACTLY for every SINGLE-STRIP cluster --
         // all the charge sits in one strip, so there is nothing for a 2nd moment
         // to measure, and that is 18% of the clusters in Run 22 data, not an edge
@@ -430,7 +463,8 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
         const double sig = sqrt( var < 0 ? 0 : var );
         clu->setSigma( sig < kSigmaMin ? kSigmaMin : sig );
     } else {
-        // No charge accumulated; assign a sentinel rather than NaN from divide-by-zero.
+        // No positioned charge; assign a sentinel rather than NaN from
+        // divide-by-zero. sumAdc above is still the full cluster charge.
         clu->setX( kNoChargeSentinel );
         clu->setSigma( kNoChargeSentinel );
     }

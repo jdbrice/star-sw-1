@@ -228,6 +228,79 @@ public:
     // variance goes as length squared.
     void getGloablOffset( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
     void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
+    // ---- strip geometry: where a strip physically is, in quadrant-local mm ----
+    // The four orientations are two strip layers on each of two foils, running at
+    // 45 degrees to each other, so an X strip and a U strip either cross inside the
+    // sensitive area or they cannot have come from the same particle. That makes a
+    // geometric gate possible on any pairing of clusters, which is what
+    // StFttClusterPointMaker has to decide and what a charge-correlation study has
+    // to control for.
+    //
+    // stripSegment() returns the strip's two endpoints. The precision coordinate is
+    // the measured strip centre, scMapXY/scMapDiag, which is what both
+    // StFttClusterMaker and StFttSlowSimMaker::computeRowStrip() now use; the
+    // along-strip extent comes from the Row*_StripLength tables already loaded here.
+    // Rows 0-2 are Vertical/Horizontal, rows 3-4 Diagonal, in the rotated frame
+    //     x' = (x + y - 2a)/sqrt2,  y' = (y - x)/sqrt2,  a = D_StripGroupEdge[0]
+    // with the sign of y' set by row AND orientation -- kFttDiagonalV runs positive
+    // on row 4, kFttDiagonalH on row 3 (see StFttClusterPointMaker::MakeLocalPoints).
+    // The precision coordinate of one strip, in quadrant-local mm: the single
+    // place that answers "where is strip N". Everything else asks here rather
+    // than recompute, which is the whole point. The formula
+    // (strip-0.5)*stripPitch that StFttClusterMaker and
+    // StFttSlowSimMaker::computeRowStrip() used until 2026-10-24 is this value
+    // minus a CONSTANT 17.5500 mm for XY strips and 26.7400 mm for diagonals
+    // (script/fttStripCenterCheck.C measures both over every strip, spread
+    // ~1e-13, so the maps carry no per-strip information beyond the offset).
+    // Both now call this and stripFromLocal(), which script/fttStripRoundTrip.C
+    // checks are exact inverses over all 805 strips at three sub-strip probes
+    // each -- the property that made it safe to change them, and that would have
+    // broken had either side been changed alone.
+    //
+    // Which is right is settled empirically, not geometrically: assuming the
+    // FST->sTGC fit absorbed 17.55*(sx,sy), the residual against
+    // pentOnStation.20211015 is mean -0.07 mm, rms 1.97, over all 16
+    // quadrant/stations. The offset is real and our "alignment" is largely it.
+    // There is NO first-principles derivation of 17.55 in the repository; it
+    // would need the chamber drawing.
+    //
+    // Note the two offsets DIFFER, so a single added constant cannot fix both
+    // XY and diagonal strips -- which is why this is a lookup and not a number.
+    bool stripCenter( int row, int strip, UChar_t orientation, double &center ) const;
+
+    // Everything hardwareMap() puts on a raw hit about where its strip is, in
+    // one call: centre, the two edges and the length, quadrant-local mm, for
+    // every orientation. The edges are the PAD bounds -- half a dead gap
+    // outside the copper, so neighbouring pads tile without overlap. The
+    // diagonal rows have a measured edge table; the XY rows do not, and take
+    // centre -+ stripPitch/2, which is the same quantity (the two agree exactly
+    // on all 152 diagonal strips). -1 means the strip is not in the map.
+    //
+    // hardwareMap() itself now goes through this, so a maker that builds raw
+    // hits outside the DAQ path -- StFttSlowSimMaker does -- can fill the same
+    // fields the same way instead of leaving them unset. They are NOT
+    // initialised by StFttRawHit's constructors, so "unset" means whatever was
+    // on the stack.
+    bool stripEdges( int row, int strip, UChar_t orientation,
+                     float &center, float &leftEdge, float &rightEdge, float &length ) const;
+
+    // The inverse: which strip does a quadrant-local precision coordinate fall
+    // on? Uses the same maps, so it round trips with stripCenter() by
+    // construction rather than by two formulas agreeing.
+    bool stripFromLocal( int row, UChar_t orientation, double precisionCoord,
+                         int &strip, double &offsetInStrip ) const;
+
+    bool stripSegment( int row, int strip, UChar_t orientation,
+                       double &x1, double &y1, double &x2, double &y2 ) const;
+
+    // True if the two strips cross within both of their lengths. tolerance (mm)
+    // widens each segment at both ends, for the strip width and for the fact that
+    // a cluster's position is not exactly its max-ADC strip centre.
+    // crossX/crossY get the crossing point when there is one.
+    bool stripsCross( int rowA, int stripA, UChar_t orientA,
+                      int rowB, int stripB, UChar_t orientB,
+                      double &crossX, double &crossY, double tolerance = 0.0 ) const;
+
     // The inverse of hardwareMap(): which channel reads a given strip. Note that
     // (row,strip) is AMBIGUOUS on its own -- the same pair exists once per
     // orientation in the real map (H and V, or DiagonalH and DiagonalV on rows
