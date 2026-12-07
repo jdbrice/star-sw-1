@@ -655,12 +655,39 @@ int StFwdHitLoader::loadEpdHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
             double y0 = (y[0] + y[1] + y[2] + y[3]) / 4.0;
             mSpacepointsEpd.push_back( TVector3( x0, y0, zepd ) );
 
-            // make the covariance matrix based on max x and y distance
+            // Covariance from the tile's own corners, which is what the comment
+            // here always asked for: sigXY was a hardcoded 4 cm with a "TODO: get
+            // good" next to it, isotropic and the same for every tile, although
+            // the four corners are already in hand above (they are what x0,y0 is
+            // the mean of). EPD tiles are neither square nor all the same size,
+            // so one number cannot describe them.
+            //
+            // A hit is uniform over the tile, so the variance of a uniform
+            // distribution of full width w is w^2/12, taken separately in x and y
+            // from the corner extent. Floored at 0.5 cm so that a degenerate or
+            // missing corner set cannot produce a zero-width -- i.e. infinitely
+            // weighted -- measurement.
+            double xmin = x[0], xmax = x[0], ymin = y[0], ymax = y[0];
+            for ( int ic = 1; ic < 4; ic++ ){
+                if ( x[ic] < xmin ) xmin = x[ic];
+                if ( x[ic] > xmax ) xmax = x[ic];
+                if ( y[ic] < ymin ) ymin = y[ic];
+                if ( y[ic] > ymax ) ymax = y[ic];
+            }
+            const double kMinEpdSigma = 0.5; // cm
+            double sigX = (xmax - xmin) / sqrt(12.0);
+            double sigY = (ymax - ymin) / sqrt(12.0);
+            if ( sigX < kMinEpdSigma ) sigX = kMinEpdSigma;
+            if ( sigY < kMinEpdSigma ) sigY = kMinEpdSigma;
+
             TMatrixDSym hitCov3(3);
-            const double sigXY = 4; //cm TODO: get good
-            hitCov3(0, 0) = sigXY * sigXY;
-            hitCov3(1, 1) = sigXY * sigXY;
+            hitCov3(0, 0) = sigX * sigX;
+            hitCov3(1, 1) = sigY * sigY;
             hitCov3(2, 2) = 1; //cm // unused if they are loaded as points on plane
+            if ( kLogLevel >= kLogVerbose ){
+                LOG_DEBUG << TString::Format("EPD tile extent %.2f x %.2f cm -> sigma %.2f x %.2f cm",
+                                             xmax-xmin, ymax-ymin, sigX, sigY) << endm;
+            }
 
             const vector<pair<unsigned int, float>> gt = hit->getGeantTracks();
             int track_id = -1;

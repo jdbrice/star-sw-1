@@ -2397,9 +2397,28 @@ class ForwardTrackMaker {
      *
      * @return compatible FTT hits
     */
+    /**
+     * @brief Find the EPD hit, if any, compatible with a projected track state.
+     *
+     * ONE hit has to satisfy all four cuts. This used to track the four minima
+     * independently -- the smallest |dx| over the hit list, the smallest |dy|,
+     * the smallest |dr|, the smallest |dphi| -- and then test the four against
+     * their windows together, so four DIFFERENT hits could each supply one
+     * passing quantity and the hit actually appended was a fifth choice: the
+     * one with the smallest |dphi|. Now each hit is tested on its own, and the
+     * best of those that pass is returned.
+     *
+     * \param dx,dy half-widths of the position window, cm. Scaled up from 1.5 cm
+     *        because 1.5 cm was inconsistent with this detector's own hit
+     *        covariance: a tile is several cm across and StFwdHitLoader now
+     *        derives sigma from the tile corners, so a window tighter than that
+     *        sigma rejects hits the fitter would have accepted. The default is
+     *        expressed as a multiple of the hit's own sigma where it is known,
+     *        and the 6 cm fallback is about 2 sigma of the largest tiles.
+     */
     Seed_t findEpdHitsNearProjectedState(const Seed_t &available_hits,
             genfit::MeasuredStateOnPlane &msp,
-            double dx = 1.5, double dy = 1.5,
+            double dx = 6.0, double dy = 6.0,
             double dr = 99, double dphi = 0.2
         ) {
 
@@ -2407,41 +2426,45 @@ class ForwardTrackMaker {
         TLorentzVector lv1, lv2;
         lv1.SetPxPyPzE( msp.getPos().X(), msp.getPos().Y(), 0, 1 );
 
-        double mindx = 999;
-        double mindy = 999;
-        double mindr = 999;
-        double mindp = 999;
-        KiTrack::IHit *closest = nullptr;
+        KiTrack::IHit *best = nullptr;
+        double bestdp = 999, bestdr = 999, bestdx = 999, bestdy = 999;
 
         for (auto h : available_hits) {
 
             lv2.SetPxPyPzE( h->getX(), h->getY(), 0, 1 );
             double sr = lv1.Pt() - lv2.Pt();
-            double sp =  lv1.DeltaPhi( lv2 );
+            double sp = lv1.DeltaPhi( lv2 );
             double sx = h->getX() - msp.getPos().X();
             double sy = h->getY() - msp.getPos().Y();
 
-            if ( fabs(sr) < fabs(mindr) )
-                mindr = sr;
-            if ( fabs(sp) < fabs(mindp) ){
-                mindp = sp;
-                closest = h;
+            // Window the hit's own position error where the loader supplied one,
+            // so a big tile is allowed its size and a small one is not.
+            double hdx = dx, hdy = dy;
+            FwdHit *fh = dynamic_cast<FwdHit*>( h );
+            if ( fh ){
+                double hsx = sqrt( fabs( fh->_covmat(0,0) ) );
+                double hsy = sqrt( fabs( fh->_covmat(1,1) ) );
+                if ( hsx > 0 ) hdx = std::max( dx, 2.0 * hsx );
+                if ( hsy > 0 ) hdy = std::max( dy, 2.0 * hsy );
             }
-            if ( fabs(sx) < fabs(mindx) )
-                mindx = sx;
-            if ( fabs(sy) < fabs(mindy) )
-                mindy = sy;
 
+            // All four cuts, on THIS hit.
+            if ( fabs(sp) >= dphi || fabs(sr) >= dr || fabs(sx) >= hdx || fabs(sy) >= hdy )
+                continue;
+
+            if ( fabs(sp) < fabs(bestdp) ){
+                bestdp = sp; bestdr = sr; bestdx = sx; bestdy = sy;
+                best = h;
+            }
         } // loop h
 
-        LOG_INFO << "Closest EPD hit to state: " << Form( "dR=%f, dPhi=%f", mindr, mindp ) << endm;;
-        // add the hit if it is close enough
-        if (  fabs(mindp) < dphi && fabs(mindr) < dr && fabs(mindx) < dx && fabs(mindy) < dy ) {
-            LOG_DEBUG << "Adding EPD hit to track" << endm;
-            found_hits.push_back(closest);
+        if ( best ){
+            LOG_DEBUG << "Adding EPD hit to track: "
+                      << Form( "dx=%f, dy=%f, dR=%f, dPhi=%f", bestdx, bestdy, bestdr, bestdp ) << endm;
+            found_hits.push_back(best);
         }
         return found_hits;
-    } // findFttHitsNearProjectedState
+    } // findEpdHitsNearProjectedState
 
     bool getSaveCriteriaValues() { return mSaveCriteriaValues; }
     std::vector<KiTrack::ICriterion *> getTwoHitCriteria() { return mTwoHitCrit; }
