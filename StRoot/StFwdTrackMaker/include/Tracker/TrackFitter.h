@@ -81,13 +81,9 @@ class TrackFitter {
      */
     void setup() {
 
-        // the geometry manager that GenFit will use
-        TGeoManager * gMan = nullptr;
-
         // Setup the Geometry used by GENFIT
         LOG_INFO << "StFwdTrackMaker is loading the geometry cache: " << mConfig.get<string>("Geometry", mGeoCache.Data()).c_str() << endm;
         TGeoManager::Import(mConfig.get<string>("Geometry", mGeoCache.Data()).c_str());
-        gMan = gGeoManager;
         // Set up the material interface and set material effects on/off from the config
         genfit::MaterialEffects::getInstance()->init(new genfit::TGeoMaterialInterface());
 
