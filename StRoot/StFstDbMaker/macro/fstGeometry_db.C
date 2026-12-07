@@ -3,6 +3,7 @@
 //   root4star -b -q 'fstGeometry_db.C("survey22")'            dry run: read + print
 //   root4star -b -q 'fstGeometry_db.C("survey22","writedb")'  store one slot
 //   root4star -b -q 'fstGeometry_db.C("all","writedb")'       store every slot
+//   root4star -b -q 'fstGeometry_db.C("align22","writedb")'  store an ALIGNMENT
 //   root4star -b -q 'fstGeometry_db.C("bogus")'              list the tags
 //
 // Run the dry form first. It prints every row it would store, and touches
@@ -35,9 +36,23 @@
 // same numbers step the seconds, 00:00:01, 00:00:02, and so on -- in the baseline
 // lane on the -15 date, or the alignment lane on the -16 date.
 //
-// All four FST tables are St_Survey. They are stored together, because
-// StFstDb::loadGeometry() chains all four and a partial update leaves the
-// geometry inconsistent.
+// All four FST tables are St_Survey. For a SURVEY or IDEAL slot they are stored
+// together, because that slot defines a whole placement and
+// StFstDb::loadGeometry() chains all four; a partial one leaves the geometry
+// inconsistent at that timestamp.
+//
+// AN ALIGNMENT SLOT IS DIFFERENT, and deliberately so. "align22", "align23",
+// "align24", "align25" read fst/*.<year>1016.00000N.C in the alignment lane,
+// where N is the iteration -- "align22" is iteration 1, "align22.2" is 2, and
+// so on. There a MISSING table is normal, not an error: StFstDbMaker fetches
+// each table separately (GetDataBase("Geometry/fst/<table>")), so a table with
+// no alignment entry resolves to the latest at or before the request, i.e. the
+// survey baseline. That is what lets an alignment supersede the survey by
+// itself and be withdrawn with nothing to renumber. So an alignment that only
+// moved the wedges pushes fstWedgeOnHss alone, and the other three are skipped
+// with a note.
+//
+// See macro/HOWTO_alignment.txt for producing those files in the first place.
 
 void fstGeometry_db( const char* tag = "", const char* opt = "", const char* onlyTable = "" )
 {
@@ -62,6 +77,49 @@ void fstGeometry_db( const char* tag = "", const char* opt = "", const char* onl
     TString stamp;      // the timestamp part of the fst/*.C filenames to read
     TString storeTime;  // the beginTime to store under, per the rule above
     TString what;
+
+    // ---- the ALIGNMENT lane is computed, not tabulated ----------------------
+    // One slot per year would only ever serve iteration 1, and an alignment
+    // campaign makes several. "align22" is iteration 1, "align22.2" is 2.
+    int isAlign = 0;
+    if ( t.BeginsWith("align") ) {
+        TString ta = t;
+        ta.ReplaceAll("align","");
+        int iter = 1;
+        if ( ta.Contains(".") ) {               // align22.3 -> year 22, iter 3
+            TString sIt = ta;
+            sIt.Remove(0, ta.First('.') + 1);
+            ta.Remove(ta.First('.'));
+            iter = sIt.Atoi();
+        }
+        // The alignment lane is the -16 DAY of each run year's month.
+        const char *alignDay = 0;
+        if      ( ta == "22" ) alignDay = "20211016";
+        else if ( ta == "23" ) alignDay = "20230416";
+        else if ( ta == "24" ) alignDay = "20231216";
+        else if ( ta == "25" ) alignDay = "20241216";
+        if ( !alignDay ) {
+            std::cout << "fstGeometry_db: unknown alignment year \"" << ta
+                      << "\" -- use align22, align23, align24 or align25,\n"
+                      << "  optionally with an iteration: align22.2\n";
+            return;
+        }
+        if ( iter < 1 ) {
+            std::cout << "fstGeometry_db: iteration must be >= 1. The alignment"
+                      << " day's 00:00:00 is\n  left empty so that an sdt naming"
+                      << " just that date gives the baseline.\n";
+            return;
+        }
+        isAlign   = 1;
+        stamp     = Form("%s.%06d", alignDay, iter);
+        storeTime = Form("%c%c%c%c-%c%c-%c%c 00:00:%02d",
+                         alignDay[0], alignDay[1], alignDay[2], alignDay[3],
+                         alignDay[4], alignDay[5], alignDay[6], alignDay[7], iter);
+        what      = Form("FST ALIGNMENT, iteration %d -- supersedes the survey", iter);
+        if ( !fstGeometry_db_one( stamp, storeTime, what, t.Data(), writedb, only, isAlign ) )
+            std::cout << "\n*** STOPPING at \"" << t << "\" ***\n";
+        return;
+    }
 
     // tag -> (file stamp, beginTime, description). One row per DB slot.
     // The later years reuse the Run 22 files: fst/ has symlinks at those stamps,
@@ -96,6 +154,10 @@ void fstGeometry_db( const char* tag = "", const char* opt = "", const char* onl
         std::cout << "fstGeometry_db: unknown tag \"" << tag << "\"\n  known tags:\n";
         for ( int i = 0; i < NTAG; i++ )
             printf("    %-13s %-22s %s\n", tg[i], bt[i], ds[i]);
+        std::cout << "    align22       2021-10-16 00:00:0N     "
+                  << "FST alignment lane, N = iteration (align22.2 = 2)\n"
+                  << "    align23 / align24 / align25                 "
+                  << "the same for the later run years\n";
         std::cout << "\n  survey22 and survey22flat are the SAME alignment decomposed\n"
                   << "  differently -- push ONE of them. survey22 is what we run.\n"
                   << "  Pass \"all\" to push every slot in order.\n";
@@ -111,7 +173,7 @@ void fstGeometry_db( const char* tag = "", const char* opt = "", const char* onl
         stamp     = st[islot];
         storeTime = bt[islot];
         what      = ds[islot];
-        if ( !fstGeometry_db_one( stamp, storeTime, what, tg[islot], writedb, only ) ) {
+        if ( !fstGeometry_db_one( stamp, storeTime, what, tg[islot], writedb, only, 0 ) ) {
             std::cout << "\n*** STOPPING at tag \"" << tg[islot]
                       << "\" -- nothing further was attempted ***\n";
             return;
@@ -125,7 +187,8 @@ void fstGeometry_db( const char* tag = "", const char* opt = "", const char* onl
 // Returns false if any write failed, so the caller can stop instead of
 // reporting success it did not get.
 bool fstGeometry_db_one( TString stamp, TString storeTime, TString what,
-                         const char *tagname, int writedb, TString only )
+                         const char *tagname, int writedb, TString only,
+                         int isAlign )
 {
     std::cout << "\n==== " << tagname << "  files=fst/*." << stamp << ".C\n"
               << "     beginTime=\"" << storeTime << "\"\n"
@@ -133,6 +196,7 @@ bool fstGeometry_db_one( TString stamp, TString storeTime, TString what,
               << "     writedb=" << writedb << "\n";
 
     const char *tables[4] = { "fstOnTpc", "hssOnFst", "fstWedgeOnHss", "fstSensorOnWedge" };
+    int nFound = 0;
 
     // Where this macro lives, so it works from any working directory.
     TString here = gSystem->DirName( __FILE__ );
@@ -143,9 +207,18 @@ bool fstGeometry_db_one( TString stamp, TString storeTime, TString what,
 
         TString fn = Form( "%s/fst/%s.%s.C", here.Data(), tables[it], stamp.Data() );
         if ( gSystem->AccessPathName( fn.Data() ) ) {
+            // For a survey or ideal slot all four must be there. In the
+            // alignment lane a table with no entry is normal: it resolves to
+            // the baseline, which is the point of the lane.
+            if ( isAlign ) {
+                std::cout << "  " << tables[it] << ": no file at " << stamp
+                          << " -- skipped, resolves to the baseline\n";
+                continue;
+            }
             std::cout << "ERROR: cannot read " << fn << " -- nothing stored\n";
             return false;
         }
+        nFound++;
 
         // Each file defines CreateTable(); load one at a time and unload after,
         // or the second file's definition collides with the first.
@@ -196,6 +269,11 @@ bool fstGeometry_db_one( TString stamp, TString storeTime, TString what,
         gROOT->ProcessLine( Form( ".U %s", fn.Data() ) );
     }
 
+    if ( isAlign && nFound == 0 ) {
+        std::cout << "\nERROR: no fst/*." << stamp << ".C at all -- nothing to"
+                  << " store.\n  Generate one first: see macro/HOWTO_alignment.txt\n";
+        return false;
+    }
     if ( writedb ) std::cout << "\nDone with database upload.\n";
     else           std::cout << "\nDry run only -- pass \"writedb\" to store.\n";
     return true;

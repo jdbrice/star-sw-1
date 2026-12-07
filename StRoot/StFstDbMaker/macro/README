@@ -45,6 +45,11 @@ every run year. Resolution is "latest beginTime at or before the requested
 time", so an alignment entry supersedes the survey by itself, and deactivating
 one brings the survey back with nothing to renumber anywhere.
 
+To PRODUCE an entry in that lane, do not hand-write the .C file: generate it
+with writeFstAlignment.C and push it with the align22/23/24/25 tags of
+fstGeometry_db.C. HOWTO_alignment.txt is the step-by-step, written for the
+person doing the alignment.
+
 A WHOLE DAY, not a minute, because Gene's answer (2026-10-16) is that a FIVE-DAY
 WINDOW is safe: "We generally use the timestamps of real data, so you generally
 have up until the first event. But a 5-day window (e.g. 2021-10-15 through
@@ -161,6 +166,16 @@ survey22flat, which is redundant with survey22.
 Tags: ideal22 survey22flat survey22 ideal23 survey23 ideal24 survey24
       ideal25 survey25
 
+plus the ALIGNMENT lane, which takes an optional iteration after a dot:
+
+      align22 align23 align24 align25      iteration 1
+      align22.2, align22.3, ...            iteration 2, 3, ...
+
+"all" does NOT include these -- it walks only the ideal/survey slots above, so
+an alignment is never pushed by accident and has to be asked for by name. Use
+writeFstAlignment.C to generate the file; HOWTO_alignment.txt is the
+step-by-step.
+
 An optional third argument restricts the push to ONE of the four tables:
 
       root4star -b -q 'fstGeometry_db.C("ideal22","writedb","fstOnTpc")'
@@ -184,8 +199,25 @@ the LATEST beginTime at or before the requested time, whichever source it came
 from, so files do not lose to the database by being files. The release copy in
 $STAR/StarDb/Geometry/fst was stamped 20211110.000001, later than every
 database entry, so while it existed production read it and never saw
-Geometry_fst at all. It is removed in the same commit that added this
-directory.
+Geometry_fst at all.
+
+It is removed from the REPOSITORY in the same commit that added this directory,
+which is not the same as being gone from any given library. The $STAR/StarDb
+sync does not delete, so a removal from main reaches a release only when it is
+also removed there -- and a FROZEN release never gets it at all. Measured: dev,
+new, pro and old all still hold the four files at 20211110.000001.
+
+So do not assume either way, CHECK THE LIBRARY YOU ARE RUNNING:
+
+      ls $STAR/StarDb/Geometry/fst
+
+While those files are present, a Run 22 request reads them and any alignment
+entry at 2021-10-16 00:00:0x is silently shadowed -- the -16 lane does not work
+on that library. Run 23, 24 and 25 are unaffected anywhere, because their
+database lanes postdate 2021-11-10. Use dev, where the directory is being
+removed; on new/pro/old/SL* expect it to stay. For local work the question does
+not arise: NoStarCintDb drops $STAR. To see what the database alone would give,
+NoCintDb at a real-data timestamp, or fstGeometryCheck.C.
 
 ORDER MATTERS when doing this again for another subsystem. Removing the file
 copy while an older, higher-timestamped database entry is still active makes

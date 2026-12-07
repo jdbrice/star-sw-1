@@ -95,6 +95,101 @@ public:
    static TVector3 matrixLocalY(const TGeoHMatrix &m);   ///< local y axis in global, unit
    static TVector3 matrixLocalZ(const TGeoHMatrix &m);   ///< local z axis in global, unit
 
+   // ---- writing a Geometry/fst Survey table as a StarDb .C file -------------
+   //
+   // These exist so an alignment result can be turned into a loadable table
+   // WITHOUT hand-editing a .C file, and without anyone having to rediscover
+   // the three conventions that silently scramble a table if guessed wrong.
+   // See StRoot/StFstDbMaker/macro/writeFstAlignment.C for a worked call and
+   // macro/HOWTO_alignment.txt for the how-to handed to the person producing
+   // the numbers.
+   //
+   // THE INPUT, per element, is the six small misalignment parameters in the
+   // element's LOCAL frame -- the same (du, dv, dw, alpha, beta, gamma) that
+   // Xihe Han's alignment fits (FST Zero Field Alignment QA, 2026-09-22):
+   //
+   //     delta_u = du - gamma*v + (du/dw)(dw + alpha*v - beta*u)
+   //     delta_v = dv + gamma*u + (dv/dw)(dw + alpha*v - beta*u)
+   //
+   // so alpha and beta tilt the plane out of w and gamma rotates it in plane.
+   // To first order that is exactly the Survey table's own convention,
+   //
+   //     R ~ (    1   -gamma   beta  )
+   //         ( gamma      1   -alpha )
+   //         ( -beta  alpha      1   )
+   //
+   // which is why the mapping is direct. writeSurveyTableC writes the EXACT
+   // orthonormal Rz(gamma)Ry(beta)Rx(alpha) rather than that approximation;
+   // the two agree to O(angle^2), i.e. ~1e-6 for the mrad-scale angles seen
+   // here, and the exact form keeps TGeoHMatrix happy.
+   //
+   // UNITS: translations in CENTIMETRES, angles in RADIANS. Both are what the
+   // Survey table stores; neither is checked anywhere downstream, so a table
+   // in mm or mrad loads cleanly and is simply wrong by 10x or 1000x.
+   //
+   // ROW ORDER vs Id -- these two tables do NOT work the same way:
+   //   fstWedgeOnHss     read by ROW POSITION, not by Id. StFstDb takes
+   //                     wedgeOnHss[iw] for wedge iw, and FstmGeoSM.xml uses
+   //                     row="iwedgem+12*idisk". So row = 12*disk + wedge,
+   //                     disk 0-2, wedge 0-11, and Id is decorative. A table
+   //                     in the wrong order is applied silently to the wrong
+   //                     wedges.
+   //   fstSensorOnWedge  read by Id, decoded as Id = 1000 + 3*(wedge-1) +
+   //                     sensor, wedge 1-36, sensor 0-2. Order does not matter.
+
+   /// Write one Geometry/fst Survey table as a StarDb .C file.
+   /// par  : FLAT, 6*nRows doubles, row-major, each row
+   ///        { du, dv, dw, alpha, beta, gamma } in { cm, cm, cm, rad, rad, rad }
+   /// sig  : FLAT, 6*nRows in the SAME order, the 1-sigma uncertainties
+   ///        { sigTrX, sigTrY, sigTrZ, sigRotX, sigRotY, sigRotZ }; 0 means
+   ///        "not supplied", which writes zeros and says so in the file.
+   /// ids  : nRows Survey Id values, or 0 to use this table's default rule.
+   /// Returns false and writes nothing if the parameters fail checkSurveyPars.
+   static Bool_t writeSurveyTableC(const Char_t *fileName,
+                                   const Char_t *tableName,
+                                   Int_t nRows,
+                                   const Double_t *par,
+                                   const Double_t *sig = 0,
+                                   const Int_t *ids = 0,
+                                   const Char_t *provenance = "");
+
+   /// The same writer, entered with a ROTATION MATRIX instead of six
+   /// parameters, for a table that is a COMPOSITION rather than a fresh fit.
+   /// The entries in this lane are ABSOLUTE, not cumulative: StFstDb uses the
+   /// table once, as the wedgeOnHss factor of
+   ///     fstOnTpc * hssOnFst * wedgeOnHss * sensorOnWedge
+   /// so iteration N's row REPLACES iteration N-1's outright. If a fit was
+   /// made on geometry that already had iteration N-1 loaded, its result is a
+   /// DELTA and the row to write is the composition, not the delta.
+   /// rot : FLAT, 9*nRows, ROW-major per row (r00 r01 r02 r10 ... r22)
+   /// tr  : FLAT, 3*nRows (t0 t1 t2) in CENTIMETRES
+   /// parForComment : optional 6*nRows, only to print the angles in a trailing
+   ///                 comment; pass 0 when the row did not come from angles.
+   static Bool_t writeSurveyTableRT(const Char_t *fileName,
+                                    const Char_t *tableName,
+                                    Int_t nRows,
+                                    const Double_t *rot,
+                                    const Double_t *tr,
+                                    const Double_t *sig = 0,
+                                    const Int_t *ids = 0,
+                                    const Char_t *provenance = "",
+                                    const Double_t *parForComment = 0);
+
+   /// StarDb file name: <dir>/<table>.<yyyymmdd>.<hhmmss>.C, where the stamp
+   /// IS the table's beginTime. The DAY is the lane and the SECONDS field is
+   /// the iteration number: <yyyy><mm>15 is the survey baseline, <yyyy><mm>16
+   /// the alignment lane, so a first Run 22 alignment is 20211016 / 000001 and
+   /// a second 000002. iteration <= 0 becomes 1, because the alignment day's
+   /// 00:00:00 must stay empty. Warns if the day is outside 15-20.
+   static TString surveyFileName(const Char_t *dir, const Char_t *tableName,
+                                 Int_t beginDate, Int_t iteration = 1);
+
+   /// Sanity-check parameters before writing: finite, angles small enough for
+   /// the first-order picture to mean anything, translations not absurd.
+   /// Prints every offending row. Returns false if any row fails.
+   static Bool_t checkSurveyPars(const Char_t *tableName, Int_t nRows,
+                                 const Double_t *par);
+
    // ---- nominal disk z, and where the silicon actually sits ------------------
    // A wedge is mounted on the FRONT or the BACK of its disk, alternating with
    // wedge parity, and the silicon is offset from the disk's nominal z by a
