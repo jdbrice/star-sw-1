@@ -1,0 +1,86 @@
+# script/integrate_branches.txt -- the ordered integration list for integrate.sh
+#
+# One branch per line, in DEPENDENCY ORDER, naming branches as they exist on the
+# star remote.  "#NN" is the Gitea PR number.  Blank lines and # comments are
+# skipped.  integrate.sh merges star/<branch>, in this order, onto star/main.
+#
+# MAINTENANCE: this file is the source of truth and it goes stale the moment a
+# PR merges.  `integrate.sh --discover` prints every star/fwd-* branch not
+# merged into main, which is the candidate set -- but note that a SQUASH-merged
+# PR still looks unmerged, so a branch appearing there is not proof it is open.
+# Cross-check against plan_20261201.txt section 3 before adding a line.
+#
+# ORDERING RULES, measured, do not reshuffle without re-measuring:
+#   * #41 and #49 both rewrite TrackFitter.h; whichever lands second needs the
+#     reconcile that keeps #41's DB sensor placement AND #49's chamberCentre.
+#   * #88 then #89, and both after #41 and #49.
+#   * #76 carries StFttDb::stripFromLocal(), which #83/#60 and the unpushed
+#     C12/C13/C14 all need -- it goes early.
+#   * #86 is stacked on #41; #87 is stacked on #86 and #49.
+
+# --- early BFC / DAQ: nothing depends on it, and everything downstream was
+# --- measured 7.6% short without it
+fwd-stgc-daq-crc-soft-error      # 81
+
+# --- FTT geometry and strip API, the base of the FTT stack
+fwd-fttdb-strip-api              # 76
+fwd-fttdb-diagonal-frame         # 83
+fwd-fttpoint-units               # 60
+
+# --- THE TrackFitter.h CHAIN, kept contiguous on purpose.  #49 and #41 both
+# --- rewrite TrackFitter.h, so their reconcile happens HERE, once, and #88 and
+# --- #89 follow immediately so the planar stack sits next to the resolution it
+# --- depends on.  Measured 12-07: skip #41 and #88 and #89 conflict too, which
+# --- is why the reconcile is worth doing by hand and storing in rerere.
+fwd-fttdb-tracker-geometry       # 49
+fwd-fst-db-sensor-placement      # 41   <-- reconcile: keep #41's DB sensor
+                                 #          placement AND #49's chamberCentre
+fwd-tracker-planar-selectable    # 88
+fwd-fst-planar-strip-decode      # 89
+
+# --- the two alignment writers, stacked on #41 and #49
+fwd-fstdb-alignment-writer       # 86
+fwd-fttdb-alignment-writer       # 87
+
+# --- the rest of the FTT DB work
+fwd-ftt-hitcalib-db-anchor       # 24
+fwd-fttdb-datawindow-macro       # 29
+
+# --- simulation inputs
+fwd-fst-g2t-volumeid             # 77
+fwd-fst-fastsim-strips           # 27
+
+# --- tracker fitting and seeding
+fwd-tracker-dca-target           # 58
+fwd-tracker-seed-curvature       # 59
+fwd-tracker-reuse-global-fit     # 63
+fwd-tracker-add-gates            # 62
+fwd-tracker-blcvtx               # 64
+fwd-tracker-fcstrk               # 73
+
+# --- hit searches and FCS projection
+fwd-fst-hit-search               # 65
+fwd-epd-hit-search               # 66
+fwd-fcs-beamline-and-showermax   # 82
+
+# --- QA/residual/alignment maker homes, and the -Werror sweep LAST so it sees
+# --- every other branch's code
+fwd-utils-qa-makers              # 74
+fwd-werror-setcalibmode          # 75
+
+# NOT IN THE LIST, on purpose:
+#   codeowners-akio-forward        #84 merged 12-04 (squash: still looks unmerged)
+#   fwd-fstdb-geometry-macro       #30 merged 12-03
+#   fwd-fttdb-geometry-macro       #46 merged 12-02
+#   fwd-ftt-cluster-point-maker    #47 merged 12-02
+#   fwd-bfc-missing-options        #80 merged 12-03
+#   fwd-ftt-simhit                 #26 -- AUDITED OUT 12-07 and it should be
+#     CLOSED, not merged.  Nothing on it is missing from main: the maker went in
+#     by squash as ebfd1ea9fd (#26, 11-10) and main's copy is byte-identical,
+#     and the one thing left on the branch is a "fttSlowSim" BFC entry that #80
+#     already added on 12-03.  Merging it can only duplicate that chain word.
+#     There is no StFttSimHitMaker on it, or anywhere -- the class sim.C's
+#     UseFttSimHitMaker toggle names does not exist.
+#   fwd-fst-volumeid-geant4star    #78, went to a release branch, not main
+#   geometry-updates-fwd, FcsShowerAnaJustPoint, FwdTracking012718b,
+#   FwdTracking20180313b           not ours / ancient
