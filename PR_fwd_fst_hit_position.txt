@@ -1,0 +1,55 @@
+PR text -- the forward tracker reads FST hit positions as polar, and they are cartesian
+=======================================================================================
+branch: fwd-fst-hit-position-convention   head 46fa4d1da1   (1 commit, 1 file, +16/-11)
+base:   main (f61bb79ea0, up to date, behind 0)
+builds: cons +StFwdTrackMaker clean, no new warnings
+staged: /star/u/akio/fcstrk13/star-sw
+
+
+TITLE
+-----
+FWDTRK: the forward tracker reads FST hit positions in the wrong coordinate convention
+
+
+BODY
+----
+Both FST load paths of `StFwdHitLoader` rebuild the hit position out of
+`localPosition`, reading `[0]` and `[1]` as `(r, phi)`:
+
+```cpp
+float vR   = muFstHit->localPosition(0);
+float vPhi = muFstHit->localPosition(1);
+float x0   = vR * cos( vPhi );
+float y0   = vR * sin( vPhi );
+```
+
+But `localPosition` has not been polar since **9e70bfd0a9**: it is cartesian,
+because `StFstDb::stripPosition()` returns `r*cos(phi)`, `r*sin(phi)` and
+`StFstHitMaker` stores exactly that. So the loaders transform a **second** time,
+and the tracker's hit ends up with radius `|x|` and azimuth `y` in radians.
+Nothing warns, and nothing downstream shows it -- `StFstHit::position()` and
+`StMuFstHit::xyz()` are correct, so the QA plots, hit maps and residuals are
+all right. Only the tracker's private copy is wrong.
+
+**What it costs.** 100 single electrons, phi 43 deg, pt 1.5 GeV, y2022c, thrown
+through all three FST disks (100/100 events have >= 3 FST hits):
+
+| | efficiency |
+|---|---|
+| before | 27.0% |
+| after  | **100.0%** |
+
+A hit at `(8.98, 8.24)` cm reaches seed finding at `(-3.38, 8.32)`, and the next
+disk's hit of the same track at `phi -139 deg` -- the pair shows `|dPhi| = 109
+deg`. Only hits at the *same* x,y garble identically and survive: all three
+coincident in 22 of 27 found events and 0 of 73 lost ones.
+
+**The fix** takes the global position both hit classes already carry, which is
+correct for files written under either convention (equal to the old
+reconstruction to 1.3e-6 cm over 19942 hits of run 23081008).
+
+No cut value is touched. Opening `Crit2_DeltaPhi` also reaches 100%, but by
+admitting the garbled pairs; the measured `dPhi` distributions are in the commit
+message.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
