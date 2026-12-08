@@ -1,0 +1,187 @@
+#!/bin/csh
+# Per-job: generate ONE y2022c electron-gun fzd and reconstruct it, for the
+# efficiency-vs-pt scan that sets the forward seeding criteria.
+#
+#   runEle43y2022c NEV RUN PT OUTDIR GENTREE RECOTREE
+#     NEV      events per job
+#     RUN      1-based job index, used as the GEANT seed and to make names unique
+#     PT       transverse momentum in GeV (0.1, 0.2, 0.5, 1.0, 1.5, 3.0)
+#     OUTDIR   where fzd/, log/ and the MuDst are copied back to
+#     GENTREE  checkout that GENERATES.  Must have the y2022c tag, i.e. PR #28
+#              content -- fcstrk11 has it, the bench does not (see
+#              script/integrate_branches.txt).
+#     RECOTREE checkout that RECONSTRUCTS.  Must have fttSlowSim in
+#              StBFChain/BigFullChain.h AND PR #90.  May be the same as GENTREE.
+#
+# The gun is phi 43 deg (off the FST wedge bisector, so it misses the 1 deg
+# outer-sensor gap and spans both sensors) and eta 2.65-3.85, which is the band
+# that crosses all three FST disks: r >= 6.0 cm at z = 150.0 and r <= 27.0 cm at
+# z = 180.6.  So the denominator is clean -- 100 of 100 events have >= 3 FST
+# hits -- and anything below 100% efficiency is the tracker, not acceptance.
+
+set nonomatch
+
+set nev=$1
+set run=$2
+set pt=$3
+set outdir=$4
+set gentree=$5
+set recotree=$6
+
+set geomcache=/gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.y2022c.misalign1.sdt20211112.000004.root
+
+echo "runEle43y2022c: nev=$nev run=$run pt=$pt"
+echo "runEle43y2022c: outdir=$outdir"
+echo "runEle43y2022c: gentree=$gentree  recotree=$recotree"
+
+if ( ! -e $geomcache ) then
+    echo "FATAL: geometry cache not found: $geomcache"
+    exit 1
+endif
+
+mkdir -p $outdir/fzd $outdir/log $outdir/mudst
+
+# ===========================================================================
+# WHY EVERY root4star CALL BELOW SETS LD_LIBRARY_PATH BY HAND.
+#
+# StBFChain resolves each chain library by NAME, so whichever copy the dynamic
+# loader finds first is the one that runs.  Nothing in the STAR environment puts
+# a checkout's own .$STAR_HOST_SYS/lib on that path -- it is NOT inherited, and
+# LD_LIBRARY_PATH as shipped holds only /cvmfs spack prefixes.  A job that does
+# not prepend the tree therefore runs $STAR's DEV libraries while sitting in the
+# tree, with the tree's StRoot/ and .$STAR_HOST_SYS/ symlinked right there.
+#
+# It fails silently and it does not look like a library problem: on 2026-12-08
+# this produced a MuDst with the normal 15.3 FTT points per event and ZERO FST
+# hits, because DEV's FST chain is pre-#36 and cannot fill them for this
+# geometry.  The only tell is one line per library in the log naming the path it
+# came from.  Both steps below check that line and abort, rather than writing an
+# output file that silently means nothing.
+# ===========================================================================
+
+# === Step 1: generate (GENTREE, which has y2022c) =========================
+set gendir=${SCRATCH}/gen.pt${pt}.run${run}
+mkdir -p $gendir
+cd $gendir
+ln -sf $gentree/StRoot .
+ln -sf $gentree/.${STAR_HOST_SYS} .
+# genElectron45.C lives in script/, not at the top of the tree, and ROOT finds
+# the function by FILE name -- so it has to be staged here under its own name.
+# The macro itself then does LoadMacro("StRoot/StFwdTrackMaker/macro/sim/gen.C"),
+# which the StRoot symlink above satisfies, and LoadMacro("bfc.C"), which comes
+# from $STAR's macro path.  Staging nothing is silent: root4star -q with no such
+# macro prints its banner and exits 0, leaving no fzd and no error.
+if ( -e $gentree/script/genElectron45.C ) then
+    ln -sf $gentree/script/genElectron45.C genElectron45.C
+else
+    echo "FATAL: $gentree/script/genElectron45.C not found"
+    exit 1
+endif
+
+echo "runEle43y2022c: generating in $gendir"
+setenv LD_LIBRARY_PATH ${gentree}/.${STAR_HOST_SYS}/lib:${LD_LIBRARY_PATH}
+# csh does not read a backslash-double-quote as an escaped quote inside a
+# double-quoted string -- root4star then dies on an unmatched quote and the job
+# produces nothing.
+# Switch quote types to build the string arguments instead (same trick as
+# runElectronFttReal and runsim).
+set tagq = '"'y2022c'"'
+set sdtq = '"'20211112.000004'"'
+root4star -b -q "genElectron45.C($nev,$run,43.0,$tagq,$sdtq,1,2.65,3.85,$pt)" |& tee gen.log
+set genstat=$status
+
+set fzd = ( *.fzd )
+if ( "$fzd" == "*.fzd" || ! -e "$fzd[1]" ) then
+    echo "FATAL: generation produced no fzd (status=$genstat) -- see $outdir/log"
+    /bin/cp gen.log $outdir/log/gen.pt${pt}.run${run}.log
+    exit 1
+endif
+set fzdname = $fzd[1]
+echo "runEle43y2022c: generated $fzdname"
+/bin/cp $fzdname $outdir/fzd/
+/bin/cp gen.log $outdir/log/gen.pt${pt}.run${run}.log
+
+# === Step 2: reconstruct (RECOTREE, which has #90 and fttSlowSim) =========
+set recodir=${SCRATCH}/reco.pt${pt}.run${run}
+mkdir -p $recodir
+cd $recodir
+ln -sf $recotree/StRoot .
+ln -sf $recotree/.${STAR_HOST_SYS} .
+if ( -e $recotree/StarDb ) ln -sf $recotree/StarDb .
+
+# sim.C comes from the GENERATING tree on purpose: fcstrk11's is the developed
+# 30 KB macro that carries SimLevel / UseCachedGeom / FstmConfig /
+# FttTimeCutMode / _geomCache, while upstream's 9.7 KB sim.C has none of them
+# and hardcodes y2024 + fstFastSim + sdt20211016.  Loading the wrong one does
+# not error: LoadMacro falls through to $STAR's copy and the chain quietly runs
+# a different geometry and a fast sim.
+mkdir -p sim
+/bin/cp $gentree/StRoot/StFwdTrackMaker/macro/sim/sim.C sim/sim.C
+if ( ! -e sim/sim.C ) then
+    echo "FATAL: could not stage sim.C from $gentree"
+    exit 1
+endif
+
+/bin/cp $gendir/$fzdname .
+
+# Driver macro.  The filename MUST match the function name or ROOT runs nothing.
+# Built with printf from SINGLE-quoted lines, then substituted.  Two csh traps
+# make the obvious ways fail silently:
+#   * a here-doc with a QUOTED delimiter kills csh outright -- it never finds the
+#     terminator, swallows every remaining command and exits 0.  That is what
+#     skipped this whole reconstruct step on 2026-12-08: generation succeeded,
+#     nothing after it ran, and the job exited clean.
+#   * noclobber is set in the STAR environment, so a plain > refuses to
+#     overwrite an existing file.  Use >! and rm -f, or a retried job silently
+#     reuses a stale macro.
+# Single quotes also pass the escaped quotes ProcessLine needs through untouched.
+rm -f drv.C.in drv.C
+printf '%s\n' \
+ 'void drv(){' \
+ '  gROOT->LoadMacro("sim/sim.C");' \
+ '  gROOT->ProcessLine("SimLevel = 0;");' \
+ '  gROOT->ProcessLine("UseCachedGeom = true;");' \
+ '  gROOT->ProcessLine("FstmConfig = 2;");' \
+ '  gROOT->ProcessLine("FttTimeCutMode = 1;");' \
+ '  gROOT->ProcessLine("_geomCache = \"__GEOM__\";");' \
+ '  gROOT->ProcessLine("sim(\"__FZD__\",__NEV__);");' \
+ '}' >! drv.C.in
+sed -e "s|__GEOM__|$geomcache|" -e "s|__FZD__|$fzdname|" -e "s|__NEV__|$nev|" drv.C.in >! drv.C
+echo "--- drv.C ---"
+cat drv.C
+
+echo "runEle43y2022c: reconstructing in $recodir"
+setenv LD_LIBRARY_PATH ${recotree}/.${STAR_HOST_SYS}/lib:${LD_LIBRARY_PATH}
+root4star -l -b -q drv.C |& tee reco.log
+set recostat=$status
+
+# Did the chain actually use RECOTREE's libraries, or $STAR's?
+set nlocal = `tr -d '\000' < reco.log | grep -c "$recotree/.${STAR_HOST_SYS}/lib"`
+echo "runEle43y2022c: libraries loaded from recotree = $nlocal"
+if ( $nlocal < 1 ) then
+    echo "FATAL: the chain loaded NO library from $recotree -- it ran \$STAR's"
+    echo "       DEV libraries instead, so this output does not test this tree."
+    /bin/cp reco.log $outdir/log/reco.pt${pt}.run${run}.log
+    exit 1
+endif
+
+set mudst = ( *.MuDst.root )
+if ( "$mudst" == "*.MuDst.root" || ! -e "$mudst[1]" ) then
+    echo "FATAL: reconstruction produced no MuDst (status=$recostat)"
+    /bin/cp reco.log $outdir/log/reco.pt${pt}.run${run}.log
+    exit 1
+endif
+set mudstname = $mudst[1]
+/bin/cp $mudstname $outdir/mudst/ele43.pt${pt}.run${run}.MuDst.root
+/bin/cp reco.log $outdir/log/reco.pt${pt}.run${run}.log
+
+# === Step 3: efficiency, per job, so a bad job is visible in its own log ===
+if ( -e $gentree/script/fwdEff.C ) then
+    /bin/cp $gentree/script/fwdEff.C .
+    set mq = '"'${mudstname}'"'
+    root4star -l -b -q "fwdEff.C($mq)" |& tee eff.log
+    /bin/cp eff.log $outdir/log/eff.pt${pt}.run${run}.log
+    tr -d '\000' < eff.log | sed -n '/efficiency ===/,$p' | head -12
+endif
+
+echo "runEle43y2022c: done pt=$pt run=$run"
