@@ -231,6 +231,29 @@ int StFwdTrackMaker::Finish() {
         LOG_INFO << TString::Format( "  PROJ slot %2d det %2d z %6.1f : %7ld %7ld %.4f", is, sProjDet[is], sProjZ[is],
                                      sProjTried[is], sProjFailed[is], (double)sProjFailed[is] / sProjTried[is] ) << endm;
     }
+    if ( mSaveCriteriaValues && !mCritHists.empty() ){
+        TFile *fcrit = new TFile( "fwdCriteriaValues.root", "recreate" );
+        // NOT LOG_INFO: the #define at the top of this file gates that on mDebug,
+        // so the dump this mode exists to produce would be invisible by default.
+        std::cout << "StFwdTrackMaker criteria-value distributions:" << std::endl;
+        for ( std::map<std::string,TH1F*>::iterator it = mCritHists.begin();
+              it != mCritHists.end(); ++it ){
+            TH1F *h = it->second;
+            if ( !h || h->GetEntries() == 0 ) continue;
+            // Quantiles of |value|, which is what a one-sided max cut needs.
+            double probs[4] = { 0.50, 0.95, 0.99, 0.9999 };
+            double qs[4]    = { 0, 0, 0, 0 };
+            h->GetQuantiles( 4, qs, probs );
+            std::cout << TString::Format(
+                "  %-26s n=%9.0f  mean %8.4f  median %8.4f  q95 %8.4f  q99 %8.4f  q99.99 %8.4f  max %8.4f",
+                it->first.c_str(), h->GetEntries(), h->GetMean(),
+                qs[0], qs[1], qs[2], qs[3],
+                h->GetBinLowEdge( h->FindLastBinAbove(0.0) + 1 ) ).Data() << std::endl;
+            h->Write();
+        }
+        fcrit->Close();
+        std::cout << "  written to fwdCriteriaValues.root" << std::endl;
+    }
     mForwardTracker->finish();
     return kStOk;
 }
@@ -287,8 +310,12 @@ int StFwdTrackMaker::Init() {
                            << "split will use StFttDb's hardcoded offsets" << endm;
     mForwardTracker->setFttDb( fttDb );
 
-    // in production we disable crit saving.
-    mForwardTracker->setSaveCriteriaValues(false);
+    // Off in production; setSaveCriteriaValues(true) turns it on for tuning.
+    // See the setter's comment in the header for why this has to be reachable.
+    mForwardTracker->setSaveCriteriaValues(mSaveCriteriaValues);
+    if ( mSaveCriteriaValues )
+        LOG_WARN << "StFwdTrackMaker: criteria-value saving is ON. This is a tuning "
+                 << "mode and costs O(nHits^2) floats per event; do not use it in production." << endm;
 
     mForwardData = std::shared_ptr<FwdDataSource>(new FwdDataSource());
     mForwardTracker->setData(mForwardData);
@@ -618,6 +645,42 @@ int StFwdTrackMaker::Make() {
     LOG_DEBUG << ">>START Event Forward Tracking" << endm;
     LOG_INFO << "\tFinding FWD Track Seeds" << endm;
     mForwardTracker->findTrackSeeds();
+
+    // Harvest criteria values HERE: CriteriaKeeper is reloaded per iteration and
+    // the next event's cleanup() drops them, so this is the only point they exist.
+    if ( mSaveCriteriaValues ){
+        static const char *critNames[] = { "Crit2_DeltaPhi", "Crit2_DeltaRho",
+                                           "Crit2_RZRatio", "Crit2_StraightTrackRatio",
+                                           "Crit3_3DAngle", "Crit3_2DAngle",
+                                           "Crit3_ChangeRZRatio", "Crit3_PT" };
+        for ( unsigned int ic = 0; ic < sizeof(critNames)/sizeof(critNames[0]); ic++ ){
+            std::string cn = critNames[ic];
+            std::vector<float> vals = mForwardTracker->getCriteriaValues( cn );
+            if ( vals.empty() ) continue;   // criterion not active in this config
+            // CriteriaKeeper tags each tested pair with the MC track id when BOTH
+            // hits carry the same non-zero idTruth, and -1 otherwise.  That split
+            // is the whole measurement: a max cut has to keep the "true" curve and
+            // is only useful insofar as it rejects the "all" one.
+            std::vector<int> tids = mForwardTracker->getCriteriaTrackIds( cn );
+            for ( int pass = 0; pass < 2; pass++ ){
+                std::string key = cn + ( pass == 0 ? "_all" : "_true" );
+                if ( mCritHists.find(key) == mCritHists.end() ){
+                    // Wide and fine: the point is to see where the tail really
+                    // ends, so do not pre-judge the range with the current cut.
+                    mCritHists[key] = new TH1F( ("hCrit_"+key).c_str(),
+                                                (key+";value;pairs tested").c_str(),
+                                                4000, -200, 200 );
+                    mCritHists[key]->SetDirectory(0);
+                }
+                for ( size_t iv = 0; iv < vals.size(); iv++ ){
+                    if ( pass == 1 ){
+                        if ( iv >= tids.size() || tids[iv] <= 0 ) continue;
+                    }
+                    mCritHists[key]->Fill( vals[iv] );
+                }
+            }
+        }
+    }
 
     
     // Report the results of the seed finding, in the future we could provide more info about #hits etc.

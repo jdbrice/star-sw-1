@@ -40,9 +40,12 @@ class McTrack;
 class StFcsDb;
 
 // ROOT includes
+#include "TH1.h"
 #include "TNtuple.h"
 #include "TTree.h"
 // STL includes
+#include <map>
+#include <string>
 #include <vector>
 #include <memory>
 class StFwdTrack;
@@ -65,6 +68,20 @@ class StFwdTrackMaker : public StMaker {
 
     enum { kInnerGeometry,
            kOuterGeometry };
+
+    /** @brief Record every value the seed-finding criteria compute, and write a
+     *  histogram per criterion at Finish().
+     *
+     *  Off by default and meant for tuning, not production: CriteriaKeeper stores
+     *  one float per criterion per hit pair tested, which is O(nHits^2) per event.
+     *  It exists because a criterion's cut can only be chosen from the
+     *  distribution of what it actually computes -- Crit2_DeltaPhi's max was
+     *  10.0 from 2024-06-28, became 2.0 on 2025-07-13 in a memory-management
+     *  commit with no stated reasoning, and MEASURED 2026-12-08 that 2.0 costs
+     *  73% of forward tracks on a clean single-electron sample while 2.5 recovers
+     *  all of them.  Nobody could see that without the values.
+     */
+    void setSaveCriteriaValues( bool v = true ){ mSaveCriteriaValues = v; }
 
     void SetConfigFile(std::string n) {
         mConfigFile = n;
@@ -102,6 +119,13 @@ class StFwdTrackMaker : public StMaker {
     TVector3 mEventVertex; // primary vertex used in fwd tracking this event
 
     std::string mConfigFile;
+
+    /// see setSaveCriteriaValues(); criteria-value histograms, written at Finish()
+
+    bool mSaveCriteriaValues = false;
+
+    std::map<std::string, TH1F*> mCritHists;
+
 
     std::vector< genfit::GFRaveVertex * > mRaveVertices;
     vector<float> mFttZFromGeom, mFstZFromGeom;

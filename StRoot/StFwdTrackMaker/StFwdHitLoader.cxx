@@ -565,6 +565,35 @@ int StFwdHitLoader::loadFstHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
                 StSPtrVecFstHit fsthits = sc->hits();
                 for ( unsigned int ih = 0; ih < fsthits.size(); ih++ ){
                     // Global position, not localPosition -- see loadFstHitsFromMuDst.
+                    //
+                    // WHAT THIS IS WORTH, MEASURED 2026-12-08 on a 100-event
+                    // single-electron closure sample (phi 43 deg, eta 2.65-3.85,
+                    // pt 1.5, y2022c): this tree 100.0% efficiency, star/main and
+                    // the merged bench 27.0%, same sample, same geometry cache,
+                    // same chain, FST-only or with the FTT alike.
+                    //
+                    // Without this, the tracker applies r*cos(phi)/r*sin(phi) to
+                    // coordinates that are ALREADY cartesian, so a hit at
+                    // (x,y) = (8.98, 8.24) cm, r 12.19 phi 42.5 deg, is handed to
+                    // seeding at (-3.38, 8.32), r 8.98 phi 112.1 deg -- radius
+                    // becomes |x| and azimuth becomes y in radians. Two hits
+                    // differing in r land in different quadrants (measured
+                    // |dPhi| = 108.9 deg between disks 1 and 2 of one event),
+                    // while two hits at the SAME x,y garble identically and give
+                    // dPhi = 0. That is why main only reconstructs tracks whose
+                    // three FST hits are coincident in xy -- 22 of 27 found
+                    // events, 0 of 73 lost ones -- and why its efficiency falls
+                    // with radius to exactly 0% on the outer sensor, where r must
+                    // step by more than the 2.875 cm strip pitch.
+                    //
+                    // NOT a criteria-tuning problem. Opening Crit2_DeltaPhi's
+                    // max from 2.0 to 2.5 also takes the bench to 100%, but it
+                    // does so by letting the garbled pairs through, so the tracks
+                    // are fitted from wrong positions. With the position right,
+                    // the true-pair |dPhi| median is 0.06 deg at pt 1.5 and q95
+                    // 0.45 deg, so 2 deg is loose, not tight -- which is what
+                    // Barak reported independently (Barak_092926.pdf: "current
+                    // 2-degree parameter may be too broad").
                     const StThreeVectorF &gpos = fsthits[ih]->position();
                     float x0   = gpos.x();
                     float y0   = gpos.y();

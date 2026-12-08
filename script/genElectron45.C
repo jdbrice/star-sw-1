@@ -60,12 +60,16 @@ void genElectron45(int nevents = 20, int seed = 1, float phiDeg = 43.0,
                    int misalign = 1,
                    // Appended, not inserted, so existing positional calls still
                    // mean what they meant.  See the eta note in the body.
-                   float etaMin = 2.65, float etaMax = 3.85) {
+                   float etaMin = 2.65, float etaMax = 3.85,
+                   // pT in GeV.  Appended for the Crit2_DeltaPhi tuning scan:
+                   // the criterion's value grows with the bend, so the cut has to
+                   // be chosen at the LOW-pT end, not at 1.5.
+                   float ptGeV = 1.5) {
     gROOT->LoadMacro("StRoot/StFwdTrackMaker/macro/sim/gen.C");
 
     nameParticle = "e-";
     numParticles = 1;
-    minPt = 1.499; maxPt = 1.501; // StarRandom::flat() needs a strictly nonzero range
+    minPt = ptGeV - 0.001; maxPt = ptGeV + 0.001; // flat() needs a nonzero range
     minEta = etaMin; maxEta = etaMax;
 
     // ETA RANGE, and why the default is no longer 2.5-4.0.
@@ -107,7 +111,7 @@ void genElectron45(int nevents = 20, int seed = 1, float phiDeg = 43.0,
     // geometries under one filename is the worst of the three outcomes, so the
     // tag goes in even though it renames the old ele45.vz0.* (which was y2024,
     // i.e. ideal FST, and should not be confused with a dev2022sm sample).
-    fzdFilename = Form("ele%g.%s.vz0.run%d.fzd", phiDeg, tag, seed);
+    fzdFilename = Form("ele%g.pt%g.%s.vz0.run%d.fzd", phiDeg, ptGeV, tag, seed);
     primaryName = Form("ele%g.%s.vz0.run%d.root", phiDeg, tag, seed);
 
     // The banner carries eta and the radii it implies, because the FILENAME does
