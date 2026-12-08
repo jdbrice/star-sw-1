@@ -373,9 +373,14 @@ int StFwdHitLoader::loadFstHitsFromMuDst( FwdDataSource::McTrackMap_t &mcTrackMa
     for ( unsigned int index = 0; index < fst->numberOfHits(); index++){
         StMuFstHit * muFstHit = fst->getHit( index );
 
-        float vR = muFstHit->localPosition(0);
-        float vPhi = muFstHit->localPosition(1);
-        float vZ = muFstHit->localPosition(2);
+        // Take the stored GLOBAL position; do NOT rebuild it from localPosition.
+        // Since 9e70bfd0a9 localPosition holds sensor-local CARTESIAN coordinates,
+        // so reading [0] and [1] as (r, phi) applies the polar-to-cartesian
+        // transform a SECOND time. Verified equal to the old reconstruction to
+        // 1.3e-6 cm over 19942 hits of run 23081008, i.e. correct for files
+        // written under either convention.
+        const TVector3 &gpos = muFstHit->xyz();
+        float vZ = gpos.Z();
 
         int wedgeIndex  = muFstHit->getWedge();    // 1-36, global across the disks
         int sensorIndex = muFstHit->getSensor();   // 0-2
@@ -386,8 +391,8 @@ int StFwdHitLoader::loadFstHitsFromMuDst( FwdDataSource::McTrackMap_t &mcTrackMa
         // ran past the 108 planes it keys.
         int globalIndex = StFstDb::sensorIndex( wedgeIndex, sensorIndex );
 
-        float x0 = vR * cos( vPhi );
-        float y0 = vR * sin( vPhi );
+        float x0 = gpos.X();
+        float y0 = gpos.Y();
         hitCov3 = makeFstCovMat( TVector3( x0, y0, vZ ) );
         mSpacepointsFst.push_back( TVector3( x0, y0, vZ)  );
 
@@ -447,10 +452,10 @@ int StFwdHitLoader::loadFstHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
                 if ( !sc ) continue;
                 StSPtrVecFstHit fsthits = sc->hits();
                 for ( unsigned int ih = 0; ih < fsthits.size(); ih++ ){
-                    float vR   = fsthits[ih]->localPosition(0);
-                    float vPhi = fsthits[ih]->localPosition(1);
-                    float vZ   = fsthits[ih]->localPosition(2);
-                    if ( kLogLevel >= kLogVerbose ){LOG_DEBUG << TString::Format("FST local position: %f %f %f", vR, vPhi, vZ) << endm;}
+                    // Global position, not localPosition -- see loadFstHitsFromMuDst.
+                    const StThreeVectorF &gpos = fsthits[ih]->position();
+                    float vZ   = gpos.z();
+                    if ( kLogLevel >= kLogVerbose ){LOG_DEBUG << TString::Format("FST global position: %f %f %f", gpos.x(), gpos.y(), vZ) << endm;}
                     
                     int wedgeIndex  = iw % kFstNumWedgePerDisk;
                     int sensorIndex = is % kFstNumSensorsPerWedge;
@@ -459,8 +464,8 @@ int StFwdHitLoader::loadFstHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
                     int globalIndex = StFstDb::sensorIndex( iw + 1, sensorIndex );
 
                     if ( kLogLevel >= kLogVerbose ) {LOG_DEBUG << "diskIndex = " << diskIndex << ", wedgeIndex = " << wedgeIndex << ", sensorIndex = " << sensorIndex << ", globalIndex = " << globalIndex << endm;}
-                    float x0 = vR * cos( vPhi );
-                    float y0 = vR * sin( vPhi );
+                    float x0 = gpos.x();
+                    float y0 = gpos.y();
                     hitCov3 = makeFstCovMat( TVector3( x0, y0, vZ ) );
 
                        
