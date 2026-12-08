@@ -18,6 +18,17 @@
 #     C12/C13/C14 all need -- it goes early.
 #   * #86 is stacked on #41; #87 is stacked on #86 and #49.
 
+# --- GEOMETRY BASE.  NOT ours (Jason's / Yuri's), and in the list anyway,
+# --- because it is the ONLY upstream source of the y2022c tag -- FSTMv2m ->
+# --- FstmGeoM, 13 <Misalign> tags, fstmconfig=2 -- and every generator macro
+# --- now generates on y2022c.  Without it the bench cannot build that geometry
+# --- at all and can only reconstruct a y2022c sample from a prebuilt fGeom
+# --- cache.  MEASURED 2026-12-08: star/geometry-updates-fwd IS refs/pull/28/head
+# --- (both 8f1a500602, 2026-11-30), it is 35 ahead / 117 behind star/main, and
+# --- it merges onto star/main with ZERO conflicts.  It was previously dismissed
+# --- in this file as "not ours / ancient"; it is neither.
+geometry-updates-fwd             # 28
+
 # --- early BFC / DAQ: nothing depends on it, and everything downstream was
 # --- measured 7.6% short without it
 fwd-stgc-daq-crc-soft-error      # 81
@@ -102,5 +113,5 @@ fwd-werror-setcalibmode          # 75
 #     There is no StFttSimHitMaker on it, or anywhere -- the class sim.C's
 #     UseFttSimHitMaker toggle names does not exist.
 #   fwd-fst-volumeid-geant4star    #78, went to a release branch, not main
-#   geometry-updates-fwd, FcsShowerAnaJustPoint, FwdTracking012718b,
+#   FcsShowerAnaJustPoint, FwdTracking012718b,
 #   FwdTracking20180313b           not ours / ancient

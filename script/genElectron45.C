@@ -119,7 +119,8 @@ void genElectron45(int nevents = 20, int seed = 1, float phiDeg = 43.0,
            "genElectron45: tag=%s sdt=%s misalign=%d\n"
            "genElectron45: eta=[%.3f,%.3f] -> r=[%.2f,%.2f] cm at z=150.0 (disk1 front)\n"
            "genElectron45:                     r=[%.2f,%.2f] cm at z=180.6 (disk3 back)\n"
-           "genElectron45: inner silicon is r 5.0-16.5 cm; stay inside it at BOTH ends\n",
+           "genElectron45: FST silicon is r 5.0-16.5 (inner) + 16.5-28.0 (outer) cm;\n"
+           "genElectron45:   both radii above must sit inside 5.0-28.0 at BOTH z ends\n",
            nevents, seed, phiDeg, minPhi, maxPhi, fzdFilename.Data(), tag, sdt, misalign,
            etaMin, etaMax,
            150.0 * tan(thMin), 150.0 * tan(thMax),
