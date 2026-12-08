@@ -170,7 +170,21 @@ TString _sdt = "sdt20211112.000004";
 // the checkout, so the default silently followed whatever it last pointed at --
 // and a fresh checkout (the integration bench, for instance) has no such file
 // at all.
-TString _geomCache = "/gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.dev2022sm.misalign1.sdt20211112.000004.root";
+// CACHE CHANGED 2026-12-08 to the .prewedgeflip one, to match the default input.
+// ele45.dev2022sm.vz0.run1.fzd was generated 2026-10-24 18:00; FstmConfig.xml made
+// FSTMv1sm select fstmconfig=2 at 2026-10-25 10:08 and the non-prewedgeflip cache
+// was rebuilt at 11:08, i.e. AFTER the mirror -- so pairing them put the sample on
+// one mounting phase and the cache on the other.  TrackFitter.h's mounting check
+// (fcstrk11 only, NOT in main or in the merged bench) is the thing that catches
+// this: "FST geometry and StFstDb disagree about the wedge mounting".  Measured
+// there: this cache with config 2 is 0/108 mismatches, the prewedgeflip cache with
+// config 2 is 108/108, and the prewedgeflip cache with config 1 is 0/108.
+// So the consistent triple for the CURRENT default input is
+// prewedgeflip + FstmConfig 1, and that is what is set here.
+// WHEN THE y2022c SAMPLES EXIST, all three move together: input -> ele45.y2022c.*,
+// cache -> an fGeom.y2022c.misalign1.sdt20211112.000004.root that still has to be
+// BUILT (only a misalign0 y2022c cache is on disk), and FstmConfig -> 2.
+TString _geomCache = "/gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.dev2022sm.misalign1.sdt20211112.000004.prewedgeflip.root";
 
 // Refuse to run when the cache's filename disagrees with _sdt.  The name is the
 // only record of which lane a cache was built for, so this is the only check

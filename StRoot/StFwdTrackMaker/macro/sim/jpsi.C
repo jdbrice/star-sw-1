@@ -141,7 +141,12 @@ void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = tru
 
   gROOT->ProcessLine(".L bfc.C");
   {
-    TString simple = "sdt20211016 y2024 geant gstar usexgeom agml ";
+    // TAG/LANE CHANGED 2026-12-08: was "sdt20211016 y2024".  y2024 is FSTMv1 ->
+    // FstmGeo.xml with ZERO <Misalign> tags, and sdt20211016 is the UNALIGNED lane
+    // (and unusable with the FST slow sim at all -- Calibrations/fst/fstPedNoise has
+    // no entry at 2021-10-16, so StFstDbMaker returns StFATAL and the loop dies on
+    // event 0 while the process still exits 0).  See macro/sim/gen.C's genGeomTag.
+    TString simple = "sdt20211112.000004 y2022c geant gstar usexgeom agml misalign ";
     bfc(0, simple );
   }
 
@@ -183,7 +188,8 @@ void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = tru
   //
   // Setup geometry and set starsim to use agusread for input
   //
-  geometry("y2024");   // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
+  geometry("y2022c");  // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
+                       // TAG CHANGED 2026-12-08 with the bfc line above; must match it.
   command("gkine -4 0");
   command("gfile o jpsi.fzd");
 

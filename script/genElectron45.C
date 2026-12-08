@@ -34,7 +34,16 @@
 // Pass tag="y2024", sdt="20240622", misalign=0 to reproduce the old ideal-FST
 // behaviour.
 void genElectron45(int nevents = 20, int seed = 1, float phiDeg = 45.0,
-                   const char* tag = "dev2022sm", const char* sdt = "20211112.000004",
+                   // TAG CHANGED 2026-12-08: was "dev2022sm".  FstmConfig.xml made
+                   // FSTMv1sm select fstmconfig=2 on 2026-10-25, so dev2022sm can no
+                   // longer build the pre-mirror geometry the old samples were made on
+                   // -- and y2022c is the tag that pairs the survey (FSTMv2m ->
+                   // FstmGeoM, 13 Misalign tags) with Flemming's as-installed wedge
+                   // mounting, which is what StFstDb::fstmConfig() defaults to.  See
+                   // macro/sim/gen.C's genGeomTag note.  y2022c has an xgeometry case
+                   // (xgeometry.age:2547); ft2022c and dev2026 do NOT and cannot
+                   // generate.
+                   const char* tag = "y2022c", const char* sdt = "20211112.000004",
                    int misalign = 1) {
     gROOT->LoadMacro("StRoot/StFwdTrackMaker/macro/sim/gen.C");
 

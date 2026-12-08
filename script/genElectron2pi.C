@@ -20,7 +20,11 @@
 // bfc option is what makes AgPosition read the tables at all, and sdt picks
 // which tables. See genElectron45.C's header for the full variant map.
 void genElectron2pi(int nevents = 4000, int seed = 1, int numPerEvent = 1,
-                    const char* tag = "dev2022sm", const char* sdt = "20211112.000004",
+                    // TAG CHANGED 2026-12-08: was "dev2022sm"; see genElectron45.C and
+                    // macro/sim/gen.C's genGeomTag note.  dev2022sm cannot build the
+                    // pre-mirror geometry any more (FstmConfig.xml, 2026-10-25), and
+                    // y2022c is survey + as-installed mounting with an xgeometry case.
+                    const char* tag = "y2022c", const char* sdt = "20211112.000004",
                     int misalign = 1) {
     gROOT->LoadMacro("StRoot/StFwdTrackMaker/macro/sim/gen.C");
 

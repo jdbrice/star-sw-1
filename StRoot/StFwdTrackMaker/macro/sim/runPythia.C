@@ -239,7 +239,12 @@ void runPythia( Int_t nevents=100, Int_t run=1, char* particle="JPsi", float vz=
   //
   //geometry("fwddev1a");
   //geometry("ftsref6a");
-  geometry("y2023");
+  // TAG CHANGED 2026-12-08: was y2023, which uses FSTM config FSTMv1 -> FstmGeo.xml
+  // and has ZERO <Misalign> tags, so no pythia sample could ever carry the FST
+  // survey.  y2022c is FSTMv2m -> FstmGeoM (13 Misalign tags) with Flemming's
+  // as-installed wedge mounting, i.e. the phase StFstDb::fstmConfig() defaults to.
+  // See macro/sim/gen.C's genGeomTag note.
+  geometry("y2022c");
   //geometry("sitrver0");
   command("gkine -4 0");
   command(Form("gfile o pythia_%s_vz%d_run%d.fzd",particle,int(vz),run));

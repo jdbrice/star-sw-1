@@ -203,8 +203,11 @@ void Kinematics()
 }
 // ----------------------------------------------------------------------------
 void lambda( Int_t nevents = 10, Int_t rngSeed = 20261109,
-             TString mode = "gun", TString sdt = "sdt20240622",
-             TString geomtag = "y2024" )
+             // TAG/LANE CHANGED 2026-12-08: were sdt20240622 + y2024.  y2024 is
+             // FSTMv1 -> FstmGeo.xml, ZERO <Misalign> tags, so the FST survey could
+             // never reach a lambda sample.  See macro/sim/gen.C's genGeomTag note.
+             TString mode = "gun", TString sdt = "sdt20211112.000004",
+             TString geomtag = "y2022c" )
 {
   gMode = mode;
   if ( gMode != "gun" && gMode != "ps" ) {

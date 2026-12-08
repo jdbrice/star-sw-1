@@ -51,8 +51,17 @@ TString primaryName = "sim.root";
 // y2024 AGML is still on the other phase. Do not change this back without
 // checking that error is absent from the reco log.
 //
-// dev2022sm is NOT an option here: it is the SIMPLIFIED geometry and produces
-// no FST g2t hits at all, so a sample generated on it has nothing to track.
+// dev2022sm is NOT an option here, for two reasons -- but NOT for the one this
+// comment used to give.  CORRECTED 2026-12-08: the claim that it "produces no FST
+// g2t hits at all" is simply wrong, measured on ele45.dev2022sm.vz0.run1.fzd:
+// StFstSlowSimMaker reports 1-9 g2t hits per event over 20 events, 54 raw hits in
+// all.  FSTMv1sm carries simu="2" in FstConfig.xml, so the silicon is sensitive.
+// The real reasons are: (1) it is the SIMPLIFIED geometry, so the material budget
+// is not the detector's; and (2) since FstmConfig.xml made FSTMv1sm select
+// fstmconfig=2 on 2026-10-25, dev2022sm cannot build the pre-mirror phase at all,
+// so the tag now names two different geometries depending on when you built it --
+// which is how ele45.dev2022sm (generated 2026-10-24 18:00, pre-mirror) came to be
+// paired with a cache rebuilt an hour after the mirror.
 TString genGeomTag = "y2022c";
 TString genSdt     = "sdt20211112.000004";
 
