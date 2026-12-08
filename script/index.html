@@ -415,7 +415,52 @@ root -l 'plotDilep.C()'
   <tr><td><code>runpico3</code></td>
       <td>csh: pico analysis for data (superseded by runpico_uni)</td>
       <td><a href="runpico3">view</a></td></tr>
+  <tr><td><code>runEle43y2022c</code></td>
+      <td>csh: one y2022c electron-gun job, generate <i>and</i> reconstruct.
+          Generates in the tree given as <code>GENTREE</code> (needs the y2022c
+          tag) and reconstructs in <code>RECOTREE</code> (needs
+          <code>fttSlowSim</code> and PR&nbsp;#90), because no single tree has
+          both. Gun is phi&nbsp;43&nbsp;deg, eta&nbsp;2.65&ndash;3.85, which
+          crosses all three FST disks &mdash; so efficiency below 100% is the
+          tracker, not acceptance. Aborts if the chain loaded no library from
+          <code>RECOTREE</code>.</td>
+      <td><a href="runEle43y2022c">view</a></td></tr>
+  <tr><td><code>runblind</code></td>
+      <td>csh: one arm of the forward blind regression test on one real-data
+          MuDst &mdash; <code>fwdBlindRegress.sh</code> made condor-safe. Same
+          fixed argument list, which is the test's definition; macros come from
+          <code>MACTREE</code> (default fcstrk11) and libraries from
+          <code>TREE</code>. Aborts if the chain loaded no library from
+          <code>TREE</code>.</td>
+      <td><a href="runblind">view</a></td></tr>
+  <tr><td><code>makeSubmitEle43.sh</code></td>
+      <td>zsh: regenerates <code>condor/submit_ele43_y2022c_ptscan.txt</code>
+          (48 jobs, pt 0.1&ndash;3.0) and
+          <code>condor/submit_blind_runs_pr90.txt</code> (21 jobs, 7 runs). The
+          file lists and the pt grid are the campaigns' definition, so they are
+          generated rather than hand-edited.</td>
+      <td><a href="makeSubmitEle43.sh">view</a></td></tr>
 </table>
+
+<p><b>Two traps these job scripts exist to avoid, both silent:</b></p>
+<ul>
+  <li>Nothing in the STAR environment puts a checkout's own
+      <code>.$STAR_HOST_SYS/lib</code> on the loader path, and symlinking
+      <code>StRoot</code> and <code>.$STAR_HOST_SYS</code> into a scratch
+      directory does not do it. Without an explicit
+      <code>LD_LIBRARY_PATH</code>, root4star runs <b>$STAR's DEV libraries</b>
+      while sitting in your tree. Measured 2026-12-08: a MuDst with the normal
+      15.3 FTT points per event and <b>zero</b> FST hits, no error anywhere.
+      Both scripts prepend the tree and then check StBFChain's per-library log
+      line, aborting rather than writing output that means nothing.</li>
+  <li>csh: a here-document with a <b>quoted</b> delimiter makes csh swallow
+      every remaining command and exit 0; an unmatched double quote in a
+      <b>comment</b> does the same; <code>noclobber</code> is set, so plain
+      <code>&gt;</code> will not overwrite; and the empty string argument for
+      root4star must be written <code>'""'</code> &mdash; the obvious nestings
+      collapse to one stray quote, after which the macro returns early and the
+      chain reports nStOK=0 with no message.</li>
+</ul>
 
 <h3>Analysis macros</h3>
 <table>

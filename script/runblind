@@ -1,0 +1,148 @@
+#!/bin/csh
+# Per-file condor job: ONE arm of the forward-tracking blind regression test on
+# ONE real-data MuDst.  The metric and the fixed argument list are
+# script/fwdBlindRegress.sh's -- this is that script made condor-safe (its own
+# version runs from the top of a checkout and writes fwd_blind_diag.root into
+# the CWD, so two jobs in one directory would overwrite each other).
+#
+#   runblind MUDST NEV OUTDIR TREE TAG
+#     MUDST  full path to the input .MuDst.root
+#     NEV    events; ask for more than the file holds and you get the file,
+#            silently -- the count really processed is echoed at the end
+#     OUTDIR where the diag file and the log are copied back to
+#     TREE   checkout to run (needs PR #90; see the LD_LIBRARY_PATH note)
+#     TAG    short label for this campaign, used in the output filenames
+#     GEOM   optional: absolute path to the cached geometry, staged as
+#            fGeom.root.  Defaults to the Run 22 cache.  The cache OVERRIDES the
+#            run's own DB timestamp, so the wrong one is silent, never an error
+#            -- Run 24 needs fGeom.y2024.sdt20240622.root instead.
+#     MACTREE optional: checkout the MACROS come from, default fcstrk11.  The
+#            macros are not upstream -- star/main has no fwd_afterburner*.C at
+#            all and no script/fwdBlindRegress.C -- so on the bench the
+#            libraries and the macros must come from different trees, the same
+#            split runEle43y2022c makes for sim.C.
+#
+# THE ARGUMENT LIST BELOW IS THE TEST'S DEFINITION.  It is byte-identical to
+# script/fwdBlindRegress.sh and must stay that way or the comparison against
+# blind_base417.diag.root means nothing.  The one argument that must never vary
+# is fttNoAdd=true: the FTT hits are FOUND but never ADDED, which is what makes
+# an excess at zero track-to-hit distance impossible to buy with background.
+# Mean chi2 can be bought, and is -- never regress on chi2 alone.
+
+set nonomatch
+
+set mudst=$1
+set nev=$2
+set outdir=$3
+set tree=$4
+set tag=$5
+set geom=$6
+set mactree=$7
+
+if ( "$tag" == "" ) set tag = blind
+if ( "$mactree" == "" ) set mactree = /star/u/akio/fcstrk11/star-sw-fwd
+if ( "$geom" == "" ) set geom = /gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.dev2022sm.misalign1.sdt20211112.000004.root
+
+set base = `basename $mudst .MuDst.root`
+
+echo "runblind: mudst=$mudst"
+echo "runblind: nev=$nev outdir=$outdir tree=$tree tag=$tag base=$base"
+
+if ( ! -e $mudst ) then
+    echo "FATAL: input not found: $mudst"
+    exit 1
+endif
+
+mkdir -p $outdir/diag $outdir/log
+
+set wdir=${SCRATCH}/${tag}.${base}
+mkdir -p $wdir
+cd $wdir
+
+ln -sf $tree/StRoot .
+ln -sf $tree/.${STAR_HOST_SYS} .
+if ( -e $tree/StarDb ) ln -sf $tree/StarDb .
+
+# Geometry cache.  The cache OVERRIDES the run's own DB timestamp, so staging
+# the wrong one is silent rather than an error.  fGeom.root is Run 22; Run 24
+# needs fGeom.y2024.sdt20240622.root.
+# Named by absolute path, not taken from the tree: fGeom.root in a checkout is
+# itself a symlink onto gpfs, and the bench has none at all.  noclobber is set in
+# the STAR environment, so remove before copying.
+if ( ! -e $geom ) then
+    echo "FATAL: geometry cache not found: $geom"
+    exit 1
+endif
+rm -f fGeom.root
+/bin/cp $geom fGeom.root
+echo "runblind: staged geometry $geom"
+
+# Per-run FTT time anchors: StFttDbMaker::loadDataWindows() reads
+# fttDataWindow/fttDataWindow.<run>.txt relative to the working directory and
+# prefers it over the DB entry.  Without this the job falls back to the global
+# window without saying so -- and this test runs fttTimeCutMode=0, the per-VMM
+# windows, so that fallback would change what is being measured.
+if ( -d $mactree/fttDataWindow ) ln -sf $mactree/fttDataWindow .
+
+set macro = $mactree/StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C
+if ( ! -e $macro ) then
+    echo "FATAL: $macro not found"
+    exit 1
+endif
+rm -f fwd_afterburner_db.C
+/bin/cp $macro .
+
+# See runEle43y2022c for why this is set by hand: nothing in the STAR
+# environment puts a checkout's own .$STAR_HOST_SYS/lib on the loader path, so a
+# job that does not prepend it runs $STAR's DEV libraries while sitting in the
+# tree.  It is silent, and it is exactly what makes a regression arm meaningless.
+setenv LD_LIBRARY_PATH ${tree}/.${STAR_HOST_SYS}/lib:${LD_LIBRARY_PATH}
+
+# Two string arguments for root4star.  csh will not pass a backslash-escaped
+# quote inside a double-quoted word, so both are built by switching quote types.
+# The empty string is '""' -- the obvious nestings collapse to a single stray
+# quote, which does not error: root4star takes the mangled argument list, the
+# macro returns early, and the chain reports nStOK=0 with no message at all.
+set mq = '"'${mudst}'"'
+set eq = '""'
+
+echo "runblind: running the afterburner"
+root4star -l -b -q "fwd_afterburner_db.C($mq,$nev,0,0,$eq,false,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" |& tee blind.log
+
+# Did the chain use THIS tree's libraries?
+set nlocal = `tr -d '\000' < blind.log | grep -c "$tree/.${STAR_HOST_SYS}/lib"`
+echo "runblind: libraries loaded from tree = $nlocal"
+if ( $nlocal < 1 ) then
+    echo "FATAL: the chain loaded NO library from $tree -- it ran \$STAR's DEV"
+    echo "       libraries, so this arm does not test this tree."
+    /bin/cp blind.log $outdir/log/${tag}.${base}.log
+    exit 1
+endif
+
+# Confirm the arm ran with the cut it claims rather than trusting the arguments.
+tr -d '\000' < blind.log | grep -E "fttTimeCutMode:|per-VMM time anchors" | head -2
+
+if ( ! -e fwd_blind_diag.root ) then
+    echo "FATAL: fwd_blind_diag.root was not produced"
+    /bin/cp blind.log $outdir/log/${tag}.${base}.log
+    exit 1
+endif
+/bin/cp fwd_blind_diag.root $outdir/diag/${tag}.${base}.diag.root
+/bin/cp blind.log $outdir/log/${tag}.${base}.log
+
+# The chain stops at EOF silently, so asking for more events than the file holds
+# looks exactly like a successful full run.  Say what was really processed --
+# a comparison against a baseline of a different length is void.
+set ngot = `tr -d '\000' < blind.log | grep -c "StFttClusterPointMaker made"`
+echo "runblind: events processed = $ngot  (asked for $nev)"
+
+# Per-job number, so one bad file is visible in its own log instead of only in
+# the merged total.
+if ( -e $mactree/script/fwdBlindRegress.C ) then
+    /bin/cp $mactree/script/fwdBlindRegress.C .
+    set dq = '"'fwd_blind_diag.root'"'
+    root4star -l -b -q "fwdBlindRegress.C($dq)" |& tee regress.log
+    /bin/cp regress.log $outdir/log/${tag}.${base}.regress.log
+endif
+
+echo "runblind: done $base"
