@@ -87,7 +87,13 @@ void runSimFlat( Int_t nevents=1000, Int_t run=1,
 		 char* pid="ele", float e=0.0, float pt=1.5, float vz=0.0, int npart=1,
 		 int ecal=1, int print=0, bool fieldOff=false){
   gROOT->ProcessLine(".L bfc.C");{
-    TString simple = "sdt20211016 y2024 geant gstar agml usexgeom";
+    // TAG/LANE CHANGED 2026-12-08: was "sdt20211016 y2024".  y2024 is FSTM config
+    // FSTMv1 -> FstmGeo.xml with ZERO <Misalign> tags, so no sample on it ever
+    // carried the FST survey; sdt20211016 is the UNALIGNED lane and is unusable
+    // with the FST slow sim besides (Calibrations/fst/fstPedNoise has no entry at
+    // 2021-10-16, so StFstDbMaker returns StFATAL, the loop dies on event 0, and
+    // the process still exits 0).  See macro/sim/gen.C's genGeomTag note.
+    TString simple = "sdt20211112.000004 y2022c geant gstar agml usexgeom misalign";
     if (fieldOff) simple += " FieldOff";  // BFC MagF tag: zero field for GEANT transport
     bfc(0, simple );
   }
@@ -124,7 +130,8 @@ void runSimFlat( Int_t nevents=1000, Int_t run=1,
 
   // Setup geometry and set starsim to use agusread for input
   if (fieldOff) field = 0.0;
-  geometry("y2024");   // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
+  geometry("y2022c");  // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
+                       // TAG CHANGED 2026-12-08 with the bfc line above; must match it.
   command("gkine -4 0");
   if(e>0.0){
       command(Form("gfile o %s.e%d.vz%d.run%d.fzd",pid,(int)e,(int)vz,run));

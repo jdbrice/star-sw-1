@@ -504,6 +504,24 @@ root -l 'plotDilep.C()'
 at the top (WORKDIR, DATADIR, CONTAINER path). Edit once when setting up for a different user or cluster.
 </div>
 <ul style="margin: 8px 0 0 18px; line-height: 1.8; font-size: 0.9em;">
+  <li><strong>Geometry tag is y2022c as of 2026-12-08.</strong> Every generator script here
+      generates on <code>y2022c</code>, and new <code>.fzd</code> goes under
+      <code>/gpfs01/star/pwg_tasks/FwdCalib/akio/y2022c/</code> (<code>particle/</code>,
+      <code>pythia/</code>, one subdirectory per configuration, e.g.
+      <code>particle/ele.pt1.5.phi43.vz0</code>). It is the only tag with both the FST
+      survey and Flemming's as-installed wedge mirror: FSTMv2m &rarr; FstmGeoM, 13
+      <code>&lt;Misalign&gt;</code> tags, <code>fstmconfig=2</code>, the phase
+      <code>StFstDb::fstmConfig()</code> defaults to. <code>y2022</code>/<code>y2023</code>/<code>y2024</code>/<code>y2025</code>
+      are FSTMv1 &rarr; FstmGeo.xml with <em>zero</em> Misalign tags and never carried the
+      survey; <code>dev2022sm</code> does, but since 2026-10-25 cannot build the pre-mirror
+      phase, so that tag now names two different geometries depending on build date.
+      Traps: <code>y2022c</code> exists only in fcstrk11, not the merged bench, so
+      generation must run against this tree; <code>ft2022c</code> and <code>dev2026</code>
+      have no xgeometry case and <em>cannot generate</em> &mdash; reco/TGeo only.</li>
+  <li>A y2022c sample needs a y2022c cache,
+      <code>fGeom.y2022c.misalign1.sdt20211112.000004.root</code>. Only a
+      <code>misalign0</code> y2022c cache is on disk, so build the misalign1 one before
+      reconstructing.</li>
   <li>Use the TYPE name as OUTDIR for particle/Pythia to keep <code>1.N.match.root</code> outputs in separate directories.</li>
   <li><code>fGeom.root</code> geometry cache must be present in WORKDIR for afterburner jobs.
       Build with: <code>root4star -b -q -l StRoot/StFwdTrackMaker/macro/build_geom.C</code></li>

@@ -126,7 +126,15 @@ void runPythia( Int_t nevents=10, Int_t run=1, char* particle="JPsi", float vz=0
   cout<<"Random seed : "<<run<<endl;
 
   gROOT->ProcessLine(".L bfc.C");{
-    TString simple = "y2022 geant gstar agml usexgeom ";
+    // TAG/LANE CHANGED 2026-12-08.  This said "y2022" while the DETP GEOM call
+    // below said "dev2022" -- two different geometries in one job, and neither
+    // carried the FST survey: both are FSTM config FSTMv1 -> FstmGeo.xml, which
+    // has ZERO <Misalign> tags.  There was also no sdt, so generation read
+    // whatever DB lane today's date happened to select.  y2022c is FSTMv2m ->
+    // FstmGeoM (13 Misalign tags) with fstmconfig=2, the as-installed wedge
+    // mounting that StFstDb::fstmConfig() defaults to, and "misalign" is what
+    // makes AgPosition actually read the survey tables.  See macro/sim/gen.C.
+    TString simple = "sdt20211112.000004 y2022c geant gstar agml usexgeom misalign ";
     if (fieldOff) simple += "FieldOff ";  // BFC MagF tag: zero field for GEANT transport
     bfc(0, simple );
   }
@@ -246,7 +254,9 @@ void runPythia( Int_t nevents=10, Int_t run=1, char* particle="JPsi", float vz=0
   //
   //geometry("fwddev1a");
   //geometry("ftsref6a");
-  geometry(fieldOff ? "dev2022 field=0" : "dev2022 field=-5.0");   // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
+  // TAG CHANGED 2026-12-08: was "dev2022", which did NOT match the "y2022" the bfc
+  // line above used. It must be the same tag as that line.
+  geometry(fieldOff ? "y2022c field=0" : "y2022c field=-5.0");   // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
   //geometry("sitrver0");
   command("gkine -4 0");
   command(Form("gfile o pythia.%s.vz%d.run%d.fzd",particle,int(vz),run));
