@@ -320,7 +320,19 @@ class StFwdTrackMaker : public StMaker {
      *  @param double max: maximum for the criteria, meaning depends on specific crit2
      */
     void setCrit2( std::string name, double min, double max ){
-      for ( auto p : mFwdConfig.childrenOf( "TrackFinder.Iteration.SegmentBuilder" ) ){
+      // MEASURED 2026-12-08: this searched "TrackFinder.Iteration.SegmentBuilder"
+      // while the tracker reads "TrackFinder.Iteration[0].SegmentBuilder"
+      // (FwdTracker.h, doSeedFindingOnHitmapSubset).  The unindexed path matches
+      // nothing, the loop body never runs, and the function returns without a
+      // warning -- so every setCrit2() call anyone has ever made from a macro was
+      // a silent no-op.  Proven by setting Crit2_DeltaRho to (-50,50) and to
+      // (-3.1,0.3) through this function and getting byte-identical efficiency
+      // tables both times; setting the indexed path directly changed the result.
+      // Fall back to the unindexed path so a hand-written config that really does
+      // use <TrackFinder><SegmentBuilder> still works.
+      std::string sbPath = "TrackFinder.Iteration[0].SegmentBuilder";
+      if ( false == mFwdConfig.exists( sbPath ) ) sbPath = "TrackFinder.SegmentBuilder";
+      for ( auto p : mFwdConfig.childrenOf( sbPath ) ){
         auto nName = mFwdConfig.get<std::string>( p + ":name", "DNE" );
         if (nName == name) {
           LOG_DEBUG << "Setting Crit2=" << nName << " (min=" << min << ", max=" << max << ")" << endm;
@@ -329,8 +341,11 @@ class StFwdTrackMaker : public StMaker {
           return;
         }
       } // loop on existing crit2
-      // if we got here then the crit did not exist
-
+      // Only reached when the loop found no match: the success path returns above.
+      // A silent miss is indistinguishable from a cut that had no effect, which is
+      // exactly how this bug survived.
+      LOG_WARN << "setCrit2: no criterion named '" << name << "' under " << sbPath
+                 << " -- cut NOT applied" << endm;
     }
 
     /** @brief Sets a criteria value in the config for 3-hit criteria
@@ -339,7 +354,10 @@ class StFwdTrackMaker : public StMaker {
      *  @param double max: maximum for the criteria, meaning depends on specific crit2
      */
     void setCrit3( std::string name, double min, double max ){
-      for ( auto p : mFwdConfig.childrenOf( "TrackFinder.Iteration.ThreeHitSegments" ) ){
+      // Same unindexed-path bug as setCrit2 above; same fix.
+      std::string thPath = "TrackFinder.Iteration[0].ThreeHitSegments";
+      if ( false == mFwdConfig.exists( thPath ) ) thPath = "TrackFinder.ThreeHitSegments";
+      for ( auto p : mFwdConfig.childrenOf( thPath ) ){
         auto nName = mFwdConfig.get<std::string>( p + ":name", "DNE" );
         if (nName == name) {
           LOG_DEBUG << "Setting Crit3=" << nName << " (min=" << min << ", max=" << max << ")" << endm;
@@ -348,7 +366,9 @@ class StFwdTrackMaker : public StMaker {
           return;
         }
       } // loop on existing crit3
-      // if we got here then the crit did not exist
+      // Only reached when the loop found no match: the success path returns above.
+      LOG_WARN << "setCrit3: no criterion named '" << name << "' under " << thPath
+                 << " -- cut NOT applied" << endm;
     }
 
 };
