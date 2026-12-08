@@ -29,6 +29,14 @@
 # --- in this file as "not ours / ancient"; it is neither.
 geometry-updates-fwd             # 28
 
+# --- FIRST of ours, and it belongs first: without it the tracker reads every
+# --- FST hit position in the wrong convention (cartesian localPosition read as
+# --- polar), so EVERY efficiency number measured on this bench before it lands
+# --- is measured through garbled hits -- 27.0% vs 100.0% on the ele43/y2022c
+# --- closure sample.  One file, +16/-11, 1 ahead / 0 behind star/main, and it
+# --- merges clean with #89, which touches the same file for the planar decode.
+fwd-fst-hit-position-convention  # 90
+
 # --- early BFC / DAQ: nothing depends on it, and everything downstream was
 # --- measured 7.6% short without it
 fwd-stgc-daq-crc-soft-error      # 81
