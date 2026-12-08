@@ -59,6 +59,51 @@ bool RunPicoDstMaker = false;
 // mFstSensorPlanes[0].  sim() refuses the combination.
 bool UseSpacePoints = true;
 
+// FTT time cut, and it MUST NOT be left at the StFttClusterMaker default in
+// simulation.  MEASURED 2026-12-08: at kSimSlow the chain made 25-35 StFttRawHit
+// per event and then ZERO clusters and ZERO points, in all 20 events of the
+// ele45 sample -- the FTT contributed nothing to tracking and nobody noticed,
+// because no maker prints a cluster count and the job still exits 0.
+//
+// Cause: StFttClusterMaker::mTimeCutMode defaults to 0 = kTimeCutModeDB, which
+// asks StFttDb for a window and compares it against StFttRawHit::time(), the
+// CALIBRATED bcid delta.  That field is written only by StFttHitCalibMaker
+// (chain word FttHitCalib), which is not in any simulation chain, and
+// StFttSlowSimMaker builds its hits with bcid 0, tb 0, bcidDelta 0 and never
+// calls setTime().  So every simulated hit is tested on an uncalibrated time
+// against a window derived from Run-22 data, and the window rejects all of them.
+//
+// kTimeCutModeAcceptAll is the only correct mode for simulated hits: there is no
+// calibrated time to cut on.  StFttSimMaker/macro/testFttSlowSim.C already does
+// exactly this -- the knowledge existed, sim.C just never applied it.
+int FttTimeCutMode = 1;      // 0=DB 1=AcceptAll 2=CalibratedTime 3=Timebin
+int FttTimeCutMin  = -9999;  // used only by modes 2 and 3
+int FttTimeCutMax  =  9999;
+
+// FST wedge mounting parity, and this one costs TRACKS, not just hits.
+//
+// StFstDb::setFstmConfig picks which face of its disk each wedge is mounted on:
+//   kFstmPreMirror   (1)  AGML wholewedge 1.0 -- every sample generated on
+//                         FSTMv1/v1s/v1m/v1sm, i.e. y2022..y2025, dev2021,
+//                         dev2022, dev2022m, dev2022sm, dev2026.  ALL EXISTING MC.
+//   kFstmAsInstalled (2)  AGML wholewedge 2.0, the real detector.  What DATA and
+//                         y2022c/ft2022c samples need.  StFstDb's DEFAULT.
+//
+// The default is deliberately the real detector, so a simulation macro that says
+// nothing reconstructs MC with the DATA parity -- which is what this macro did.
+//
+// MEASURED 2026-12-08 on ele45.dev2022sm, 20 events: every slow-path FST hit came
+// out mirrored about its disk centre.  Inner sensor, wedge at phi 45 deg:
+//     GEANT crossed at z = 153.492 / 163.506 / 180.523   (real FTUS nodes)
+//     the hit was written at 150.008 / 166.990 / 177.039 (= 2*diskCentre - truth)
+// i.e. 2 x 1.7419 cm off on all three disks, x and y exactly right -- the
+// signature StFstDb.h names for the wrong parity.  Mirrored hits do not lie on a
+// trajectory, so seeding fails: 6 of 13 in-acceptance electrons reconstructed.
+//
+// Default here is PRE-MIRROR because this macro reads .fzd MC.  A sample built on
+// y2022c/ft2022c, or real data, needs 2.
+int FstmConfig = 1;          // 1 = kFstmPreMirror (all existing MC), 2 = kFstmAsInstalled (data)
+
 bool UseCachedGeom = true;
 bool UseConstBz = false;
 bool UseZeroB = false;
@@ -308,8 +353,38 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
         }
     }
 
+    // FST wedge mounting parity.  A static on StFstDb, so it only has to be set
+    // before the first event; see the FstmConfig note at the top for what the
+    // wrong value does to the hit z and to the track efficiency.
+    gSystem->Load( "libStFstDbMaker" );
+    StFstDb::setFstmConfig( FstmConfig );
+    cout << "sim.C: StFstDb fstmConfig = " << FstmConfig
+         << ( FstmConfig == 1 ? "  (pre-mirror -- correct for every existing MC sample)"
+                              : "  (as installed -- data/y2022c parity)" ) << endl;
+
     gSystem->Load( "StFttDbMaker" );
     gSystem->Load( "libStFttSimMaker" );
+
+    // The FTT time cut.  Only kSimSlow runs StFttClusterMaker at all (kSimFast
+    // makes points directly, kSimGeant makes them from GEANT hits), so this is
+    // the only level where the cut can throw anything away -- and at the default
+    // mode it threw away everything.  See the FttTimeCutMode note at the top.
+    if ( SimLevel == kSimSlow ){
+        // BFC's FttClu word has already loaded this, but CINT needs the
+        // dictionary in hand before it will accept the cast.
+        gSystem->Load( "libStFttClusterMaker" );
+        StFttClusterMaker * fttClu = (StFttClusterMaker*) chain->GetMaker( "stgcCluster" );
+        if ( fttClu ){
+            fttClu->SetTimeCut( FttTimeCutMode, FttTimeCutMin, FttTimeCutMax );
+            cout << "sim.C: StFttClusterMaker time cut mode=" << FttTimeCutMode
+                 << " min=" << FttTimeCutMin << " max=" << FttTimeCutMax
+                 << ( FttTimeCutMode == 1 ? "  (AcceptAll -- correct for sim)" : "" )
+                 << endl;
+        } else {
+            cout << "sim.C: WARNING -- no maker named stgcCluster, FTT time cut NOT set."
+                 << endl;
+        }
+    }
 
     // At kSimGeant there is no simulator and no clustering, so the FTT points
     // have to be made by hand from the GEANT hits.  At kSimSlow the SAME maker
