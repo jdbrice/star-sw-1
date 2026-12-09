@@ -1,18 +1,28 @@
-PR text -- the forward tracker reads FST hit positions as polar, and they are cartesian
-=======================================================================================
-branch: fwd-fst-hit-position-convention   head 46fa4d1da1   (1 commit, 1 file, +16/-11)
-base:   main (f61bb79ea0, up to date, behind 0)
+PR text -- two convention bugs in the FST half of StFwdHitLoader
+===============================================================
+branch: fwd-fst-hit-position-convention   head b2def04cba   (2 commits, 1 file, +17/-12)
+base:   main (28bc412c04, behind 1 -- #81 touches StRoot/RTS only, no overlap)
 builds: cons +StFwdTrackMaker clean, no new warnings
 staged: /star/u/akio/fcstrk13/star-sw
+note:   commit 2 added 12-09 after Xihe Han reported the disk index independently;
+        if you would rather not retitle #90, the old title still fits commit 1:
+        "FWDTRK: the forward tracker reads FST hit positions in the wrong coordinate convention"
 
 
 TITLE
 -----
-FWDTRK: the forward tracker reads FST hit positions in the wrong coordinate convention
+FWDTRK: StFwdHitLoader reads the FST position and the FST disk index in the wrong convention
 
 
 BODY
 ----
+Two one-line convention bugs in the same two functions. Neither touches a cut
+value, and neither affects the data in the MuDst -- only the tracker's reading
+of it.
+
+
+### 1. The position is read as polar and it is cartesian
+
 Both FST load paths of `StFwdHitLoader` rebuild the hit position out of
 `localPosition`, reading `[0]` and `[1]` as `(r, phi)`:
 
@@ -48,8 +58,28 @@ coincident in 22 of 27 found events and 0 of 73 lost ones.
 correct for files written under either convention (equal to the old
 reconstruction to 1.3e-6 cm over 19942 hits of run 23081008).
 
-No cut value is touched. Opening `Crit2_DeltaPhi` also reaches 100%, but by
-admitting the garbled pairs; the measured `dPhi` distributions are in the commit
-message.
+Opening `Crit2_DeltaPhi` also reaches 100%, but by admitting the garbled pairs;
+the measured `dPhi` distributions are in the commit message.
+
+
+### 2. The MuDst path hands a 1-based disk to a 0-based volume id
+
+`loadFstHitsFromMuDst` passed `muFstHit->getDisk()`, which is 1-3, as
+`diskIndex+4`, so the disks entered as vid 5, 6, 7. `FwdHit.h`'s `sector_map`
+then labels them layers 1, 2, 0 -- a cyclic rotation, not a collision, so every
+layer slot stays occupied and the failure is quiet. `loadFstHitsFromStEvent`
+builds `diskIndex` from the 0-based global wedge and was always right.
+
+Reported by Xihe Han, measured on 1500 Run 24 zero-field events: 2796 primary
+tracks from the StEvent source against 1480 from the MuDst source, and the two
+agree exactly once the MuDst side emits vid 4, 5, 6. With `distance="1"` the
+rotated chain becomes disk2 -> disk1 -> disk3, whose second link spans 27.0 cm
+in z instead of 13.5, and `Crit2_DeltaRho` (-0.3, 3.1) cm then cuts it for
+r > 17.4 cm -- the whole outer sensor, 67% of the FST area. The fit was never
+affected: `_genfit_plane_index` comes from `StFstDb::sensorIndex(wedge, sensor)`
+and never sees `diskIndex`.
+
+Daniel Brandenburg made the same one-line change in `4736667a4c` on 2026-03-03,
+on the fork only; it reached no `star/*` branch.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
