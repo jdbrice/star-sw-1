@@ -332,7 +332,7 @@ int StFwdHitLoader::loadFstHitsFromMuDst( FwdDataSource::McTrackMap_t &mcTrackMa
 
         int wedgeIndex  = muFstHit->getWedge();    // 1-36, global across the disks
         int sensorIndex = muFstHit->getSensor();   // 0-2
-        int diskIndex   = muFstHit->getDisk();     // 1-3
+        int diskIndex   = muFstHit->getDisk() - 1; // getDisk() is 1-3; FwdHit's vid wants 0-2
         // StFstDb packs (wedge, sensor) the one way everything else unpacks it.
         // The helper this replaced wanted a 0-based disk and a per-disk 0-11
         // wedge, and was being handed StMuFstHit's 1-3 and 1-36, so the index
