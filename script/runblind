@@ -84,12 +84,12 @@ echo "runblind: staged geometry $geom"
 # windows, so that fallback would change what is being measured.
 if ( -d $mactree/fttDataWindow ) ln -sf $mactree/fttDataWindow .
 
-set macro = $mactree/StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C
+set macro = $mactree/StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db_debug.C
 if ( ! -e $macro ) then
     echo "FATAL: $macro not found"
     exit 1
 endif
-rm -f fwd_afterburner_db.C
+rm -f fwd_afterburner_db_debug.C
 /bin/cp $macro .
 
 # See runEle43y2022c for why this is set by hand: nothing in the STAR
@@ -107,7 +107,7 @@ set mq = '"'${mudst}'"'
 set eq = '""'
 
 echo "runblind: running the afterburner"
-root4star -l -b -q "fwd_afterburner_db.C($mq,$nev,0,0,$eq,false,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" |& tee blind.log
+root4star -l -b -q "fwd_afterburner_db_debug.C($mq,$nev,0,0,$eq,false,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" |& tee blind.log
 
 # Did the chain use THIS tree's libraries?
 set nlocal = `tr -d '\000' < blind.log | grep -c "$tree/.${STAR_HOST_SYS}/lib"`

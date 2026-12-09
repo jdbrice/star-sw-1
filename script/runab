@@ -119,7 +119,7 @@ cd $SCRATCH
 # top of $dir. There used to be an untracked copy there; it silently went stale
 # (it was 4 commits behind when last used) and then disappeared entirely, which
 # would have failed every job at this line. StRoot/... is the one git tracks.
-set macro = $dir/StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C
+set macro = $dir/StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db_debug.C
 if ( ! -e $macro ) then
     echo "FATAL: $macro not found"
     exit 1
@@ -163,7 +163,7 @@ ls -la
 # Full output is far too big to keep, but discarding it entirely made silent fallbacks
 # invisible -- no StFttDb line survived anywhere, so a job running on hardcoded geometry
 # looked identical to one running on the DB. Keep a filtered summary instead.
-root4star -l -b -q fwd_afterburner_db.C'("'$base'",'$maxevt',0,0,"",'$alignArg',false,'$gapArg','$fstmArg','$magfield','$fttmArg','$ftttc',true,450.,'$ftlo','$fthi','$dgtype','$dgNoAddArg','$dgMixArg')' |& tr -d '\000' | grep -aE "StFttDb|quadrant offsets|falling back|FTT chamber planes|geometry source|Cannot access|FATAL|Assertion|Run number from 1st event|GMT date" > fwd_key.log
+root4star -l -b -q fwd_afterburner_db_debug.C'("'$base'",'$maxevt',0,0,"",'$alignArg',false,'$gapArg','$fstmArg','$magfield','$fttmArg','$ftttc',true,450.,'$ftlo','$fthi','$dgtype','$dgNoAddArg','$dgMixArg')' |& tr -d '\000' | grep -aE "StFttDb|quadrant offsets|falling back|FTT chamber planes|geometry source|Cannot access|FATAL|Assertion|Run number from 1st event|GMT date" > fwd_key.log
 echo "--- key lines from this job ---"
 cat fwd_key.log
 

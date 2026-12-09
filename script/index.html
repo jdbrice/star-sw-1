@@ -475,8 +475,17 @@ root -l 'plotDilep.C()'
       <td>BFC reconstruction chain (FZD → MuDst + picoDst) — particle: pid="ele.pt1.5", Pythia: pid="JPsi"</td>
       <td><a href="sim.C">view</a></td></tr>
   <tr><td><code>fwd_afterburner_db.C</code></td>
-      <td>FTT+FCS+FWD afterburner on production MuDst (DB-driven: run#/timestamp from 1st event); called by runab</td>
+      <td>FTT+FCS+FWD afterburner on production MuDst (DB-driven: run#/timestamp from 1st event).
+          Upstream-clean: 18 arguments, no <code>setApply*</code>, loads the makers from
+          <code>StFwdUtils</code>. Runs against STAR main.</td>
       <td><a href="../StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C">view</a></td></tr>
+  <tr><td><code>fwd_afterburner_db_debug.C</code></td>
+      <td>fcstrk11 only — the same macro plus the four <code>setApply*</code> debugging switches
+          (<code>applyFstWedgeAlignment</code>, <code>applyFstGapFix</code>, <code>applyFstMirror</code>,
+          <code>applyFttXYMirror</code>), which exist in no PR. 22 arguments, unchanged, so the blind
+          baseline is unaffected. <b>This is the one runab, runab_gapfix, runab_wedge, runblind and
+          fwdBlindRegress.sh call</b> — anything passing 7+ positional arguments must use it.</td>
+      <td><a href="../StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db_debug.C">view</a></td></tr>
   <tr><td><code>picoMatch.C</code></td>
       <td>FCS cluster ↔ forward-track matching histograms (6 track types incl. FCSTRK), per-event BLC-vertex-quality QA</td>
       <td><a href="picoMatch.C">view</a></td></tr>

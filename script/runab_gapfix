@@ -79,7 +79,7 @@ ls -la
 #                       applyFstWedgeAlignment, applyFstGapFix )
 # Wedge alignment stays OFF so the only difference between the two campaigns
 # is the gap fix.
-set MACRO = StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C
+set MACRO = StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db_debug.C
 root4star -l -b -q $MACRO'("'$base'",'$nev',0,4,"",true,false,'$gapArg')' >& run.log
 # one line per job in the condor log confirming the alignment maker actually
 # ran -- a stale StFwdAlignmentMaker.so shows up here as "0 tracks tested"

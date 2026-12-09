@@ -23,7 +23,7 @@ set alignBase = $mudst:s/.MuDst.root/.FwdAlignment_/
 
 cd $SCRATCH
 
-/bin/cp $dir/fwd_afterburner_db.C .
+/bin/cp $dir/fwd_afterburner_db_debug.C .
 /bin/cp $dir/fGeom.root .
 ln -s $dir/.$STAR_HOST_SYS
 ln -s $dir/StRoot
@@ -35,7 +35,7 @@ pwd
 ls -la
 
 # enableAlignment=true, applyFstWedgeAlignment=true
-root4star -l -b -q fwd_afterburner_db.C'("'$base'",10000000,0,0,"",true,true)' >& /dev/null
+root4star -l -b -q fwd_afterburner_db_debug.C'("'$base'",10000000,0,0,"",true,true)' >& /dev/null
 
 pwd
 ls -la

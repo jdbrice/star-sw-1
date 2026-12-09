@@ -51,7 +51,7 @@ echo "                 -> $OUT, $LOG"
 #   arg 18 fttNoAdd       = true   hits FOUND, never ADDED -- the whole point
 #   arg 20 useDbGeometry  = true
 root4star -l -b -q \
-  "StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db.C(\"$MUDST\",$NEV,0,0,\"\",false,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" \
+  "StRoot/StFwdTrackMaker/macro/mudst/fwd_afterburner_db_debug.C(\"$MUDST\",$NEV,0,0,\"\",false,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" \
   > $LOG 2>&1
 
 # fwd_blind_diag.root is REWRITTEN by every chain run, so take the copy now.
