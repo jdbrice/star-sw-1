@@ -269,6 +269,14 @@ class StFwdTrackMaker : public StMaker {
     */
     void setSmearMcPrimaryVertex( bool pvs = true ) { mFwdConfig.set<bool>( "TrackFitter.Vertex:smearMcVertex", pvs ); }
 
+    /** @brief Take the beamline from the DB for BLC track and vertex fitting.
+     * When enabled, StFcsDb's beamline parameters (x0, y0, dxdz, dydz) are
+     * handed to the tracker every event. Default true; set false for MC that
+     * assumes the nominal line along z.
+     * @param use : if true, read the beamline from the DB
+    */
+    void setUseBeamlineFromDB( bool use = true ) { mUseBeamlineFromDB = use; }
+
     /**
      * @brief Sets geometry cache filename
      *
