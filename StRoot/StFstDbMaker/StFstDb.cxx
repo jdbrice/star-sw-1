@@ -391,8 +391,9 @@ double StFstDb::stripPhi(int disk, int wedge, int sensor, int rStrip, double phi
 
    // Outer: the two halves sit either side of the 1 degree gap on the wedge
    // centreline, sensor 1 before it and sensor 2 after it.
-   const double gap = (1 == sensor) ? -sgn * 0.5 * kFstStripGapPhi
-                                    : (2 == sensor ?  sgn * 0.5 * kFstStripGapPhi : 0.0);
+   // BENCH EXPERIMENT 2026-12-10, NOT A FIX: Xihe's gap sign, flipped.
+   const double gap = (1 == sensor) ?  sgn * 0.5 * kFstStripGapPhi
+                                    : (2 == sensor ? -sgn * 0.5 * kFstStripGapPhi : 0.0);
 
    return phiOuter - sgn * phiStrip * pitch + gap;
 }
