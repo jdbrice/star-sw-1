@@ -56,10 +56,15 @@ public:
    /// GEANT g2t volume_id -> reco numbering. One place, so simulation and
    /// reconstruction cannot drift. All three return -1 if the id is not FST.
    /// See StFstDb.cxx for the measured GEANT-wedge -> phi-sector map.
-   int getModuleFromG2TVolumeId(int volumeId) const;   ///< module 1-12 within the disk
-   int getWedgeFromG2TVolumeId(int volumeId) const;    ///< reco wedge 1-36
-   int getSensorFromG2TVolumeId(int volumeId) const;   ///< 0 inner, 1/2 outer halves
-   int getDiskFromG2TVolumeId(int volumeId) const;     ///< disk 1-3 (the id digit is 4-6)
+   ///
+   /// static: the decode is pure arithmetic over kFstphiStart/kFstphiStop and
+   /// reads no member, so a caller that only has a volume_id -- the GEANT hit
+   /// loader -- does not need an StFstDb instance, and therefore does not need
+   /// StFstDbMaker in its chain just to turn an id into a wedge.
+   static int getModuleFromG2TVolumeId(int volumeId);   ///< module 1-12 within the disk
+   static int getWedgeFromG2TVolumeId(int volumeId);    ///< reco wedge 1-36
+   static int getSensorFromG2TVolumeId(int volumeId);   ///< 0 inner, 1/2 outer halves
+   static int getDiskFromG2TVolumeId(int volumeId);     ///< disk 1-3 (the id digit is 4-6)
    static const TGeoHMatrix *getHMatrixSensorOnGlobal(int wedge, int sensor);
 
    // ---- the flat sensor index, 0..kFstNumSensors-1 ---------------------------
@@ -259,7 +264,7 @@ public:
    virtual void Print(Option_t *opt = "") const;
 
 private:
-   int moduleFromSector(int sector) const;  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
+   static int moduleFromSector(int sector);  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
 
    enum { kFstNumHss = 2 };     ///< halves of the support structure = rows of hssOnFst
 

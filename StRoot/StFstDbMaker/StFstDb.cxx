@@ -60,7 +60,7 @@ StFstDb::StFstDb() : StObject()
 // reco module index. It is still written as the composition rather than as
 // "return gWedge", so that if the phi constants are ever renumbered this follows
 // them instead of silently becoming wrong.
-int StFstDb::getModuleFromG2TVolumeId(int volumeId) const
+int StFstDb::getModuleFromG2TVolumeId(int volumeId)
 {
    const int diskDigit  = volumeId / 1000;
    const int gWedge     = (volumeId % 1000) / 10;
@@ -73,7 +73,7 @@ int StFstDb::getModuleFromG2TVolumeId(int volumeId) const
    return moduleFromSector(sector);
 }
 //_____________________________________________________________________________
-int StFstDb::getDiskFromG2TVolumeId(int volumeId) const
+int StFstDb::getDiskFromG2TVolumeId(int volumeId)
 {
    const int diskDigit = volumeId / 1000;
 
@@ -295,7 +295,7 @@ bool StFstDb::stripPosition(int disk, int wedge, int sensor, int rStrip,
    return true;
 }
 //_____________________________________________________________________________
-int StFstDb::getWedgeFromG2TVolumeId(int volumeId) const
+int StFstDb::getWedgeFromG2TVolumeId(int volumeId)
 {
    const int disk   = getDiskFromG2TVolumeId(volumeId);
    const int module = getModuleFromG2TVolumeId(volumeId);
@@ -307,7 +307,7 @@ int StFstDb::getWedgeFromG2TVolumeId(int volumeId) const
 //_____________________________________________________________________________
 // The sensor digit is 1 for the inner sensor and 2, 3 for the two halves of the
 // outer one, which StFstConsts counts as 0, 1, 2.
-int StFstDb::getSensorFromG2TVolumeId(int volumeId) const
+int StFstDb::getSensorFromG2TVolumeId(int volumeId)
 {
    const int diskDigit = volumeId / 1000;
 
@@ -320,7 +320,7 @@ int StFstDb::getSensorFromG2TVolumeId(int volumeId) const
    return sensorDigit - 1;
 }
 //_____________________________________________________________________________
-int StFstDb::moduleFromSector(int sector) const
+int StFstDb::moduleFromSector(int sector)
 {
    if (sector < 0 || sector >= kFstNumWedgePerDisk) return -1;
 

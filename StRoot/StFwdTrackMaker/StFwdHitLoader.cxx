@@ -488,7 +488,6 @@ int StFwdHitLoader::loadFstHitsFromGEANT( FwdDataSource::McTrackMap_t &mcTrackMa
         int volume_id = git->volume_id;  // 4, 5, 6
         int d = volume_id / 1000;        // disk id
 
-        int plane_id = d - 4;
         float x = git->x[0];
         float y = git->x[1];
         float z = git->x[2];
@@ -497,9 +496,23 @@ int StFwdHitLoader::loadFstHitsFromGEANT( FwdDataSource::McTrackMap_t &mcTrackMa
         if ( kLogLevel >= kLogVerbose ){LOG_DEBUG << TString::Format("Rastered: %f %f %f -> %f %f %f", git->x[0], git->x[1], git->x[2], rastered.X(), rastered.Y(), rastered.Z()) << endm;}
         x = rastered.X();
         y = rastered.Y();
-        
 
-        if (plane_id > 3 || plane_id < 0) {
+        // Which GenFit plane this hit gets fitted on. The plane array is
+        // TrackFitter::mFstSensorPlanes, one entry per sensor, indexed by
+        // StFstDb's flat sensor index (createAllFstPlanes builds it that way),
+        // and the hit carries the index in FwdHit::_genfit_plane_index.
+        //
+        // StFstDb owns both halves -- the volume_id decode and the flat index --
+        // so ask it for both rather than re-derive either here. The decode also
+        // IS the FST test: g2t_fts_hit is shared by seven subsystems (g2t_fts.F
+        // routes FTSA/FSIA/FSIB/FSIC from the retired FTSD geometries and
+        // FTOS/FTIS/FTUS from FSTM into this one table), so a volume_id that
+        // does not decode to an FSTM sensor is not an FST hit at all.
+        const int fstSensorIndex = StFstDb::sensorIndex( StFstDb::getWedgeFromG2TVolumeId ( volume_id ),
+                                                         StFstDb::getSensorFromG2TVolumeId( volume_id ) );
+        if ( fstSensorIndex < 0 ) {
+            LOG_WARN << "loadFstHitsFromGEANT: g2t volume_id " << volume_id
+                     << " is not an FSTM sensor, skipping the hit" << endm;
             continue;
         }
 
@@ -517,7 +530,9 @@ int StFwdHitLoader::loadFstHitsFromGEANT( FwdDataSource::McTrackMap_t &mcTrackMa
                 kFstId, // detid
                 track_id, // mc track id
                 hitCov3, // covariance matrix
-                mcTrack // mcTrack
+                mcTrack, // mcTrack
+                nullptr, // StHit
+                fstSensorIndex // genfit plane index
             )
         );
         mSpacepointsFst.push_back( TVector3( x, y, z )  );
