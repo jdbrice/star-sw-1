@@ -58,10 +58,15 @@ public:
    /// The wedge digit is the PHI SECTOR plus one, normalised for both FSTM
    /// layouts by g2t_fst_volume_id itself; see StFstDb.cxx for the two layouts
    /// and for the measurement behind the map.
-   int getModuleFromG2TVolumeId(int volumeId) const;   ///< module 1-12 within the disk
-   int getWedgeFromG2TVolumeId(int volumeId) const;    ///< reco wedge 1-36
-   int getSensorFromG2TVolumeId(int volumeId) const;   ///< 0 inner, 1/2 outer halves
-   int getDiskFromG2TVolumeId(int volumeId) const;     ///< disk 1-3 (the id digit is 4-6)
+   ///
+   /// static: the decode is pure arithmetic over kFstphiStart/kFstphiStop and
+   /// reads no member, so a caller that only has a volume_id -- the GEANT hit
+   /// loader -- does not need an StFstDb instance, and therefore does not need
+   /// StFstDbMaker in its chain just to turn an id into a wedge.
+   static int getModuleFromG2TVolumeId(int volumeId);   ///< module 1-12 within the disk
+   static int getWedgeFromG2TVolumeId(int volumeId);    ///< reco wedge 1-36
+   static int getSensorFromG2TVolumeId(int volumeId);   ///< 0 inner, 1/2 outer halves
+   static int getDiskFromG2TVolumeId(int volumeId);     ///< disk 1-3 (the id digit is 4-6)
    /// The survey DELTA for a sensor, in the global frame -- NOT a placement,
    /// despite what its old name (getHMatrixSensorOnGlobal, to 2026-10-30) said.
    /// Identity rotation plus a few mm, the same for every wedge of a half. For
@@ -500,7 +505,7 @@ public:
    virtual void Print(Option_t *opt = "") const;
 
 private:
-   int moduleFromSector(int sector) const;  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
+   static int moduleFromSector(int sector);  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
 
    enum { kFstNumHss = 2 };     ///< halves of the support structure = rows of hssOnFst
 

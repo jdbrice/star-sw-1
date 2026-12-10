@@ -73,7 +73,10 @@ StFstDb::StFstDb() : StObject()
 // kFstphiStart/kFstphiStop then map the sector to a module, and that half is
 // geometry INDEPENDENT -- it is a property of the reco numbering, not of the
 // XML -- which is why it stays here rather than moving into g2t with the rest.
-int StFstDb::getModuleFromG2TVolumeId(int volumeId) const
+//
+// static: pure arithmetic over kFstphiStart/kFstphiStop, no member read, so the
+// GEANT hit loader can decode a volume_id without an StFstDb instance.
+int StFstDb::getModuleFromG2TVolumeId(int volumeId)
 {
    const int diskDigit   = volumeId / 1000;
    const int sectorDigit = (volumeId % 1000) / 10;
@@ -84,7 +87,7 @@ int StFstDb::getModuleFromG2TVolumeId(int volumeId) const
    return moduleFromSector(sectorDigit - 1);
 }
 //_____________________________________________________________________________
-int StFstDb::getDiskFromG2TVolumeId(int volumeId) const
+int StFstDb::getDiskFromG2TVolumeId(int volumeId)
 {
    const int diskDigit = volumeId / 1000;
 
@@ -433,7 +436,7 @@ bool StFstDb::stripPosition(int disk, int wedge, int sensor, int rStrip,
    return true;
 }
 //_____________________________________________________________________________
-int StFstDb::getWedgeFromG2TVolumeId(int volumeId) const
+int StFstDb::getWedgeFromG2TVolumeId(int volumeId)
 {
    const int disk   = getDiskFromG2TVolumeId(volumeId);
    const int module = getModuleFromG2TVolumeId(volumeId);
@@ -445,7 +448,7 @@ int StFstDb::getWedgeFromG2TVolumeId(int volumeId) const
 //_____________________________________________________________________________
 // The sensor digit is 1 for the inner sensor and 2, 3 for the two halves of the
 // outer one, which StFstConsts counts as 0, 1, 2.
-int StFstDb::getSensorFromG2TVolumeId(int volumeId) const
+int StFstDb::getSensorFromG2TVolumeId(int volumeId)
 {
    const int diskDigit = volumeId / 1000;
 
@@ -458,7 +461,7 @@ int StFstDb::getSensorFromG2TVolumeId(int volumeId) const
    return sensorDigit - 1;
 }
 //_____________________________________________________________________________
-int StFstDb::moduleFromSector(int sector) const
+int StFstDb::moduleFromSector(int sector)
 {
    if (sector < 0 || sector >= kFstNumWedgePerDisk) return -1;
 
