@@ -11,6 +11,9 @@
 
 #include "TDatabasePDG.h"
 #include "TGeoManager.h"
+#include "TGeoMaterial.h"
+#include "TGeoMedium.h"
+#include "TGeoVolume.h"
 #include "TMath.h"
 #include "TRandom.h"
 #include "TRandom3.h"
@@ -82,8 +85,7 @@ class TrackFitter {
     void setup() {
 
         // Setup the Geometry used by GENFIT
-        LOG_INFO << "StFwdTrackMaker is loading the geometry cache: " << mConfig.get<string>("Geometry", mGeoCache.Data()).c_str() << endm;
-        TGeoManager::Import(mConfig.get<string>("Geometry", mGeoCache.Data()).c_str());
+        setupGeometry();
         // Set up the material interface and set material effects on/off from the config
         genfit::MaterialEffects::getInstance()->init(new genfit::TGeoMaterialInterface());
 
@@ -832,23 +834,36 @@ class TrackFitter {
         {
             TVector3 u(1, 0, 0); 
             TVector3 v(0, 1, 0);
-            TVector3 o = fwdGeoUtils.getFttChamber(globalPlaneIndex, u, v);
+            // A material-free geometry holds no sTGC volumes, so getFttChamber
+            // would LOG_ERROR 16 times and hand back the origin, and the
+            // cross-check below would report 16 phantom mismatches against it.
+            // StFttDb owns the plane either way.
+            TVector3 o( 0, 0, 0 );
+            if ( mGeoHasDetectors ) o = fwdGeoUtils.getFttChamber(globalPlaneIndex, u, v);
 
             TVector3 oDb;
             if ( mFttDb && mFttDb->chamberCentre( globalPlaneIndex, oDb ) ){
-                const double dz = oDb.Z() - o.Z();
-                if ( fabs(dz) > fabs(worstFttPlaneDz) ) worstFttPlaneDz = dz;
-                if ( fabs(dz) > 0.1 ) nFttPlaneMismatch++;   // 1 mm
-                const double ddx = oDb.X() - o.X(), ddy = oDb.Y() - o.Y();
-                const double dxy = sqrt( ddx*ddx + ddy*ddy );
-                if ( dxy > worstFttPlaneDxy ) {
-                    worstFttPlaneDxy = dxy; worstFttPlaneDxyIdx = globalPlaneIndex;
-                    worstFttPlaneDx = ddx;  worstFttPlaneDy = ddy;
+                if ( mGeoHasDetectors ) {
+                    const double dz = oDb.Z() - o.Z();
+                    if ( fabs(dz) > fabs(worstFttPlaneDz) ) worstFttPlaneDz = dz;
+                    if ( fabs(dz) > 0.1 ) nFttPlaneMismatch++;   // 1 mm
+                    const double ddx = oDb.X() - o.X(), ddy = oDb.Y() - o.Y();
+                    const double dxy = sqrt( ddx*ddx + ddy*ddy );
+                    if ( dxy > worstFttPlaneDxy ) {
+                        worstFttPlaneDxy = dxy; worstFttPlaneDxyIdx = globalPlaneIndex;
+                        worstFttPlaneDx = ddx;  worstFttPlaneDy = ddy;
+                    }
                 }
                 o = oDb;
             } else if ( globalPlaneIndex == 0 && atRunInit ) {
-                LOG_WARN << "FTT chamber planes: no StFttDb, falling back to the "
-                         << "TGeo cache for the plane origins" << endm;
+                if ( mGeoHasDetectors ) {
+                    LOG_WARN << "FTT chamber planes: no StFttDb, falling back to the "
+                             << "TGeo cache for the plane origins" << endm;
+                } else {
+                    LOG_ERROR << "FTT chamber planes: no StFttDb and a material-free "
+                              << "geometry, so there is nothing to place them from; "
+                              << "all 16 chambers stay at the origin" << endm;
+                }
             }
 
             if (kVerbose > 1) { 
@@ -993,11 +1008,105 @@ class TrackFitter {
 
     genfit::SharedPlanePtr mEpdPlane; // EPD plane
 
+    /** @brief Give GenFit a closed TGeoManager to navigate.
+     *
+     * TrackFitter:MaterialEffects decides where it comes from, because the two
+     * questions are the same question:
+     *
+     *   true   the fit wants material, so the real geometry is needed: import
+     *          the cache named by the Geometry config key or by the geoCache
+     *          constructor argument.
+     *   false  (the default) GenFit is told setNoEffects below and never
+     *          consults the material, so the cache's only remaining job is to
+     *          give the navigator a world volume. Build one vacuum box in
+     *          memory instead and read NO FILE.
+     *
+     * Nothing else in the fitter needs the cache any more: every FST placement
+     * and shape comes from StFstDb (see the note above createFstPlanes) and
+     * every FTT chamber from StFttDb::chamberCentre(). What is left is the
+     * pre-run FTT z placeholder in StFwdTrackMaker::Init(), which InitRun()
+     * replaces and which already warns when the geometry has no chambers.
+     *
+     * The import used to be unchecked, so a missing or misnamed cache left
+     * whatever happened to be in memory, or nothing at all, and said nothing.
+     */
+    void setupGeometry() {
+        if ( !mConfig.get<bool>( "TrackFitter:MaterialEffects", false ) ) {
+            buildEmptyGeometry();
+            return;
+        }
+
+        const TString geoFile = mConfig.get<std::string>( "Geometry", mGeoCache.Data() ).c_str();
+        LOG_INFO << "StFwdTrackMaker is loading the geometry cache: " << geoFile << endm;
+        if ( 0 != TGeoManager::Import( geoFile ) ) { replaceFcsMaterialWithAir(); return; }
+
+        if ( gGeoManager ) {
+            LOG_WARN << "could not import the geometry cache [" << geoFile
+                     << "]; using the geometry already in memory ("
+                     << gGeoManager->GetName() << ") instead" << endm;
+            replaceFcsMaterialWithAir();
+        } else {
+            LOG_ERROR << "material effects are ON but the geometry cache [" << geoFile
+                      << "] could not be imported and nothing has built a geometry; "
+                      << "falling back to a material-free box, so there will be NO "
+                      << "material after all" << endm;
+            buildEmptyGeometry();
+        }
+    }
+
+    /** @brief One vacuum box, large enough to hold the whole forward
+     * extrapolation range. GenFit needs a closed TGeoManager for its
+     * navigator; zero density means it finds no material in it.
+     */
+    void buildEmptyGeometry() {
+        // Half-lengths in cm. The FCS front face is at z ~ 725, so 1200 covers
+        // every plane the tracker extrapolates to, and 600 in x and y covers
+        // the magnet bore.
+        TGeoManager *gm   = new TGeoManager( "fwdEmptyGeom", "material-free forward tracking volume" );
+        TGeoMaterial *vac = new TGeoMaterial( "VACUUM", 0., 0., 0. );
+        TGeoMedium   *med = new TGeoMedium( "VACUUM", 1, vac );
+        TGeoVolume   *top = gm->MakeBox( "TOP", med, 600., 600., 1200. );
+        gm->SetTopVolume( top );
+        gm->CloseGeometry();
+        mGeoHasDetectors = false;
+        LOG_INFO << "StFwdTrackMaker built a material-free geometry in memory; "
+                 << "no cache file was read, and GenFit will find no material" << endm;
+    }
+
+    /** @brief Swap the FCS ECAL and HCAL media for air.
+     *
+     * GenFit has to reach z = 725 cm to project onto FCS, and it cannot step
+     * through the calorimeters. build_geom_misalign.C does this when it writes
+     * a cache; doing it here as well is what lets an already-loaded geometry
+     * serve without one. The field is already zero beyond |z| = 450
+     * (STARField.h), so zero material plus zero field is a straight line.
+     */
+    void replaceFcsMaterialWithAir() {
+        if ( !gGeoManager ) return;
+        TObjArray *vols = gGeoManager->GetListOfVolumes();
+        if ( !vols ) return;
+        TGeoMaterial *airMat = new TGeoMaterial( "AIR_FCS", 14.61, 7.3, 1.205e-3 );
+        TGeoMedium   *airMed = new TGeoMedium( "AIR_FCS", vols->GetEntries() + 1, airMat );
+        int nReplaced = 0;
+        for ( int iv = 0; iv < vols->GetEntries(); iv++ ) {
+            TGeoVolume *v = (TGeoVolume*)vols->At( iv );
+            if ( !v || !v->GetMaterial() ) continue;
+            const TString mname = v->GetMaterial()->GetName();
+            if ( mname.BeginsWith( "WcalGeo" ) || mname.BeginsWith( "HcalGeo" ) ) {
+                v->SetMedium( airMed );
+                nReplaced++;
+            }
+        }
+        LOG_INFO << "StFwdTrackMaker replaced " << nReplaced
+                 << " FCS calorimeter volumes with air" << endm;
+    }
+
   protected:
     std::unique_ptr<genfit::AbsBField> mBField;
 
     FwdTrackerConfig mConfig; // main config object
     TString mGeoCache; // the name of the geometry cache file
+    bool mGeoHasDetectors = true; ///< false once buildEmptyGeometry() has run
 
     // Main GenFit fitter instance
     StFttDb *mFttDb = nullptr;   ///< owner of the FTT chamber geometry; not owned here
