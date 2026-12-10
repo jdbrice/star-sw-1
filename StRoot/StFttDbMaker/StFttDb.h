@@ -337,6 +337,29 @@ public:
     /// Effective z position of a quadrant, in cm. \param quad 0..3 \param plane 0..3
     double zLoc  ( int quad, int plane ) const { return mZLoc  [quad][plane]; }
 
+    // ---- which of the pentagon's two gas foils a measurement is on -----------
+    // zLoc() above is the pentagon CENTRE. The sensitive volume is not there:
+    // StgmGeo1.xml stacks each STFM pentagon as
+    //     PCB - Gas - PCB - Honeycomb - PCB - Gas - PCB
+    // and places the two STMG gas volumes at
+    //     z = -+( PENT_hcdz/2 + PENT_dz + PENT_gdz/2 ) = -+0.5841 cm
+    // (PENT_dz = 0.1593, PENT_gdz = 2*PENT_dz, PENT_hcdz = PENT_dz/0.3), so the
+    // foils are 1.1682 cm apart and NEITHER is at the centre.
+    //
+    // A point built from a single cluster therefore has a definite z, and
+    // orientation says which foil it is: the diagonal strips are a second strip
+    // layer etched on the SAME foil as the primary ones of the same sense (see
+    // StFttSlowSimMaker.cxx, "Vertical+DiagonalV ... Horizontal+DiagonalH"), so
+    //     kFttVertical,   kFttDiagonalV -> +0.5841
+    //     kFttHorizontal, kFttDiagonalH -> -0.5841
+    // Measured against g2t over all 16 (station, quadrant) cells; see the commit
+    // message for the closure numbers.
+    static double foilZOffset;                               ///< cm, half the foil separation
+    /// Signed z of the foil an orientation is read out on, in cm, relative to the
+    /// pentagon centre. 0 for kFttUnknownOrientation or anything out of range, so
+    /// a caller with no orientation to offer keeps the old centre-plane answer.
+    static double orientationZOffset( UChar_t orientation );
+
     // ---- quadrant-local -> global: UNITS ARE MIXED, and deliberately so ------
     // Both functions return a translation (dx,dy,dz) and a reflection (sx,sy,sz),
     // with sx,sy,sz in {+1,-1}. The translation is NOT in one unit:
@@ -358,7 +381,11 @@ public:
     // and must scale any covariance built from mm lengths by 1/100, since
     // variance goes as length squared.
     void getGloablOffset( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
-    void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
+    /// \param orientation which gas foil the measurement is on; defaults to
+    /// kFttUnknownOrientation, which adds no foil offset, so a caller that wants
+    /// only the x/y reflection (the slow sim, going global->local) is unaffected.
+    void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz,
+                                       UChar_t orientation = kFttUnknownOrientation );
     // ---- strip geometry: where a strip physically is, in quadrant-local mm ----
     // The four orientations are two strip layers on each of two foils, running at
     // 45 degrees to each other, so an X strip and a U strip either cross inside the
