@@ -1019,10 +1019,10 @@ class TrackFitter {
         {
             TVector3 u(1, 0, 0); 
             TVector3 v(0, 1, 0);
-            // A material-free geometry has no sTGC volumes, and getFttChamber
-            // would LOG_ERROR 16 times and hand back the origin, which the
-            // comparison below would then report as 16 mismatches. StFttDb owns
-            // the plane either way.
+            // A material-free geometry holds no sTGC volumes, so getFttChamber
+            // would LOG_ERROR 16 times and hand back the origin, and the
+            // cross-check below would report 16 phantom mismatches against it.
+            // StFttDb owns the plane either way.
             TVector3 o( 0, 0, 0 );
             if ( mGeoHasDetectors ) o = fwdGeoUtils.getFttChamber(globalPlaneIndex, u, v);
 
@@ -1041,8 +1041,14 @@ class TrackFitter {
                 }
                 o = oDb;
             } else if ( globalPlaneIndex == 0 && atRunInit ) {
-                LOG_WARN << "FTT chamber planes: no StFttDb, falling back to the "
-                         << "TGeo cache for the plane origins" << endm;
+                if ( mGeoHasDetectors ) {
+                    LOG_WARN << "FTT chamber planes: no StFttDb, falling back to the "
+                             << "TGeo cache for the plane origins" << endm;
+                } else {
+                    LOG_ERROR << "FTT chamber planes: no StFttDb and a material-free "
+                              << "geometry, so there is nothing to place them from; "
+                              << "all 16 chambers stay at the origin" << endm;
+                }
             }
 
             if (kVerbose > 1) { 
@@ -1193,18 +1199,18 @@ class TrackFitter {
      * questions are the same question:
      *
      *   true   the fit wants material, so the real geometry is needed: import
-     *          the cache named by TrackFitter:Geometry or by the geoCache
+     *          the cache named by the Geometry config key or by the geoCache
      *          constructor argument.
-     *   false  (the default, and what every job in this tree runs) GenFit is
-     *          told setNoEffects below and never consults the material, so the
-     *          cache's only remaining job is to give the navigator a world
-     *          volume. Build one vacuum box instead and read NO FILE.
+     *   false  (the default) GenFit is told setNoEffects below and never
+     *          consults the material, so the cache's only remaining job is to
+     *          give the navigator a world volume. Build one vacuum box in
+     *          memory instead and read NO FILE.
      *
-     * Nothing else needs the cache: every FST placement and shape comes from
-     * StFstDb (see the note above createFstPlanes) and every FTT chamber from
-     * StFttDb. What is left is the pre-run FTT z placeholder in
-     * StFwdTrackMaker::Init(), which InitRun() replaces and which already
-     * warns when the geometry has no chambers.
+     * Nothing else in the fitter needs the cache any more: every FST placement
+     * and shape comes from StFstDb (see the note above createFstPlanes) and
+     * every FTT chamber from StFttDb::chamberCentre(). What is left is the
+     * pre-run FTT z placeholder in StFwdTrackMaker::Init(), which InitRun()
+     * replaces and which already warns when the geometry has no chambers.
      *
      * The import used to be unchecked, so a missing or misnamed cache left
      * whatever happened to be in memory, or nothing at all, and said nothing.
@@ -1238,7 +1244,7 @@ class TrackFitter {
      * navigator; zero density means it finds no material in it.
      */
     void buildEmptyGeometry() {
-        // half-lengths in cm. The FCS front face is at z ~ 725, so 1200 covers
+        // Half-lengths in cm. The FCS front face is at z ~ 725, so 1200 covers
         // every plane the tracker extrapolates to, and 600 in x and y covers
         // the magnet bore.
         TGeoManager *gm   = new TGeoManager( "fwdEmptyGeom", "material-free forward tracking volume" );
@@ -1256,9 +1262,9 @@ class TrackFitter {
      *
      * GenFit has to reach z = 725 cm to project onto FCS, and it cannot step
      * through the calorimeters. build_geom_misalign.C does this when it writes
-     * a cache; doing it here too is what lets "memory" work without one. The
-     * field is already zero beyond |z| = 450 (STARField.h), so zero material
-     * plus zero field is a straight line, which GenFit handles trivially.
+     * a cache; doing it here as well is what lets an already-loaded geometry
+     * serve without one. The field is already zero beyond |z| = 450
+     * (STARField.h), so zero material plus zero field is a straight line.
      */
     void replaceFcsMaterialWithAir() {
         if ( !gGeoManager ) return;
