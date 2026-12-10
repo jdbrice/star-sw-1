@@ -2256,7 +2256,7 @@ class ForwardTrackMaker {
      *
      * @return compatible FTT hits
     */
-    Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double thresholdPhi = 0.004 * 30 , double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5) {
+    Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double thresholdPhi = 0.004 * 30 , double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5, double thresholdPointX = 1.5, double thresholdPointY = 1.5) {
 
         Seed_t found_hits;
         if (available_hits.size() == 0) {
@@ -2284,6 +2284,13 @@ class ForwardTrackMaker {
         double verticalMin_dr = 99;
         double verticalMin_dp = 99;
         KiTrack::IHit *verticalClosest = nullptr;
+
+        double pointMin_dx = 99;
+        double pointMin_dy = 99;
+        double pointMin_dr = 99;
+        double pointMin_dp = 99;
+        KiTrack::IHit *pointClosest = nullptr;
+        int nEqualCov = 0;
 
         for (auto h : available_hits) {
             
@@ -2318,7 +2325,17 @@ class ForwardTrackMaker {
                     verticalMin_dr = sr;
                 }
             } else {
-                LOG_WARN << "Hit with equal covariance in x and y, skipping" << endm;
+                // sigma_x == sigma_y carries no strip orientation, so neither
+                // branch above can classify the hit: treat it as a space point
+                // and keep the closest one in BOTH coordinates.
+                nEqualCov++;
+                if ( sx < pointMin_dx && sy < pointMin_dy ){
+                    pointMin_dp = sp;
+                    pointClosest = h;
+                    pointMin_dx = sx;
+                    pointMin_dy = sy;
+                    pointMin_dr = sr;
+                }
             }
 
         } // loop h
@@ -2334,8 +2351,23 @@ class ForwardTrackMaker {
         }
         
 
-        LOG_INFO << "Closest horizontal FTT strip to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", verticalMin_dr, verticalMin_dp, verticalMin_dx, verticalMin_dy, dynamic_cast<FwdHit*>(verticalClosest)->_tid ) << endm;
-        LOG_INFO << "Closest vertical FTT strip to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", horizontalMin_dr, horizontalMin_dp, horizontalMin_dx, horizontalMin_dy, dynamic_cast<FwdHit*>(horizontalClosest)->_tid ) << endm;
+        // check threshold and add the closest space-point hit
+        if ( pointClosest && pointMin_dx < thresholdPointX && pointMin_dy < thresholdPointY ) {
+            found_hits.push_back(pointClosest);
+        }
+
+        LOG_INFO << "FTT search on this disk: " << available_hits.size() << " available, "
+                 << nEqualCov << " space points (no strip orientation), "
+                 << found_hits.size() << " attached" << endm;
+        if ( verticalClosest ) {
+            LOG_INFO << "Closest vertical FTT strip to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", verticalMin_dr, verticalMin_dp, verticalMin_dx, verticalMin_dy, dynamic_cast<FwdHit*>(verticalClosest)->_tid ) << endm;
+        }
+        if ( horizontalClosest ) {
+            LOG_INFO << "Closest horizontal FTT strip to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", horizontalMin_dr, horizontalMin_dp, horizontalMin_dx, horizontalMin_dy, dynamic_cast<FwdHit*>(horizontalClosest)->_tid ) << endm;
+        }
+        if ( pointClosest ) {
+            LOG_INFO << "Closest FTT space point to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", pointMin_dr, pointMin_dp, pointMin_dx, pointMin_dy, dynamic_cast<FwdHit*>(pointClosest)->_tid ) << endm;
+        }
 
         return found_hits;
     } // findFttStripsNearProjectedState
