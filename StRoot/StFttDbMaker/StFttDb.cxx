@@ -30,6 +30,10 @@ double StFttDb::rowLength = 180; // mm
 double StFttDb::lowerQuadOffsetX = 101.6; // mm
 // double StFttDb::idealPlaneZLocations[] = { 281.082,304.062,325.058,348.068 };//ideal position
 double StFttDb::idealPlaneZLocations[] = { 312.342,329.953,347.637,365.422 };//suvery data, cm or mm? now just use quad A's data
+// cm, from StgmGeo1.xml: PENT_hcdz/2 + PENT_dz + PENT_gdz/2, with PENT_dz =
+// 0.1593, PENT_gdz = 2*PENT_dz and PENT_hcdz = PENT_dz/0.3. The two gas foils
+// sit at -+this about the pentagon centre. See StFttDb.h.
+double StFttDb::foilZOffset = 0.5841;
 double StFttDb::LocalStripZLocations[] = { 1.1    ,1.53   ,2.18   ,2.61    };// from yingying's measurement, cm ,
 double StFttDb::idealPlaneZLocations_QuadA[] = {312.342,329.953,347.637,365.422};//cm
 double StFttDb::idealPlaneZLocations_QuadB[] = {312.165,330.094,347.543,365.409};//cm
@@ -926,6 +930,18 @@ int StFttDb::loadGeometryFromDb( St_Survey *stgcOnTpc, St_Survey *stationOnStgc,
     return kStOK;
 }
 
+double StFttDb::orientationZOffset( UChar_t orientation )
+{
+   // The sign is fixed by the XML placement order in StgmGeo1.xml: the first
+   // STMG goes in at -( PENT_hcdz/2 + PENT_dz + PENT_gdz/2 ) and the second at
+   // +the same, so the lower-numbered gas layer is the -z one. Which ORIENTATION
+   // is read out on which foil is measured, not derived -- see the commit
+   // message.
+   if ( kFttVertical   == orientation || kFttDiagonalV == orientation ) return +foilZOffset;
+   if ( kFttHorizontal == orientation || kFttDiagonalH == orientation ) return -foilZOffset;
+   return 0.0;
+}
+//_____________________________________________________________________________
 void StFttDb::getGloablOffset( UChar_t plane, UChar_t quad, 
                                 float &dx, float &sx,
                                 float &dy, float &sy, 
@@ -976,7 +992,8 @@ void StFttDb::getGloablOffset( UChar_t plane, UChar_t quad,
 void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, 
                                 float &dx, float &sx,
                                 float &dy, float &sy, 
-                                float &dz, float &sz ){
+                                float &dz, float &sz,
+                                UChar_t orientation ){
     // TODO: connect to DB for calibrated positions. 
     // for now we use the ideal positions (from simulated geometry)
     // calibration will come later
@@ -1001,6 +1018,13 @@ void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad,
         dy = mYShift[quad][plane];
         dz = mZLoc[quad][plane];
     }
+
+    // Off the pentagon centre and onto the gas foil the measurement was made on.
+    // Added to dz directly, which is correct only because sz is +1 and this path
+    // applies no rotation. If the per-quadrant tilts are ever adopted, this has
+    // to move INSIDE the rotation: it is a displacement along the chamber normal,
+    // not along global z.
+    dz += orientationZOffset( orientation );
 
     // these are the reflections of a pentagon into the symmetric shape for quadrants A, B, C, D
     if ( quad == 1 )
