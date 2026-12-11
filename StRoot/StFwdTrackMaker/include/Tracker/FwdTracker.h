@@ -972,7 +972,7 @@ class ForwardTrackMaker {
      * @return the refitted tracks, type kBLCVertexConstrained
      */
     std::vector<GenfitTrackResult> doBLCVertexFitting( std::vector<GenfitTrackResult> &beamlineTracks ) {
-        if (verbose) LOG_INFO << ">>doBLCVertexFitting( #blc = " << beamlineTracks.size() << " )" << endm;
+        if (verbose) { LOG_INFO << ">>doBLCVertexFitting( #blc = " << beamlineTracks.size() << " )" << endm; }
         long long itStart = FwdTrackerUtils::nowNanoSecond();
         mBLCVtxNTracks = 0; // reset per-event
 
@@ -1031,9 +1031,10 @@ class ForwardTrackMaker {
             }
         }
 
-        if (verbose || kProfile)
+        if (verbose || kProfile) {
             LOG_INFO << "BLCVertex: z_vtx=" << z_vtx << " cm  sigma_vtx=" << sigma_vtx
                      << " cm  nTrkUsed=" << trkZs.size() << "/" << beamlineTracks.size() << endm;
+        }
 
         // --- the vertex as a hit the fitter can take ---
         // x,y come from the measured beamline AT the fitted z, which is why the
