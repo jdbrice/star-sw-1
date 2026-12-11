@@ -753,11 +753,18 @@ class ForwardTrackMaker {
             } else {
                 if (kProfile) mEventStats.mFailedPrimaryFits++;
 
+                // debug#14: this result IS produced and (with kSaveFailedFits)
+                // IS saved, so it consumes an index. The loop's only index++ is
+                // at the bottom, which this continue skipped -- so every later
+                // track in the event took an index already in use, and
+                // mGlobalTrackIndex cross-references went with it.
+                gtrPV.mIndex = index;
                 if (kSaveFailedFits) {
                     primaryTracks.push_back( gtrPV );
                 } else {
                     gtrPV.Clear();
                 }
+                index++;
                 continue;
             }
             // only do this for a track the converges -> that we can project
@@ -859,11 +866,18 @@ class ForwardTrackMaker {
                 LOG_DEBUG << "\tInitial Beamline fitting failed for seed " << index << endm;
                 if (kProfile) mEventStats.mFailedBeamlineFits++;
 
+                // debug#14: this result IS produced and (with kSaveFailedFits)
+                // IS saved, so it consumes an index. The loop's only index++ is
+                // at the bottom, which this continue skipped -- so every later
+                // track in the event took an index already in use, and
+                // mGlobalTrackIndex cross-references went with it.
+                gtrPV.mIndex = index;
                 if (kSaveFailedFits) {
                     beamlineTracks.push_back( gtrPV );
                 } else {
                     gtrPV.Clear();
                 }
+                index++;
                 continue;
             }
             gtrPV.setDCA( mEventVertex );
@@ -1551,6 +1565,15 @@ class ForwardTrackMaker {
             return 0;
         if ( hitmap.find(disk) == hitmap.end() )
             return 0;
+        // debug#2: a blown-up Kalman state (pT down to ~1e-3 GeV/c) reports sigU
+        // up to O(1e4) cm, which produces ghost hit associations up to ~16 cm
+        // from the real track. Only genuinely degenerate zero-curvature states
+        // need this -- a high-pT track is a straight line with a valid
+        // projection, so there is deliberately no upper bound.
+        if ( gtr.mMomentum.Perp() < kMinPtForHitSearch ) {
+            LOG_WARN << "addFttHits: skipping blown-up state pT=" << gtr.mMomentum.Perp() << endm;
+            return 0;
+        }
 
         Seed_t hits_near_plane;
         try {
@@ -1626,6 +1649,15 @@ class ForwardTrackMaker {
         const FwdDataSource::HitMap_t &hitmap = mDataSource->getFstHits();
         if (gtr.mIsFitConverged == false) {
             // Original Track fit did not converge, skipping
+            return 0;
+        }
+        // debug#2: a blown-up Kalman state (pT down to ~1e-3 GeV/c) reports sigU
+        // up to O(1e4) cm, which produces ghost hit associations up to ~16 cm
+        // from the real track. Only genuinely degenerate zero-curvature states
+        // need this -- a high-pT track is a straight line with a valid
+        // projection, so there is deliberately no upper bound.
+        if ( gtr.mMomentum.Perp() < kMinPtForHitSearch ) {
+            LOG_WARN << "addFstHits: skipping blown-up state pT=" << gtr.mMomentum.Perp() << endm;
             return 0;
         }
         if ( disk > 2 ){
@@ -1765,7 +1797,17 @@ class ForwardTrackMaker {
      *
      * @return compatible FTT hits
     */
-    Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double thresholdPhi = 0.004 * 30 , double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5) {
+    // debug#3,4,7: an FTT strip measures ONE coordinate precisely. Selecting and
+    // accepting on dPhi mixed the two, and the acceptance was an OR, so a strip
+    // far off in the unconstrained coordinate was taken on the strength of the
+    // other one. Measured: ~40% of matched hits were tens of cm off in the
+    // unconstrained coordinate, found by same-radius-different-phi coincidence.
+    // Select on the PRECISION coordinate, and gate the off-axis one against that
+    // hit's OWN reported along-strip sigma -- a per-hit scale, not a global
+    // angular constant. thresholdPhi is gone: no caller passed it and it is
+    // exactly the cut that was wrong.
+    static constexpr double kOffAxisNSigma = 3.0;
+    Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5) {
 
         Seed_t found_hits;
         if (available_hits.size() == 0) {
@@ -1786,18 +1828,22 @@ class ForwardTrackMaker {
         double horizontalMin_dy = 99;
         double horizontalMin_dr = 99;
         double horizontalMin_dp = 99;
+        double horizontalMin_hsx = 0;   // the chosen H strip's own x (off-axis) sigma
         KiTrack::IHit *horizontalClosest = nullptr;
 
         double verticalMin_dx = 99;
         double verticalMin_dy = 99;
         double verticalMin_dr = 99;
         double verticalMin_dp = 99;
+        double verticalMin_hsy = 0;     // the chosen V strip's own y (off-axis) sigma
         KiTrack::IHit *verticalClosest = nullptr;
 
         for (auto h : available_hits) {
             
-            double hsx = dynamic_cast<FwdHit*>(h)->_covmat(0, 0);
-            double hsy = dynamic_cast<FwdHit*>(h)->_covmat(1, 1);
+            // sqrt: _covmat holds VARIANCES, and the gate below is in sigma.
+            // The hsx>hsy orientation test is unaffected -- sqrt is monotonic.
+            double hsx = sqrt( fabs( dynamic_cast<FwdHit*>(h)->_covmat(0, 0) ) );
+            double hsy = sqrt( fabs( dynamic_cast<FwdHit*>(h)->_covmat(1, 1) ) );
 
             lv2.SetPxPyPzE( h->getX(), h->getY(), 0, 1 );
             double sr = fabs(lv1.Pt() - lv2.Pt());
@@ -1810,21 +1856,23 @@ class ForwardTrackMaker {
                 printf( "\t vs. hit@(%f+/-%f, %f+/-%f) => dx=%f, dy=%f, dR=%f, dPhi=%f (tid=%d)\n", h->getX(), hsx, h->getY(), hsy, sx, sy, sr, sp, tid );
             }
     
-            if ( hsx > hsy ){ // horizontal strip
-                if ( sp < horizontalMin_dp ){
+            if ( hsx > hsy ){ // horizontal strip: y precise, x off-axis
+                if ( sy < horizontalMin_dy ){
                     horizontalMin_dp = sp;
                     horizontalClosest = h;
                     horizontalMin_dx = sx;
                     horizontalMin_dy = sy;
                     horizontalMin_dr = sr;
+                    horizontalMin_hsx = hsx;
                 }
-            } else if ( hsy > hsx ){ // vertical strip
-                if ( sp < verticalMin_dp ){
+            } else if ( hsy > hsx ){ // vertical strip: x precise, y off-axis
+                if ( sx < verticalMin_dx ){
                     verticalMin_dp = sp;
                     verticalClosest = h;
                     verticalMin_dx = sx;
                     verticalMin_dy = sy;
                     verticalMin_dr = sr;
+                    verticalMin_hsy = hsy;
                 }
             } else {
                 LOG_WARN << "Hit with equal covariance in x and y, skipping" << endm;
@@ -1833,17 +1881,32 @@ class ForwardTrackMaker {
         } // loop h
 
         // check threshold and add the closest horizontal strip hit
-        if (  fabs(horizontalMin_dp) < thresholdPhi && fabs(horizontalMin_dr) < thresholdR && (horizontalMin_dx < thresholdX || horizontalMin_dy < thresholdY) ) {
+        if ( horizontalClosest != nullptr
+             && horizontalMin_dy < thresholdY
+             && fabs(horizontalMin_dr) < thresholdR
+             && horizontalMin_dx < kOffAxisNSigma * horizontalMin_hsx ) {
             found_hits.push_back(horizontalClosest);
         }
         
         // check threshold and add the closest vertical strip hit
-        if (  fabs(verticalMin_dp) < thresholdPhi && fabs(verticalMin_dr) < thresholdR && (verticalMin_dx < thresholdX || verticalMin_dy < thresholdY) ) {
+        if ( verticalClosest != nullptr
+             && verticalMin_dx < thresholdX
+             && fabs(verticalMin_dr) < thresholdR
+             && verticalMin_dy < kOffAxisNSigma * verticalMin_hsy ) {
             found_hits.push_back(verticalClosest);
         }
         
 
-        LOG_INFO << "Closest horizontal FTT strip to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", verticalMin_dr, verticalMin_dp, verticalMin_dx, verticalMin_dy, dynamic_cast<FwdHit*>(verticalClosest)->_tid ) << endm;
+        // Said "horizontal" while printing the vertical numbers, and dereferenced
+        // verticalClosest, which is null whenever no vertical strip was selected.
+        // Only latent today because Info is off for this maker, which is exactly
+        // how it would survive to bite later.
+        if ( verticalClosest != nullptr ) {
+            LOG_DEBUG << "Closest vertical FTT strip to FST state: "
+                      << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ",
+                               verticalMin_dr, verticalMin_dp, verticalMin_dx, verticalMin_dy,
+                               dynamic_cast<FwdHit*>(verticalClosest)->_tid ) << endm;
+        }
         LOG_INFO << "Closest vertical FTT strip to FST state: " << Form( "dR=%f, dPhi=%f, dx=%f, dy=%f (tid=%d) ", horizontalMin_dr, horizontalMin_dp, horizontalMin_dx, horizontalMin_dy, dynamic_cast<FwdHit*>(horizontalClosest)->_tid ) << endm;
 
         return found_hits;
@@ -1861,6 +1924,15 @@ class ForwardTrackMaker {
             return 0;
 
         Seed_t hits_near_plane;
+        // debug#2: a blown-up Kalman state (pT down to ~1e-3 GeV/c) reports sigU
+        // up to O(1e4) cm, which produces ghost hit associations up to ~16 cm
+        // from the real track. Only genuinely degenerate zero-curvature states
+        // need this -- a high-pT track is a straight line with a valid
+        // projection, so there is deliberately no upper bound.
+        if ( gtr.mMomentum.Perp() < kMinPtForHitSearch ) {
+            LOG_WARN << "addEpdHits: skipping blown-up state pT=" << gtr.mMomentum.Perp() << endm;
+            return 0;
+        }
         try {
             auto msp = mTrackFitter->projectToEpd(gtr.mTrack);
 
@@ -1969,6 +2041,8 @@ class ForwardTrackMaker {
     TVector3 getEventVertex() { return mEventVertex; }
 
   protected:
+    // debug#2: floor on pT before a hit search; see addFttHits().
+    static constexpr double kMinPtForHitSearch = 0.05; // GeV/c
     static constexpr bool kSaveFailedFits = true; // max number of track seeds to keep in memory
     static constexpr bool kProfile = false; // set to true to profile the tracking steps
     static constexpr int verbose = 0; // Extra logging at INFO level
