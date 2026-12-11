@@ -57,6 +57,13 @@ class ForwardTrackMaker {
     const std::vector<genfit::GFRaveVertex*> &getVertices() const { return mFwdVertices; }
     const EventStats &getEventStats() const { return mEventStats; }
 
+    // The beam-line-constrained vertex this event was fitted against, for
+    // StFwdTrackMaker to publish into StEvent. nTracks is 0 when no BLC vertex
+    // was found, which is the test for whether the other two mean anything.
+    TVector3 getBLCVtxPos()     const { return mBLCVtxPos; }
+    double   getBLCVtxSigmaZ()  const { return sqrt( std::max( 0.0, (double)mBLCVtxHit._covmat(2, 2) ) ); }
+    int      getBLCVtxNTracks() const { return mBLCVtxNTracks; }
+
     void Clear(){
         for ( auto gtr : mTrackResults ){
             gtr.Clear();
@@ -1117,7 +1124,13 @@ class ForwardTrackMaker {
         std::vector<GenfitTrackResult> secondaryTracks;
 
         size_t index = 0;
-        for (auto vtx : mFwdVertices){
+        // iVtx is the position in mFwdVertices, which is the order
+        // StFwdTrackMaker::FillEvent() appends these vertices to StEvent -- so it,
+        // and not getId(), is what a track's vertex index has to be built from.
+        // Counted over every element because the covariance check below can skip
+        // one, while FillEvent() appends all of them.
+        for ( size_t iVtx = 0; iVtx < mFwdVertices.size(); iVtx++ ){
+            auto vtx = mFwdVertices[iVtx];
             LOG_INFO << "FwdVertex: " << vtx->getId() << ", " << vtx->getPos().X() << ", " << vtx->getPos().Y() << ", " << vtx->getPos().Z() << endm;
             LOG_INFO << "\tnTracks: " << vtx->getNTracks() << endm;
             LOG_INFO << "\tChi2: " << vtx->getChi2() << endm;
@@ -1179,7 +1192,7 @@ class ForwardTrackMaker {
                 gtrPV.mTrackType = StFwdTrack::kForwardVertexConstrained;
                 gtrPV.setDCA( fwdVtxPos );
                 gtrPV.mGlobalTrackIndex = gtr->mIndex;
-                gtrPV.mVertexIndex = vtx->getId();
+                gtrPV.mVertexIndex = iVtx;
 
                 LOG_INFO << "\tInitial fit complete, now refitting with additional points" << endm;
                 // refit the track with additional points
@@ -1187,7 +1200,7 @@ class ForwardTrackMaker {
                 gtrPVRefit.mIndex = index;
                 gtrPVRefit.mTrackType = StFwdTrack::kForwardVertexConstrained;
                 gtrPVRefit.mGlobalTrackIndex = gtr->mIndex;
-                gtrPVRefit.mVertexIndex = vtx->getId();
+                gtrPVRefit.mVertexIndex = iVtx;
                 if ( gtrPVRefit.mIsFitConvergedPartially ){
                     secondaryTracks.push_back( gtrPVRefit );
                     gtrPV.Clear(); // clear the original global track result since we will save the refit
