@@ -238,6 +238,18 @@ public:
             this->mNFailedPoints            = 99;
             this->mCharge                   = 0;
             this->mChi2                     = -1;
+        } catch ( std::exception &e ) {
+            // getFitStatus() throws std::out_of_range, which is not a
+            // genfit::Exception and so is not caught above.
+            LOG_ERROR << "Unable to set track -> exception: " << e.what() << endm;
+            this->mTrack                    = nullptr;
+
+            this->mIsFitConverged           = false;
+            this->mIsFitConvergedFully      = false;
+            this->mIsFitConvergedPartially  = false;
+            this->mNFailedPoints            = 99;
+            this->mCharge                   = 0;
+            this->mChi2                     = -1;
         }
     }
 
