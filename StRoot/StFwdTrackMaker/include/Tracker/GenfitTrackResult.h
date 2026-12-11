@@ -9,6 +9,7 @@
 
 // mTrackType is compared against StFwdTrack's track-type enum in setDCA below.
 #include "StEvent/StFwdTrack.h"
+#include "StFwdTrackMaker/include/Tracker/FwdHit.h"   // FwdHit::isPV(), debug#15
 
 // Utility class for evaluating ID and QA truth
 struct MCTruthUtils {
