@@ -609,26 +609,40 @@ int StFwdHitLoader::loadEpdHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
             // from the corner extent. Floored at 0.5 cm so that a degenerate or
             // missing corner set cannot produce a zero-width -- i.e. infinitely
             // weighted -- measurement.
-            double xmin = x[0], xmax = x[0], ymin = y[0], ymax = y[0];
-            for ( int ic = 1; ic < 4; ic++ ){
-                if ( x[ic] < xmin ) xmin = x[ic];
-                if ( x[ic] > xmax ) xmax = x[ic];
-                if ( y[ic] < ymin ) ymin = y[ic];
-                if ( y[ic] > ymax ) ymax = y[ic];
+            // debug#23: a bounding box is the tile's extent only for a tile whose
+            // edges happen to lie along x and y. EPD tiles do not: they are
+            // trapezoids at arbitrary phi, so the box overstates the extent AND
+            // drops the (x,y) correlation entirely. Use the second central moments
+            // of the corners instead -- for a uniform distribution over a
+            // quadrilateral, C = (1/3)*mean(corner outer products) = sum/12, which
+            // reproduces a/sqrt(12) for an axis-aligned square of side a and gives
+            // the correct anisotropic, CORRELATED matrix for everything else.
+            double cxx = 0, cyy = 0, cxy = 0;
+            for ( int ic = 0; ic < 4; ic++ ){
+                const double dxc = x[ic] - x0, dyc = y[ic] - y0;
+                cxx += dxc * dxc;
+                cyy += dyc * dyc;
+                cxy += dxc * dyc;
             }
+            cxx /= 12.0;  cyy /= 12.0;  cxy /= 12.0;
+
+            // Keep the floor: a degenerate or missing corner set must not produce a
+            // zero-width -- i.e. infinitely weighted -- measurement. Raising the
+            // diagonals only increases cxx*cyy - cxy^2, so the matrix stays
+            // positive definite.
             const double kMinEpdSigma = 0.5; // cm
-            double sigX = (xmax - xmin) / sqrt(12.0);
-            double sigY = (ymax - ymin) / sqrt(12.0);
-            if ( sigX < kMinEpdSigma ) sigX = kMinEpdSigma;
-            if ( sigY < kMinEpdSigma ) sigY = kMinEpdSigma;
+            if ( cxx < kMinEpdSigma * kMinEpdSigma ) cxx = kMinEpdSigma * kMinEpdSigma;
+            if ( cyy < kMinEpdSigma * kMinEpdSigma ) cyy = kMinEpdSigma * kMinEpdSigma;
 
             TMatrixDSym hitCov3(3);
-            hitCov3(0, 0) = sigX * sigX;
-            hitCov3(1, 1) = sigY * sigY;
+            hitCov3(0, 0) = cxx;
+            hitCov3(1, 1) = cyy;
+            hitCov3(0, 1) = cxy;
+            hitCov3(1, 0) = cxy;
             hitCov3(2, 2) = 1; //cm // unused if they are loaded as points on plane
             if ( kLogLevel >= kLogVerbose ){
-                LOG_DEBUG << TString::Format("EPD tile extent %.2f x %.2f cm -> sigma %.2f x %.2f cm",
-                                             xmax-xmin, ymax-ymin, sigX, sigY) << endm;
+                LOG_DEBUG << TString::Format("EPD tile sigma %.2f x %.2f cm, corr %.3f",
+                                             sqrt(cxx), sqrt(cyy), cxy/sqrt(cxx*cyy)) << endm;
             }
 
             const vector<pair<unsigned int, float>> gt = hit->getGeantTracks();
