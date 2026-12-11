@@ -1032,3 +1032,35 @@ void StFttDb::localToDiagonal( double x, double y, double &xPrime, double &yPrim
     xPrime = ( x + y - 2.0 * aEdge ) / sqrt(2.0);
     yPrime = ( y - x ) / sqrt(2.0);
 }
+//_____________________________________________________________________________
+Int_t StFttDb::getStationFromG2TVolumeId( Int_t volumeId )
+{
+    if ( volumeId < 1 ) return -1;
+
+    const Int_t station = volumeId / 100;
+
+    if ( station < 0 || station >= (Int_t)nPlane ) return -1;
+
+    return station;
+}
+//_____________________________________________________________________________
+Int_t StFttDb::getLayerFromG2TVolumeId( Int_t volumeId )
+{
+    if ( getStationFromG2TVolumeId( volumeId ) < 0 ) return -1;
+
+    const Int_t layer = volumeId % 10;
+
+    if ( layer < 1 || layer > 2 ) return -1;
+
+    return layer;
+}
+//_____________________________________________________________________________
+// Even volume_id is layer 2 and carries vertical/X strips, odd is layer 1 and
+// carries horizontal/Y strips -- the convention StFttFastSimMaker and
+// StFttClusterPointMaker::MakeGeantPoints() already use.
+Int_t StFttDb::getOrientationFromG2TVolumeId( Int_t volumeId )
+{
+    if ( getLayerFromG2TVolumeId( volumeId ) < 0 ) return -1;
+
+    return ( volumeId % 2 == 0 ) ? kFttVertical : kFttHorizontal;
+}

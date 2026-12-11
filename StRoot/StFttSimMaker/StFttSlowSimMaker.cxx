@@ -119,47 +119,38 @@ Int_t StFttSlowSimMaker::Make()
         int track_id  = crossing.trackId;
         int volume_id = crossing.volumeId;
 
-        // volume_id = 100*station + 10*pentagon + layer, where layer is 1
-        // (front foil) or 2 (back foil): each station in
-        // StarVMC/Geometry/StgmGeo/StgmGeo1.xml places four STFM pentagons in
-        // turn inside STGM, and each pentagon holds two STMG gas layers.
-        // Both station and pentagon are 0-based, from g2t_stg_volume_id():
-        //     station = (numbv(1)-1)/4 ; plane = MOD(numbv(1)-1,4)
-        // Careful with the names: what g2t calls "plane" is the PENTAGON, and
-        // its "station" is the hundreds digit. This is the station, so call it
-        // that -- StFttDb's "plane" is the same thing, the pentagon is not.
-        // No -1 before the divide: 10*pentagon + layer <= 32 can never carry
-        // into the hundreds, so it would change nothing for a real volume_id,
-        // while hiding a bad one -- 400 (station 4) would decode as 3 and slip
-        // past the range check below instead of being reported.
-        int station_id = volume_id / 100;
-        int agmlQuad   = (volume_id / 10) % 10;
-        // front (even volume_id) = vertical/X strips, back (odd) = horizontal/Y strips --
-        // same convention as StFttClusterPointMaker::MakeGeantPoints() / StFttFastSimMaker
-        UChar_t intendedOrientation = (volume_id % 2 == 0) ? kFttVertical : kFttHorizontal;
+        // The volume_id format and the station/layer/orientation names live on
+        // StFttDb now; see its get*FromG2TVolumeId() group.
+        const int station_id    = StFttDb::getStationFromG2TVolumeId( volume_id );
+        const int orientationId = StFttDb::getOrientationFromG2TVolumeId( volume_id );
+        const int agmlQuad      = ( volume_id / 10 ) % 10;
 
-        if ( volume_id < 1 ||
-             station_id < 0 || station_id >= (int)StFttDb::nPlane ||
-             agmlQuad   < 0 || agmlQuad   >= (int)StFttDb::nQuadPerPlane ) {
+        if ( station_id < 0 || orientationId < 0 ||
+             agmlQuad < 0 || agmlQuad >= (int)StFttDb::nQuadPerPlane ) {
             // Not a position we can place: the sTGC geometry cannot produce
             // such a volume_id, so this means the geometry and this decoding
             // have gone out of step -- say so rather than dropping it quietly.
+            // Printed from the raw digits, since the decode refused them.
             if ( nBadVolumeId < 10 ) {
                 LOG_WARN << "StFttSlowSimMaker::Make() - g2t_stg_hit volume_id " << volume_id
-                         << " decodes to station " << station_id << ", pentagon " << agmlQuad
-                         << ", outside the sTGC geometry; is StgmGeo's volume numbering still "
+                         << " is outside the sTGC geometry (raw station " << volume_id / 100
+                         << ", pentagon " << ( volume_id / 10 ) % 10
+                         << ", layer " << volume_id % 10
+                         << "); is StgmGeo's volume numbering still "
                          << "100*station + 10*pentagon + layer?" << endm;
             }
             nBadVolumeId++;
             continue;
         }
 
-        // AGML places the four pentagons of a station in rotation order
-        // (A, D, C, B) while StFttDb numbers quadrants A, B, C, D, so the
-        // GEANT pentagon copy number and the StFttDb quadrant index differ by
-        // this permutation. Measured on a particle-gun sample: of the truth
-        // hits whose local position lands on strips, 100% agree with this
-        // table and none contradict it (see status_ftt_sim_maker.txt).
+        UChar_t intendedOrientation = (UChar_t)orientationId;
+
+        // The pentagon -> quadrant permutation stays here for now:
+        // fwd-fttdb-tracker-geometry adds StFttDb::pentToQuad() for it, and this
+        // should become that call rather than a second copy of the table.
+        // Measured on a particle-gun sample: of the truth hits whose local
+        // position lands on strips, 100% agree with this table and none
+        // contradict it (see status_ftt_sim_maker.txt).
         static const int kAgmlToDbQuadrant[4] = { 0, 3, 2, 1 };
         int quadrant_id = kAgmlToDbQuadrant[ agmlQuad ];
 
