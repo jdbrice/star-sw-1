@@ -832,7 +832,13 @@ void StFwdTrackMaker::FillEvent() {
     for ( auto vert : fwdVertices ){
         StPrimaryVertex *pv = new StPrimaryVertex();
         pv->setPosition( StThreeVectorF( vert->getPos().X(), vert->getPos().Y(), vert->getPos().Z() ) );
-        pv->setCovariantMatrix( vert->getCov().GetMatrixArray() );
+        // StVertex wants six packed as (xx, xy, yy, xz, yz, zz); GetMatrixArray()
+        // on a 3x3 hands over nine in row-major order, whose first six are
+        // (xx, xy, xz, yx, yy, yz) -- a different packing.
+        const TMatrixDSym &vertCov = vert->getCov();
+        const double pvCov[6] = { vertCov(0,0), vertCov(0,1), vertCov(1,1),
+                                  vertCov(0,2), vertCov(1,2), vertCov(2,2) };
+        pv->setCovariantMatrix( pvCov );
         pv->setChiSquared( vert->getChi2() );
         pv->setNumTracksUsedInFinder( vert->getNTracks() );
         pv->setFwdVertex();
