@@ -18,6 +18,7 @@
 
 #include <vector>
 #include <memory>
+#include <cmath>
 #include "malloc.h"
 
 #include "StFwdTrackMaker/Common.h"
@@ -408,9 +409,52 @@ class TrackFitter {
     }
 
 
+    // A covariance genfit cannot invert is not a usable measurement. Both
+    // SpacepointMeasurement and ProlateSpacepointMeasurement hand this matrix
+    // to the Kalman update, which inverts it; a NaN or a non-positive-definite
+    // matrix poisons the fitted state instead of failing loudly.
+    //
+    // Sylvester's criterion on the leading principal minors, which for a
+    // symmetric matrix is equivalent to positive definiteness. The minors are
+    // written out rather than taken from TMatrixDSym::Determinant() because
+    // that factorises the whole matrix and prints its own errors.
+    //
+    // Note what this does NOT check: the minors use cov(0,1) on both sides of
+    // the diagonal, so they test the symmetric reading of the matrix, which is
+    // what genfit uses. A caller that fills only one triangle is a separate
+    // bug, and this guard catches it only when the stray term is large enough
+    // to break definiteness.
+    static bool isCovMatPositiveDefinite( const TMatrixDSym &cov ) {
+        const int n = cov.GetNrows();
+        for ( int i = 0; i < n; i++ ) {
+            for ( int j = 0; j < n; j++ ) {
+                if ( !std::isfinite( cov(i, j) ) ) return false;
+            }
+        }
+        if ( n >= 1 && cov(0, 0) <= 0 ) return false;
+        if ( n >= 2 ) {
+            const double det2 = cov(0,0)*cov(1,1) - cov(0,1)*cov(0,1);
+            if ( det2 <= 0 ) return false;
+        }
+        if ( n >= 3 ) {
+            const double det3 = cov(0,0)*(cov(1,1)*cov(2,2) - cov(1,2)*cov(1,2))
+                              - cov(0,1)*(cov(0,1)*cov(2,2) - cov(1,2)*cov(0,2))
+                              + cov(0,2)*(cov(0,1)*cov(1,2) - cov(1,1)*cov(0,2));
+            if ( det3 <= 0 ) return false;
+        }
+        return true;
+    }
+
     genfit::TrackPoint* createTrackSpacepointFromMeasurement( std::shared_ptr<genfit::Track> fitTrack, FwdHit *fh, int &hitId ) {
         if (fh == nullptr) {
             LOG_ERROR << "FwdHit pointer is null, cannot create space point" << endm;
+            return nullptr;
+        }
+
+        if ( !isCovMatPositiveDefinite( fh->_covmat ) ) {
+            LOG_WARN << "createTrackSpacepointFromMeasurement: dropping hit with a covariance genfit cannot use"
+                     << " (detid=" << fh->_detid
+                     << " x=" << fh->getX() << " y=" << fh->getY() << " z=" << fh->getZ() << ")" << endm;
             return nullptr;
         }
 
@@ -569,6 +613,12 @@ class TrackFitter {
             if ( kUseSpacePoints || fh->isPV() ) {
                 LOG_DEBUG << "Treating " << hitType << " hit as a spacepoint" << endm;
                 auto tp = createTrackSpacepointFromMeasurement( mFitTrack, fh, hitId );
+                if ( tp == nullptr ) {
+                    // setSortingParameter() dereferences tp on its first line,
+                    // so skipping the hit here is what keeps a rejected
+                    // measurement from being a null dereference.
+                    continue;
+                }
                 setSortingParameter(fh, tp, idxFtt, idxFst);
                 // add the spacepoint to the track
                 mFitTrack->insertPoint( tp );
