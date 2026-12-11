@@ -1,0 +1,119 @@
+PR PLAN for the 7 debug-list gaps (see debug_items_vs_bench.txt)
+Excluded by instruction: #6 (sqrt12, reverted on purpose) and #24 (warm-start
+refit, deferred) -- those two are ONE coupled study, not two items, and #6 also
+gates Xihe's fix 2(a).
+
+TWO PRs. The split is by WHAT HAS TO BE MEASURED, not by package.
+
+=== PR A -- "FTT/FST/EPD hit finding and hit covariances" ===
+    base: star/fwd-tracker-add-gates   (NOT main -- see conflict note)
+    items: #2, #3/4/7, #5, #23   (#21 DROPPED -- already in main)
+    files: FwdTracker.h, StFwdHitLoader.cxx
+
+      #2      pT<0.05 guard in addFttHits/addFstHits/addEpdHits (3 sites).
+              Replaces the bench's inconsistent 1e-3 / 1e-6 at 2 sites.
+      #3/4/7  off-axis gate: gate the precision coordinate, and the off-axis
+              one against THAT hit's own along-strip sigma. Drops the OR.
+      #5      makeFstCovMat default rSize 3.0 -> kFstStripPitchR (2.875 cm).
+      #23     EPD covariance: add the off-diagonal C_xy. The per-tile sigma
+              is ALREADY in main from the corner bounding box; only the
+              correlation term for off-axis tiles is missing.
+
+    Why together: every one of them changes which hits attach to a track or how
+    heavily GenFit weights them. They land in the SAME before/after measurement,
+    so splitting them means running that measurement 5 times and still not
+    knowing the combined effect -- which is the number we actually care about.
+
+    MUST be measured before it goes up, on the standing regression
+    (project_fwd_blind_regression_baseline: 27.4 sigma / 8-of-8 / dx +0.047
+    dy +0.000 on 417 events, and NEVER regress on chi2). #3/4/7 removes ~40% of
+    matched FTT hits as contamination, so expect hit counts to DROP and chi2 to
+    improve; if chi2 does not improve, that is the story, not a footnote.
+
+=== PR B -- "track index and QA bookkeeping" ===
+    base: star/main  (nothing else touches these two sites)
+    items: #14, #15
+    files: FwdTracker.h, GenfitTrackResult.h
+
+      #14  index++ before the two failed-fit `continue`s (primary ~850,
+           beamline ~959), and set mIndex before pushing a saved failed fit.
+      #15  QA denominator counts non-PV hits instead of hits.size().
+
+    Why separate from A: neither changes a fitted track. #14 fixes mIndex /
+    mGlobalTrackIndex bookkeeping, #15 fixes a QA ratio. They are reviewable by
+    reading them and need no beam-data measurement, so they should not wait in
+    the queue behind A's measurement. This is the whole reason for two PRs
+    rather than one -- not tidiness.
+
+COULD IT BE ONE PR? Yes, mechanically: 4 files, ~60 lines, all four packages are
+warnoff'd (StRoot/StFwdTrackMaker:52, StRoot/StFttClusterMaker:47,
+StRoot/StEvent:26 in mgr/warnoff_dirs.txt), so CI -Werror is not a factor. The
+only cost is that the two trivially-correct fixes then block on A's measurement.
+
+CONFLICT NOTES
+  - PR A must base on fwd-tracker-add-gates. That branch inserts
+    appendAllowed() early-returns at the TOP of all three addXxxHits()
+    functions -- exactly where #2's guard goes. Basing on it turns a guaranteed
+    3-way conflict into a clean stack. It is a different concern (a config mask
+    for which track types may append), so it is not duplicate work.
+  - #21 touches StFttClusterMaker.cxx, which #99 (fwd-ftt-cluster-maxstrip),
+    #76 and #95 also touch. #99 edits the max-strip block, #21 edits setSigma --
+    different regions, merges clean. Verify with a test-merge anyway.
+  - 16 other open branches touch FwdTracker.h. Test-merge PR A against the
+    bench before pushing, not just against main.
+
+PROVENANCE -- no permission needed
+  These numbered fixes are OURS (akio + Claude, June/July 2026). We pushed them
+  to Daniel's DEV; he bundled them into the huge PR #826 against STAR main,
+  which went nowhere. #826 is his PACKAGING of our work, not his authorship --
+  which is also why the #21 clamp constant matches ours exactly (3.2/sqrt12):
+  it is the same fix, not an independent rediscovery.
+
+  So: no need to ask anyone, and nothing to co-author. Cite the debug#N numbers
+  and our own measurements in the commit messages. Mentioning #826 is optional
+  and only useful so a reviewer who saw it knows the relation; closing #826 is
+  Daniel's call, not a blocker for us.
+
+  www/debug/index.html is our own writeup, so it is the authoritative statement
+  of what each fix is and what it measured -- quote it rather than re-deriving.
+
+==================================================================
+OUTCOME 2026-12-11
+==================================================================
+Shipped as ONE new PR plus one commit onto an existing PR:
+  #100  fwd-tracker-hit-finding-fixes   base main   04c0b3df15
+        debug#2, #3/4/7, #5, #14, #15
+  #66   fwd-epd-covariance-offdiagonal  -> pushed onto fwd-epd-hit-search
+        debug#23's off-diagonal only; that PR already owns the per-tile sigma
+
+DROPPED AFTER VERIFICATION (would have overwritten better code):
+  #21   already in main AND the bench as sig<kSigmaMin?kSigmaMin:sig, using
+        StFttDb::stripPitch where fcstrk11 hardcodes 3.2. Textual match against
+        Daniel's std::max() spelling gave a false "missing".
+  #23   reduced to the off-diagonal: fwd-epd-hit-search already derives per-tile
+        sigma from the corner bounding box with a 0.5 cm floor. A straight port
+        of fcstrk11 would have DELETED that floor.
+  #3/4/7 main's hsx/hsy are VARIANCES used only for orientation; gating 3 sigma
+        against a variance is dimensionally wrong, so the sqrt() is part of the
+        fix. Also dropped fcstrk11's per-disk diagnostic histograms and its
+        extra `disk` parameter -- debug machinery, not the fix.
+  #2    revised the OTHER way: a FULL gap, not partial. The 1e-3/1e-6 guards in
+        that file are in the MC-lookup paths (2021, and #571 in 2025); the three
+        targeted functions had no pT guard at all.
+  #14   two sites against main, not three. The forward-vertex loop's continues
+        are lookup failures that create and save nothing, so they correctly
+        consume no index.
+
+TEST MERGE, 31 open fwd branches: 29 clean, 2 conflicts.
+  fwd-fst-planar-strip-decode  MINE, trivial: it inserts setFstStripNative
+        directly above makeFstCovMat, adjacent to my signature edit. Keep both
+        sides; its own rSize stays 3.0, so no competing fix.
+  fwd-ftt-simhit  NOT MINE: conflicts with plain star/main on its own in
+        BigFullChain.h + StFttDb.cxx. That PR cannot merge today regardless.
+  fwd-tracker-add-gates came out CLEAN -- the 3-hunk conflict I predicted in
+  addFttHits/addFstHits/addEpdHits did not happen.
+
+STILL UNMEASURED: main + these fixes on the blind regression. The ~40%
+contamination and the 27.4 sigma baseline were both measured in fcstrk11, which
+already contains them. The bench cannot run real data, so the A/B is in
+fcstrk11 with the gate toggled.

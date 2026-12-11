@@ -1,0 +1,109 @@
+www/debug/index.html items 1-28 : fcstrk11 vs fcstrk16 (fwd-integration-20261207)
+Verified in code on both sides, 2026-12-11. Items are GROUPED on the page as
+3/4/7 and 10/12, so 28 numbers = 25 rows.
+
+ITEM          SEV      fcstrk11              fcstrk16 (bench)        NOTE
+------------------------------------------------------------------------------------------------
+#1            CRIT     has fix (mean-z)      BETTER                  bench places all 16 chamber planes from
+                                                                     StFttDb::chamberCentre(), surveyed, not mean-z of hits. PR #49
+#2            CRIT     has fix              PARTIAL  <<< GAP         f11: Perp()<0.05 in addFtt/addFst/addEpdHits.
+                                                                     bench: 1e-3 and 1e-6, two sites not three. pT=0.01 passes
+                                                                     and still blows sigU to O(1e4) cm. In NO PR.
+#3/4/7        CRIT     BETTER               no fix   <<< GAP         bench still has the OR:
+                                                                     (dp<thPhi && dr<thR && (dx<thX || dy<thY)).
+                                                                     f11 gates the precision coordinate + the off-axis one
+                                                                     against THAT hit's own along-strip sigma.
+                                                                     MEASURED ~40% of matched hits tens of cm off.
+                                                                     Candidate cause of the open FTT chi2 x36.7. = #28.3.
+                                                                     In NO PR. Also carried in #826.
+#5            MED      has fix              no fix   <<< GAP         makeFstCovMat default rSize 3.0 vs kFstStripPitchR
+                                                                     2.875 cm; 2 of 3 call sites use the default. 4% on sigma.
+                                                                     Also carried in #826 (which bundles OUR fixes).
+#6            CRIT     reverted on purpose  reverted on purpose      NOT A GAP. Page says "Later reverted"; dr=rSize is
+                                                                     intentional -- /sqrt12 shrinks the Kalman window and
+                                                                     rejects valid hits. Blocked on separating search window
+                                                                     from measurement sigma. WEIGH BEFORE Xihe's fix 2(a).
+#8            HIGH     has fix (mean-z)     BETTER                   bench uses StFstDb::sensorPlacementByIndex() per sensor.
+                                                                     PR #39/#40.
+#9            MED      has fix              has fix                  dphi >pi fold, both.
+#10/12        HIGH     has fix              BETTER                   bench keeps ONE best hit with all four metrics together
+                                                                     AND per-hit sigma. No OR. (The FTT twin, #3/4/7, never
+                                                                     got the same treatment -- that is the gap above.)
+#11           HIGH     has fix (10 cm)      BETTER                   hdx = max(6.0, 2*sigma_x) per tile, so >=8 cm where
+                                                                     sigma_xy~4 cm, and it adapts. The bare 6.0 is a FLOOR,
+                                                                     not a cap -- an earlier read of this as a gap was wrong.
+#13           CRIT     has fix              has fix                  f11 keeps the old "if (true ||" line commented out;
+                                                                     both pass &momentum and charge.
+#14           MED      has fix              no fix   <<< GAP         index++ skipped on failed primary (~850) and failed
+                                                                     beamline (~959) fits; only index++ is at 874/983, and
+                                                                     kSaveFailedFits pushes without setting mIndex. Later
+                                                                     tracks get wrong mIndex, mGlobalTrackIndex links break.
+                                                                     Newer BLC/FCS paths DO increment. In NO PR.
+#15           MED      has fix              no fix   <<< GAP         QA denominator uses hits.size(), including the PV/
+                                                                     beamline hits the numerator skips, so qa=1.0 is
+                                                                     impossible with a vertex constraint. In NO PR.
+#16           LOW      has fix              BETTER                   bench extrapolateToPoint for 4 constrained types;
+                                                                     the item only asked for kPrimaryVertexConstrained.
+#17, #18      LOW      has fix              has fix                  FitterUtils dead SetXYZ line gone; K-units comment.
+#19           HIGH     has fix              has fix                  externalCharge threaded through, 8 sites in bench.
+#20           HIGH     has fix              has fix                  FCS showermax projection depth.
+#21           HIGH     has fix              has fix (BETTER)        NOT A GAP. Bench has the identical clamp,
+                                                                     kSigmaMin = StFttDb::stripPitch/sqrt(12.0) and
+                                                                     sig<kSigmaMin?kSigmaMin:sig -- and uses the DB
+                                                                     constant where fcstrk11 hardcodes 3.2. An earlier
+                                                                     "missing" verdict here was a FALSE POSITIVE from
+                                                                     comparing Daniel's exact text in #826; the fix is
+                                                                     present, written differently.
+#22           CRIT     has fix              has fix                  Crit3 degrees-vs-radians; bench carries the note.
+#23           LOW      has fix              PARTIAL  <<< GAP         bench DOES derive per-tile sigma from the corners:
+                                                                     (xmax-xmin)/sqrt12 and (ymax-ymin)/sqrt12, floored
+                                                                     at 0.5 cm -- so the isotropic 4 cm is gone. MISSING:
+                                                                     the off-diagonal C_xy for tiles not aligned with
+                                                                     x/y, which the page names as part of the fix, and
+                                                                     the bounding box is not the second moment for a
+                                                                     trapezoid. Only the off-diagonal is left to do.
+#24           --       has fix (8 sites)    no fix                   DEFERRED ON PURPOSE -- warm-start refit
+                                                                     (warmFitFstTightSigma, tight r+phi 2nd pass). Zero
+                                                                     sites in the bench. Tied to #6: it is the mechanism
+                                                                     that would let FST sigma be tightened safely.
+#25           --       has fix              REDESIGNED               f11: kCollinearCurvature = -1e-7. bench: physical
+                                                                     kNoCurvature = -(kFieldK*kNominalB)/kMaxSeedPt, plus
+                                                                     the qc!=0.0 guard -- sub-bugs 1 and 2 closed by
+                                                                     construction. SUB-BUG 3 (seed-theta guard) NOT
+                                                                     VERIFIED -- do not assume.
+#26           --       n/a                  n/a                      FTT diagonal-strip CALIBRATION FILE gaps -- data/DB,
+                                                                     not code. Nothing to port.
+#27           --       has fix              has fix                  refitTrack DCA target/method. PR #58, merged.
+#28 (7 fixes) --       has all 7            5 of 7                   .1 maxStripLength never set: both. .2 per-strip
+                                                                     off-axis position: both. .3 off-axis gate: GAP, see
+                                                                     #3/4/7. .4 covariance mm2-vs-cm2 (10x on sigma):
+                                                                     both, same comment. .5 per-VMM time, quadrant anchor
+                                                                     + dbcid rollover: both. .6 afterburner ran
+                                                                     kTimeCutModeAcceptAll: production config, still open
+                                                                     (mode 0 keeps 12% of points, triples chi2).
+                                                                     .7 disk0/quadA 0-based fill: NOT VERIFIED.
+
+SUMMARY
+  6 real gaps, all in NO PR:  #3/4/7, #5, #14, #15 (full)
+                              #2, #23 (partial -- see rows)
+  1 deliberately deferred:    #24 warm-start refit
+  1 deliberately reverted:    #6 sqrt12 (gates Xihe's fix 2(a))
+  1 not code:                 #26
+  6 BETTER in the bench:      #1, #8, #10/12, #11, #16, #25(redesign)
+  Everything else present in both.
+  STILL UNVERIFIED: #25 sub-bug 3 (seed-theta guard), #28.7 (disk0/quadA fill).
+
+METHOD WARNINGS, for next time
+  - A fcstrk11-vs-bench DIFF is blind to an item fixed in NEITHER tree. Check
+    against the LIST, not the diff. The diff alone said 3; the list says 7.
+  - grep COUNTS COMMENTS: #13 looked broken in fcstrk11 because the old buggy
+    line is kept commented out above the fix.
+  - Issue-number annotations have poor recall (most fixes are marked "AAA fix"),
+    so annotation absence is NOT evidence of a missing fix: #9 is present in the
+    bench with no annotation.
+  - A bare default can be a FLOOR: #11's 6.0 is raised per hit to 2*sigma.
+  - TEXTUAL content-matching gives FALSE POSITIVES. #21 and #23 both looked
+    absent because the bench implements them differently (?: instead of
+    std::max; a corner bounding box instead of cxx/12). Only READING the code
+    settles a gap. Count history: diff said 3, partial list pass 8, list pass 7,
+    reading everything 6.

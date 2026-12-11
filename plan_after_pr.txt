@@ -1,0 +1,315 @@
+# FTT Foil-planes addition to #49
+
+Remaining Fwd Tracking Issues after code merging PRs : 
+
+1 Check what I missed in PR (esp from old Daniel’ fixes which never landed before Github freeze)
+2 Alignment (Xihe) → Expand to FTT →  verify and insert to DB
+3 iSSUE #72 : FTT cluster position error  
+   → Pedestal run to get pedestal sigma → Implement correct error → Check effects on track seeding and fit
+4 FST Strip Error x 1/sqrt(12)
+    → Implement correct error → Check effects on track seeding and fit
+5 FST Cluster Finding fix 
+   → Jumping R clustering fix? (Barak)
+   → Remove 16 strip wide clusters?
+6 Warm Re-Fit
+    → Do we still need/want it after all code fixes & alignments?
+    → We saw reduced # of 2ndray FWDVTX, for good or bad?
+7 Adding FTT diagonal planes? Use of  XU/YV charge correlation? How exactly for seeding and (separately) for fitting?
+8 Adding FST outer sensor overlapped hits for tracking?
+
+Do you want to add anything here?
+
+Now on (1) : 
+
+Now we are all (almost?) done with code merging PRs (except FTT local mm->cm, Xihe's, what else?).
+We've missed some of fixes we had, or Daniel had, putting into PR.
+
+Now we have fcstrk16 vs fcstrk11.
+Of ocurrse fcstrk11 has some debugging changes, which we intentionally dropped from PRs.
+Yet check differences between them to see if we missed anything.
+Esp Daniel's fix before us (June~July) so we have no memory since fix was there already, but not in STAR main.
+We can stil lgo back to https://github.com/jdbrice/star-sw-1 dev branch to check.
+
+Also go back and check our earlier page ./debug/index.html to see if we covered all (besides intentinoally holding Warm Re-Fit)
+
+Frozen STAR Github https://github.com/star-bnl/star-sw/pulls has unmerged PRs left alone:
+  #826 Fix FST/FTT hit-finding and track-fitting bugs (debug#1–19,21)
+  #815 StFttClusterMaker correctness fixes
+  etc
+I'm sure we revived them but may have missed something.
+
+
+
+
+
+================================================================================
+(1) AUDIT RESULT -- 2026-12-10
+Method: fcstrk16 (35 of 37 fwd-* branches merged, HEAD 068b14cdd2) vs fcstrk11,
+plus the local `dev` branch (Daniel's, fetched) tested by CONTENT.
+================================================================================
+
+METHOD NOTE FIRST, because it changes how to read any future run of this.
+The ancestry test is useless here. None of Daniel's 33 fwd commits since
+2026-03 is an ancestor of the merged bench, because we re-implemented rather
+than merged his history -- so "not an ancestor" says nothing. What works is
+taking each commit's added code lines and asking whether they appear in the
+bench tree at all. That splits the 33 cleanly, and six of them are 99-100%
+present (the embedded Row*.txt strip tables, the afterburner DB timestamp,
+StFwdTrackCollection ownership, the ClusterPointMaker cm fix, vmm_map.dat).
+
+--- FOUND, AND REAL -------------------------------------------------------
+
+A. THE BLC VERTEX IS NEVER WRITTEN TO StEvent. A consumer with no producer.
+   StPicoDstMaker.cxx:2652-2666 loops the StEvent primary vertices, tests
+   isBLCVertex() and fills StPicoEvent::setBLCVertexPosition/SigmaZ/NTracks.
+   Its own comment says "isBLCVertex() is the flag StFwdTrackMaker sets".
+   Nothing sets it. The flag (StVertex.h:132,141) is merged, the picoDst
+   reader is merged, the ~17-line producer in StFwdTrackMaker.cxx is not, and
+   nor are the three one-line accessors it needs (getBLCVtxPos,
+   getBLCVtxSigmaZ, getBLCVtxNTracks -- verified absent from the bench AND
+   from all 37 pushed fwd-* branches AND from main).
+   => every picoDst built from merged code has BLC vertex fields silently zero.
+   Note this is NOT the eight blcVtx* tuning knobs, which ARE on #64. The knobs
+   landed; the read-back and the publish did not. #64 is the natural home.
+   fcstrk11: StFwdTrackMaker.cxx:975-988, FwdTracker.h:100-102.
+
+B. THE NON-POSITIVE-DEFINITE COVARIANCE GUARD IS MISSING.
+   Daniel's 7e5ac6ceac "prevent crash from non pos def covmat" (2026-03-04),
+   6% present. fcstrk11 has isCovMatPositiveDefinite() (finite check +
+   Sylvester's criterion on the leading minors) and calls it at the top of
+   createTrackSpacepointFromMeasurement, returning nullptr; the caller then
+   checks for nullptr and skips the hit (TrackFitter.h:874-878).
+   The bench has NEITHER half: no guard, and the caller inserts the returned
+   pointer unconditionally (TrackFitter.h:781-784). So a bad covariance goes
+   straight into genfit, on the SPACE-POINT path, which is the default.
+   This matters more now than when he wrote it: Xihe measured that TMatrixDSym
+   does not mirror an assignment, so cov(0,1) set leaves cov(1,0) zero and
+   every oblique wedge produces an asymmetric covariance. That is exactly what
+   this guard catches, and it is a live suspect for the momentum pathology
+   (0 of 521 tracks in [1.0,2.5] GeV for a 1.5 GeV gun).
+   PORT BOTH HALVES. Guard alone gives insertPoint(nullptr).
+
+C. mVertexIndex IS STILL THE RAVE-INTERNAL ID, NOT A POSITION.
+   Bench FwdTracker.h:1407 and :1415 -- gtrPV.mVertexIndex = vtx->getId().
+   Daniel's de47cb4d79 replaced that with the 0-based position in
+   mFwdVertices, with the comment that getId() is a RAVE-internal id and not
+   an index. Not merged. Same commit also adds packCov6() and the TPC PV
+   covariance from StMuPrimaryVertex::posError -- packCov6 has 0 occurrences
+   in the bench. Related to the known picoDst "fwd vertex index doubled"
+   problem, so settle them together.
+
+D. StFttDb HAS NO g2t volume_id DECODERS, THOUGH StFstDb DOES.
+   fcstrk11 has getStationFromG2TVolumeId / getQuadFromG2TVolumeId /
+   getLayerFromG2TVolumeId / getOrientationFromG2TVolumeId, used by
+   StFttSlowSimMaker.cxx:125-126. The bench's slow sim decodes the volume_id
+   INLINE instead, behind a 14-line comment deriving 100*station+10*pent+layer.
+   The FST four went in and got their first outside caller today (C17 on #88);
+   the FTT four are the missing twin, and the orientation one is also what a
+   per-foil FTT plane index would want for the GEANT path.
+
+E. DEAD StEvent FIELDS -- in BOTH trees, so not a missed PR, but worth knowing
+   before trusting them. Setters that nothing anywhere calls:
+     StFttCluster: setMaxADC, setIndexMaxStrip, setMaxStripLeftEdge,
+                   setMaxStripRightEdge
+     StFttPoint:   setD1, setD2
+   Anyone reading maxADC() or d1() gets whatever the constructor left. Bears
+   directly on item 3 above (FTT cluster position error), since the max-strip
+   edges are what a pedestal-based error would be built from.
+
+--- CHECKED AND ALREADY COVERED (do not re-chase) --------------------------
+
+   612a224570  FCS shower-max projection (dkapukchyan). Covered differently --
+               bench StFwdTrackMaker.cxx:884-894 handles shower max explicitly
+               and calls getShowerMaxZ(det).
+   4736667a4c  FST -> GEANT plane mapping. The substantive part (getDisk()-1,
+               (getWedge()-1)%12, getSensor()) is in the bench loader; the 2%
+               score is logging only.
+   6a6916f8ad  BFC option for StFttClusterPointMaker. Landed via
+               fwd-ftt-cluster-point-maker, and #96 made it the ftt default.
+   58c67e52fe  StFttDb embedded strip tables instead of Row*.txt -- 100%
+               present. The Row*.txt files and the loadStrip*FromFile readers
+               left in fcstrk11 are the superseded path, not a gap.
+
+--- INTENTIONALLY HELD, CONFIRMED STILL ONLY IN fcstrk11 -------------------
+
+   FST/FTT blind diagnostics (fillFstBlindRecord, initFstBlindTree,
+   initBlindDiagHistograms, fwdDiag*), warm re-fit (warmFitFstTightSigma*,
+   warmCov, refreshFromTrack, tightCov -- item 6 above), the setApply* debug
+   switches, CovMatPlaneLocal (Xihe's to PR), StFwdMockMaker, the old
+   FwdGeomUtils geometry that #39/#41/#49 deliberately deleted
+   (buildFstSensorMap, getFstSensorOrigin, walkFstSensors, getFttQuadrant),
+   FwdHit::fstGlobalSensorIndex (superseded by StFstDb::sensorIndex), and
+   layerZOffset/layerFromOrientation (dropped from #96 on purpose).
+
+--- NOT DONE ---------------------------------------------------------------
+
+   The frozen github.com/star-bnl/star-sw PRs #826 and #815 were not read --
+   the Gitea/GitHub API is not reachable from this session, so only their
+   numbers are known here, not their contents. A/B/C above may well be the
+   remainder of #826 (debug#1-19,21) but that is a guess until the PR is read.
+
+   ./debug/index.html does not exist. The local record of the debug items is
+   debug/forwardTrackingSummary_2.txt (the 2026-06-09 AAA-printout session)
+   plus the copies of the five modified files beside it.
+
+SUGGESTED ORDER: B first -- it is small, it is a crash/validity guard on the
+default path, and it is a live suspect for the momentum pathology, so it wants
+measuring before the alignment work in item 2 builds on top of it. Then A and C
+together as a vertex-publishing PR, since they touch the same function and the
+same picoDst fields. D with the FTT plane work. E only as input to item 3.
+
+
+--- 2026-12-11, while porting B: item (4) is CONFIRMED, with the intent visible
+
+makeFstCovMat() in StFwdHitLoader.cxx computes
+
+    const float sqrt12 = sqrt(12.);
+
+and never uses it. The compiler says so -- it is one of the two warnings a
+-Wall build of StFwdTrackMaker prints today. What it then builds is
+
+    dr   = rSize   = 3.0            (cm, the radial strip extent)
+    dphi = phiSize = 0.0040906154   (rad, and 30/128 deg = 0.00409062 rad
+                                     exactly, so this is the FULL strip pitch)
+    cmcyl(0,0) = dr*dr
+    cmcyl(1,1) = dphi*dphi
+
+For a hit uniform across a strip of width w the variance is w*w/12, so both
+FST variances are a factor 12 too large -- 3.46x too large in sigma. The dead
+variable is the intent: whoever wrote this meant to divide by sqrt12 and did
+not. It also squares with the measured closure, where the FST core sigma came
+out at pitch/sqrt12, not pitch.
+
+Do NOT fix it in isolation: rSize is the same parameter Xihe's fix 2(a) changes
+(3.0 -> 2.875), in this same function, so a separate commit would collide with
+his PR. Either it rides along with his, agreed with him first, or it waits
+until his has merged. The sqrt12 defect is ours, item (4); the rSize value is
+his.
+
+Note the guard added for item (B) will NOT flag this: an overstated covariance
+is still perfectly positive definite. It is wrong, not invalid.
+
+
+--- 2026-12-11: A and C DONE, on #64 rather than a new PR
+
+Both went onto #64 (fwd-tracker-blcvtx), as branch fwd-tracker-blcvtx-publish
+in fcstrk13, 3 commits, unpushed. #64 was the right home and not just a
+convenience: it already hardcoded mVertexIndex = 0 for its own
+kBLCVertexConstrained tracks, which is only correct once something publishes
+the BLC vertex and says where it landed. A had to settle that, so A could not
+honestly live anywhere else.
+
+C turned out worse than the audit recorded. It is not merely "a RAVE id used as
+a position": StFwdTrack packs the index into five bits through pack5and3(),
+which does A &= 0x1F with no guard and no message. A RAVE id of 32 was stored
+as 0 -- a real, valid-looking vertex. Silent aliasing, not an out-of-range.
+
+Found while there, two more:
+
+  * The forward vertex covariance has been packed wrong on main since #731.
+    FillEvent() passed getCov().GetMatrixArray() to setCovariantMatrix().
+    StVertex unpacks six as (xx, xy, yy, xz, yz, zz); the row-major array's
+    first six are (xx, xy, xz, yx, yy, yz). Four of six wrong, and zz receives
+    yz -- an off-diagonal free to go negative, so StVertex::positionError()
+    can hand back a NaN z error for a vertex that fitted perfectly. Fixed in
+    the same branch, measured with a matrix whose entries name their slots.
+
+  * #64 introduced two -Wparentheses warnings of its own, from
+    `if (verbose) LOG_INFO << ...` -- the macro is level-gated, so it expands
+    to an if and any else would bind to the wrong one. Braced. Only harmless
+    today because FwdTracker.h is included nowhere outside warnoff'd
+    StFwdTrackMaker; the first non-exempt includer fails CI.
+
+Still open from the audit: D (StFttDb has no g2t volume_id decoders while
+StFstDb's four do) and E (the dead StFttCluster/StFttPoint setters, which feed
+item 3). The offset convention introduced here -- tracker stores a position in
+its own list, FillEvent adds StEvent's -- is worth re-reading against #19 when
+the picoDst schema reopens, since that is where "the fwd vertex index is read
+DOUBLED" lives.
+
+
+--- 2026-12-11: D DONE, added to fwd-fttdb-diagonal-frame
+
+Branch fwd-fttdb-g2t-decode in fcstrk13, 1 commit (59067289be), unpushed,
+a clean fast-forward of star/fwd-fttdb-diagonal-frame (+1). Host chosen because
+that PR is already "one definition of the sTGC diagonal frame, not three" --
+the identical pattern, in the same files, consolidating into StFttDb.
+
+The audit called D a missing API. It was really a disagreement. Three places
+decoded volume_id = 100*station + 10*pentagon + layer: the slow sim, the fast
+sim, and macro/testFttSlowSim.C. The fast sim used (volume_id - 1) / 100, which
+the slow sim's own comment argues against -- harmless for real input, but it
+turns 400 (station 4, which does not exist) into station 3, which does. And the
+fast sim had NO range check, so plane_id reached StFttPoint::setPlane() however
+the arithmetic came out. Measured: (volume_id-1)/100 and volume_id/100 agree on
+all 32 real volume_ids, so nothing changes for input the geometry can produce.
+
+Not absorbed, on purpose: the AGML-pentagon-to-quadrant permutation, although
+it is duplicated in both call sites. #49 already adds quadToPent()/pentToQuad()
+and deliberately splits the two directions rather than leaning on {0,3,2,1}
+being an involution, so that reordering the quadrants cannot leave one
+direction silently working. That argument is better than the one-involution-
+function version first written here, so the permutation stays #49's and the two
+call sites carry a note naming pentToQuad() as what they should become. Worth
+re-reading when #49 lands: that is a 3-line follow-up, not a redesign.
+
+Also noticed, NOT acted on: the slow sim's comment block calls layer 1 the
+front foil in one paragraph and the even volume_id -- layer 2 -- the front in
+the next. The code is consistent throughout (even -> vertical everywhere, and
+layer 1 = -z agrees with StgmGeo1.xml placing the first STMG at -z); only the
+prose contradicts itself. The fast sim's "only use the hits on the front
+modules" inherited that ambiguity and is now phrased by what it selects.
+
+And one for the local-geometry hunt list, FST not FTT so out of scope here:
+StFwdClosureMaker.cxx:377 still does volume_id / 1000 inline for the FST disk,
+a site C17 did not cover when it moved StFwdHitLoader onto StFstDb's decoders.
+
+Audit status: A, B, C, D all done. Only E is left (the dead
+StFttCluster/StFttPoint setters, which feed item 3).
+
+
+--- 2026-12-11: E DONE, and it found a worse bug on the way
+
+E (the dead StEvent fields). Branch fwd-ftt-cluster-maxstrip in fcstrk13, off
+star/main, 1 commit (451ccfd983), unpushed. Standalone, not added to a PR: only
+#76 and #95 touch StFttClusterMaker, both are 27 behind main, #95 stacks on #76,
+and E needs nothing from either.
+
+The audit called it dead API. StFttCluster.h had already documented it exactly,
+per field -- "NEVER SET: always -999" and "do not read them until something
+fills them" -- so the audit rediscovered what was written down. What was new is
+that it is now four lines, because all four values come off the max-ADC
+StFttRawHit the maker already holds: adc(), stripLeftEdge(), stripRightEdge(),
+strip(). No layout change, so no ClassDef bump and no read rule.
+
+Two corrections worth keeping:
+- A per-field grep says nobody sets StFttRawHit::stripCenter or ::strip. That is
+  a GREP ARTIFACT: the raw hit uses combined setters, setStripEdges(c,l,r) and
+  setMapping(p,q,r,s,o), which StFttDb calls. StFttCluster has no combined
+  setters, so E's premise survived the same lens.
+- indexMaxStrip is the strip's own number within its row, NOT an index into the
+  cluster's hit vector. strip() reports unmapped as 255 and the float siblings
+  use -1, so 255 is mapped to -1 rather than stored as a plausible strip number.
+
+MEASURED, Run 22 st_fwd run 23081015, 60 events, ~16000 FTT clusters:
+bracket-ok 16000, not-bracketed 0, unmapped 0, where bracket-ok is
+maxStripLeftEdge < maxStripCenter < maxStripRightEdge. Edge separation 3.200 mm
+on every cluster (strip pitch + the gap StFttDb adds each side), centre exactly
+midway, indexMaxStrip == strip() everywhere, ADC in [0,1023] with saturation.
+
+THE BIGGER FIND, fixed separately in fcstrk11 as 7fe1037cd3: the slim upstream
+afterburner macro from afae9f6cb3 RAN ZERO EVENTS. It aborts in the interpreter
+before event 1 and still prints its maker table and an all-zero error-code
+summary, so nothing says no events ran. Two causes at the same two lines:
+StFwdResidualMaker and StFwdAlignmentMaker are their own packages and loadLibs()
+did not load them (the macro's comment claimed all four of them live in
+StFwdUtils; only FitQAMaker and AnalysisMaker do -- measured per library, and
+the comment is corrected); and CINT will not parse an initialiser list on an
+array of class pointers. The debug copy was always correct.
+
+Carried from this session: the DEV-fallback trap bit again -- a run started from
+the scratchpad silently loaded DEV's StFwdTrackMaker.so, which fails with
+"undefined symbol: genfit::Exception::quiet_". Prepend the tree's lib dir and
+confirm which tree the log names before believing any chain measurement.
+
+Audit status: A, B, C, D, E all done. Item (1) of plan_after_pr is CLOSED.
