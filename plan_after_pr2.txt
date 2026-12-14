@@ -60,14 +60,27 @@ N3  Alignment (Xihe) -> expand to FTT -> verify and insert to DB
         StarDb/Geometry/stgc/stationOnStgc.20221220.000000.C
         StarDb/Geometry/stgc/stgcOnTpc.20221220.000000.C
 
-    These are IDENTITY matrices (r00=1.0, t0=t1=t2=0.0, 16 rows) and the stamp
-    breaks the convention twice: day 20 is the "ask with this one" spare lane,
-    not the -16 alignment lane, and seconds 000000 is the slot deliberately left
-    EMPTY so an sdt naming just the date resolves to the baseline.
-    The consequence is not cosmetic: 2022-12-20 is LATER than the -16 lane, so
-    for any 2023 event these identity files SHADOW any FTT alignment we insert,
-    and a StarDb deletion never reaches DEV. Re-stamp or remove them before
-    inserting anything, and verify against MySQL rather than the log.
+    The .000000 files ARE identity (r00=1.0, t0=t1=t2=0.0, 16 rows), but they are
+    not what applies. Checked 2026-12-14 against our own regression MuDst,
+    st_fwd_23081001 = 2023-03-22: the latest stamp at or before the event wins,
+    which is
+
+        pentOnStation.20221220.000001.C   -- 44 NONZERO translations
+
+    so a REAL alignment is already live, and it is sitting in the WRONG LANE.
+    Day 20 is the "ask with this one" spare; the alignment lane is -16. And
+    $STAR carries no StarDb/Geometry/stgc, fst or ftt at all (akio, 12-14), so
+    the local tree is the ONLY source -- nothing upstream competes, but equally
+    nothing upstream corrects it.
+
+    CONSEQUENCE: anything written at the -16 lane (20221216) is EARLIER than this
+    file and is silently shadowed by it. Re-stamp or retire the 20221220.*
+    files before inserting any FTT alignment, remembering that a StarDb deletion
+    never reaches DEV, and verify against MySQL rather than the log.
+
+    NOTE the directory stays `stgc`, not `ftt`: the rename was namespace-only.
+    stgcOnTpc / stationOnStgc / pentOnStation are what StFttDb asks for in both
+    fcstrk11 and main; fttOnTpc and stationOnFtt appear ZERO times anywhere.
     See reference_db_timestamps_gene.md, reference_stardb_deletions_dont_reach_dev.md
     and project_ftt_geometry_db_lane_stale.md (that one cost 48.49 mm once).
 
