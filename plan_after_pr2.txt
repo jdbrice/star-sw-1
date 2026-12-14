@@ -172,11 +172,27 @@ N13 Measure #100 on the blind regression -- still owed
     chi2 improving. If chi2 does not improve, that is the story.
 
 --------------------------------------------------------------------------------
-N14 fwd-ftt-simhit cannot merge
+N14 fwd-ftt-simhit is DEAD -- delete it, do not PR it
 --------------------------------------------------------------------------------
-    It conflicts with plain star/main by itself, in BigFullChain.h and
-    StFttDb.cxx -- so it is the one open fwd branch still OUT of the bench. Its
-    owner has to update it. Flag it before it looks like #100's doing.
+    RESOLVED 2026-12-14, and the answer is that there was never anything here.
+    Merging current main into it produces a tree BYTE-IDENTICAL to main's:
+        merge-base = 6a7ae86d1e   main tip = 6a7ae86d1e
+    StFttSlowSimMaker.cxx and the fttSlowSim BFC option are already in main; the
+    branch is a stale leftover holding the original unsquashed commits after the
+    work was squash-merged. StFttSimHitMaker.cxx is in neither main nor the
+    branch tip -- that file was renamed into StFttSlowSimMaker during the
+    branch's life, so nothing is missing.
+
+    It "could not merge" purely BECAUSE it was stale: resolving its two conflicts
+    in main's favour (main's table-driven StFttDb.cxx refactor, main's fttFastSim
+    chain line) necessarily yields main. An earlier note here called it an open
+    branch with outstanding work; that was wrong.
+
+    ACTION: delete the branch, local and remote. Nothing to review.
+    LESSON: `git diff --stat main...branch` coming back EMPTY is the signature of
+    already-merged content, the mirror image of the stale-branch case where diff
+    wrongly reports "independent". Compare TREE HASHES before planning work on
+    any branch that has been sitting a while.
 
 --------------------------------------------------------------------------------
 N15 Planar mode cannot become the default yet
