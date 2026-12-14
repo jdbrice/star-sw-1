@@ -755,12 +755,6 @@ class TrackFitter {
             mCurrentSeedCharge = externalCharge;
         }
 
-        if ( externalCharge != 0 ) {
-            LOG_DEBUG << "Note: Using externally provided seed charge " << externalCharge
-                      << " in place of the seeder's " << mCurrentSeedCharge << endm;
-            mCurrentSeedCharge = externalCharge;
-        }
-
         if ( externalSeedMom != nullptr ) {
             LOG_INFO << "Note: Using externally provided seed momentum" << endm;
             mCurrentSeedMomentum = *externalSeedMom;
