@@ -73,10 +73,32 @@ N3  Alignment (Xihe) -> expand to FTT -> verify and insert to DB
     the local tree is the ONLY source -- nothing upstream competes, but equally
     nothing upstream corrects it.
 
-    CONSEQUENCE: anything written at the -16 lane (20221216) is EARLIER than this
-    file and is silently shadowed by it. Re-stamp or retire the 20221220.*
-    files before inserting any FTT alignment, remembering that a StarDb deletion
-    never reaches DEV, and verify against MySQL rather than the log.
+    AND THE REAL STORY, settled 12-14: main already RETIRED these directories on
+    purpose, because the tables now live in the database --
+
+        3ee9109c18  2026-11-06  remove StarDb/Geometry/stgc, now that the tables
+                                are in the database
+        aecd565a5f  2026-10-15  remove StarDb/Geometry/fst,  same
+
+    Current main has neither directory, $STAR has neither, and fcstrk13 and the
+    bench have neither. fcstrk11 is the ONLY straggler: 21 stgc files on disk,
+    18 of them tracked, because NEITHER removal commit is in akio202607 and
+    fcstrk11's star/main ref is three weeks stale (4f70cd94fb, 2026-11-23).
+    Note the 20221220.000001 file with the real numbers is not in main at all --
+    only the .000000 identity one ever was.
+
+    CONSEQUENCE, and it is bigger than the lane: a local StarDb file OVERRIDES
+    the database, so fcstrk11 takes its FTT geometry from these leftover files
+    while the bench and anything built from main take it from the DB. The two
+    trees have been running DIFFERENT FTT GEOMETRY. Absolute tracking numbers
+    are therefore not comparable between fcstrk11 and the bench; an A/B WITHIN
+    one tree is still valid, since both arms share whatever that tree loads.
+
+    TO DO: merge the two removal commits into akio202607 (or delete the 21 files
+    locally) and re-measure, and check whether the DB's FTT alignment actually
+    matches the 20221220.000001 numbers fcstrk11 has been using -- if it does
+    not, every fcstrk11 FTT number since 2026-11-06 was taken with retired
+    geometry. Verify against MySQL rather than the log.
 
     NOTE the directory stays `stgc`, not `ftt`: the rename was namespace-only.
     stgcOnTpc / stationOnStgc / pentOnStation are what StFttDb asks for in both
