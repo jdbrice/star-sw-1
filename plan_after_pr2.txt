@@ -1,0 +1,206 @@
+================================================================================
+plan_after_pr2.txt -- the "N"ew year list
+Written 2026-12-14. Successor to plan_after_pr.txt (audit findings A-E, closed)
+and plan_gap_prs.txt (the debug#1-28 gap PRs, closed as #100 + a commit on #66).
+================================================================================
+
+akio's list is N1-N10, in his order and wording. N11+ are items found since,
+mostly from the 12-11 audit and today's bench integration.
+
+--------------------------------------------------------------------------------
+N1  Check what I missed in PR, esp. old fixes that never landed before the
+    GitHub freeze
+--------------------------------------------------------------------------------
+    STATUS: the www/debug/index.html 1-28 list is CLOSED (see
+    debug_items_vs_bench.txt). What is NOT closed:
+    - Frozen PRs #826/#815: ~57 lines still unaccounted for. Branches are
+      fetched as dan/pr826 and dan/pr815.
+    - Wave 5: ~804 lines of tracker core in no PR, some of them bug fixes main
+      lacks. See [[project_wave5_not_closed]].
+    - debug#25 sub-bug 3 (seed-theta guard) and #28.7 (disk0/quadA 0-based
+      fill) were never verified either way.
+    - FST MuDst disk index off-by-one: Daniel fixed it on the fork in March,
+      no PR carries it.
+    METHOD, learned the hard way: do NOT decide by matching the original fix's
+    text. It gives false positives in both directions -- debug#21 and #23 were
+    already fixed BETTER than the version about to be ported over them. Read the
+    target's code, then ask what a port would DELETE. See
+    reference_content_match_false_positives.md.
+
+--------------------------------------------------------------------------------
+N2  Check against the ROOT6 + Geant4STAR library
+--------------------------------------------------------------------------------
+    Jerome's integration branch started 12-08 and DEV switches ~2027-01-12. Wait
+    for the branch name, then build the fwd packages against it. This has a date
+    on it, unlike everything else on this list.
+
+--------------------------------------------------------------------------------
+N3  Alignment (Xihe) -> expand to FTT -> verify and insert to DB
+--------------------------------------------------------------------------------
+    BLOCKED on receiving Xihe's actual alignment tables. On disk today there is
+    only xihe_alignment_sep_22_2026.pdf, Xihe_response.txt and
+    Xihe_suggestions.txt -- documents, not tables.
+    When they arrive: install under StarDb/Geometry/fst (FST) and
+    StarDb/Geometry/stgc (sTGC -- note the dir is still stgc, the rename was
+    namespace-only and table names are unchanged), then symlink from the test
+    dirs. The writer side already exists: StFttDb::writeSurveyTableRT and the
+    fwd-fttdb-alignment-writer / fwd-fstdb-alignment-writer PRs.
+    DB RULES THAT GATE THE INSERT:
+    - INSERT-only, no DELETE, replicating to eight read servers. NEVER store the
+      same (table, beginTime) twice.
+    - the DAY is the lane (-15 baseline, -16 alignment, -20 spare), the SECONDS
+      field is the iteration; iterations start at 1 because the alignment day's
+      00:00:00 is deliberately left empty.
+    - ftt Survey Id is ONE-BASED; a 0-based write stores every row one off and
+      cannot be undone.
+    - a StarDb file deletion never reaches DEV, so a stale local file's late
+      beginTime shadows the DB lane (sent to Jerome + Gene 12-04, still waiting).
+
+--------------------------------------------------------------------------------
+N4  How do we fold the FST overlap finding into code/geometry?
+--------------------------------------------------------------------------------
+    The measurement: wedges are seated ~1 mm inward, and the overlap constrains
+    RADIAL SEATING ONLY -- blind to tilt, z, and rigid motions. So it cannot go
+    in as a general alignment; it is one radial number per wedge.
+    Open question is whether it belongs in the survey delta
+    (getSurveyDeltaSensorOnGlobal) or in AGML. It is orthogonal to the FCS N/S
+    dY offset, so the two can be worked independently.
+
+--------------------------------------------------------------------------------
+N5  Issue #72: FTT cluster position error
+--------------------------------------------------------------------------------
+    -> pedestal run to get pedestal sigma
+    -> implement the correct error
+    -> check the effect on seeding and on the fit
+    What is already measured: sigma() is the CHARGE WIDTH (1.87 mm), not the
+    centroid error, and StFttClusterPointMaker uses it as the latter -- the two
+    differ by an order of magnitude. Noise bound 0.03-0.09 mm. ADC has a
+    16-count artifact on all 96 VMMs. Single-strip clusters are already floored
+    at pitch/sqrt12 = 0.924 mm (debug#21, in main).
+    NOTE the current FTT residual width is 18.7-26.4 mm within a chamber, which
+    is PROJECTION, not alignment and not cluster error -- do not expect this
+    item to fix the chi2 x36.7.
+
+--------------------------------------------------------------------------------
+N6  FST strip error x 1/sqrt(12)
+--------------------------------------------------------------------------------
+    makeFstCovMat computes a `sqrt12` variable and never uses it -- the compiler
+    flags it as unused on main today. Both FST variances are therefore 12x too
+    large. This is debug#6.
+    COUPLED TO N8, do not judge it alone: tightening sigma SHRINKS the Kalman
+    search window, and the warm-start refit is the mechanism that makes
+    tightening safe. Also collides with Xihe's fix 2(a), which is HIS to submit.
+    #100 already moved the rSize default from 3.0 to the real pitch
+    (kFstStripPitchR = 2.875 cm), deliberately WITHOUT the /sqrt12, so the
+    conservative half is done and this item is the second half.
+
+--------------------------------------------------------------------------------
+N7  FST cluster finding fix
+--------------------------------------------------------------------------------
+    -> jumping-R clustering fix (Barak)
+    -> remove 16-strip-wide clusters?
+    Related measurement already in hand: the wide-cluster edge excess is BOUNDED
+    -- it shifts W by <= 0.02 strips, so W = 5.38 stands, and d = -0.69 +- 0.14 mm.
+    So the wide clusters are not corrupting the width measurement; the question
+    is whether they should be cut for tracking.
+
+--------------------------------------------------------------------------------
+N8  Warm re-fit -- do we still want it after all the code fixes and alignment?
+--------------------------------------------------------------------------------
+    -> we saw fewer secondary FWDVTX. Good or bad?
+    This is debug#24, and it is ABSENT from the bench (0 sites). It is the
+    mechanism that would let N6 tighten sigma safely, so decide N6 and N8
+    together.
+    Caution on the FWDVTX count: fwd RAVE vertices are rare (0.03/event) and
+    EVERY one has nTrk = 1, and that was already true in June -- so a change in
+    secondary vertex count is being read off a very thin, already-degenerate
+    sample. Establish what a secondary FWDVTX should even mean before using its
+    count as a figure of merit.
+
+--------------------------------------------------------------------------------
+N9  FTT diagonal planes / XU-YV charge correlation
+--------------------------------------------------------------------------------
+    -> how exactly for seeding, and separately for fitting?
+    The standing idea: use X/U and Y/V ADC correlation for seed and track
+    FINDING, and keep planar strips for FITTING. Ask Daniel first.
+    PREREQUISITE now satisfied in part: the bench already treats an FTT space
+    point as a space point rather than discarding it (see N12).
+
+--------------------------------------------------------------------------------
+N10 FST outer-sensor overlapped hits for tracking
+--------------------------------------------------------------------------------
+    Depends on N4. The overlap sample is what measured the 1 mm seating, so the
+    hits exist and are identified; the open part is feeding them to the tracker
+    as additional measurements.
+
+--------------------------------------------------------------------------------
+N11 Back to physics: residuals, charge asymmetry vs position, J/psi
+--------------------------------------------------------------------------------
+    GATED, deliberately: solve the FCS north/south dY offset (the 2-3 cm
+    r*dPhi antisymmetry) BEFORE resuming the charge-asymmetry study -- NpSm and
+    NmSp came out flipped and that has to be understood first.
+    Track type is the biggest single lever on the residual: Primary for ZF
+    residuals, BLC/BLCVtx for the fwd stream, never FCSTRK.
+
+================================================================================
+FOUND SINCE -- N11 onward
+================================================================================
+
+--------------------------------------------------------------------------------
+N12 URGENT: the FTT space-point fix exists ONLY on the bench
+--------------------------------------------------------------------------------
+    Commit d43c0511ab, "an FTT space point is not a strip, and main threw every
+    one away" (akio, 2026-12-10), is on fwd-integration-20261207 and NOWHERE
+    ELSE -- no PR, no other branch, not in fcstrk11.
+    It adds thresholdPointX/Y, pointClosest and nEqualCov, so an FTT hit with
+    sigma_x == sigma_y (which carries no strip orientation) is kept as a space
+    point instead of hitting the old "equal covariance, skipping" LOG_WARN.
+    The bench is on gpfs: 540-day retention, and source is safe only once
+    PUSHED. Make this a PR. It touches the same function as #100, so it either
+    stacks on #100 or lands as a combined commit; the resolved combination is
+    already in the bench as of today and builds.
+
+--------------------------------------------------------------------------------
+N13 Measure #100 on the blind regression -- still owed
+--------------------------------------------------------------------------------
+    main + the #100 fixes has NEVER been measured. The ~40% contamination figure
+    and the 27.4 sigma / 8-of-8 / dx +0.047 baseline were both taken in fcstrk11,
+    which already contains the fixes, so they justify them but say nothing about
+    main+fixes. The bench cannot run real data, so the A/B is in fcstrk11 with
+    the off-axis gate toggled.
+    EXPECTED SIGNATURE: fewer attached FTT hits (contamination leaving) with
+    chi2 improving. If chi2 does not improve, that is the story.
+
+--------------------------------------------------------------------------------
+N14 fwd-ftt-simhit cannot merge
+--------------------------------------------------------------------------------
+    It conflicts with plain star/main by itself, in BigFullChain.h and
+    StFttDb.cxx -- so it is the one open fwd branch still OUT of the bench. Its
+    owner has to update it. Flag it before it looks like #100's doing.
+
+--------------------------------------------------------------------------------
+N15 Planar mode cannot become the default yet
+--------------------------------------------------------------------------------
+    Three blockers, in order: all 108 FST planes sit at the origin (#41), FTT
+    hits have no plane index (#49, else every FTT hit goes to plane 0), and
+    CovMatPlane is unrotated and masked by the first two.
+
+--------------------------------------------------------------------------------
+N16 Smaller carried items
+--------------------------------------------------------------------------------
+    - getGloablOffset rename: 24 occurrences in 11 files, gated on #47 and #49.
+      Recipe in todo_getGloablOffset_rename.txt.
+    - C11 deliverable D: document the canonical macro set in script/index.html.
+      ADD/UPDATE ours; never delete Daniel's.
+    - C6: FTT local mm -> cm.
+    - #76 update-branch (27 behind), then rebase #95 on it.
+    - foil-planes cab2d8de93 held until #96 merges.
+    - FTT time cut: mode 0 keeps 12% of points and triples chi2, but the FTT
+      still NEEDS a time cut -- the window source is the open question.
+    - setDebug(true) segfaults after ~4 events.
+    - cons +StarGeometry OOMs on the bench.
+    - sim.C FstmConfig 1 -> 2.
+    - picoDst schema (Wave 5) still blocked on PR #19; main reads the fwd vertex
+      index DOUBLED until it lands.
+    - Gitea: a stuck conflict check is cleared by flipping the PR's target
+      branch and back. Per-PR workaround; the quirk itself is unresolved.
