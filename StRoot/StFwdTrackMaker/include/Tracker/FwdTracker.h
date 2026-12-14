@@ -2469,7 +2469,7 @@ class ForwardTrackMaker {
      *
      * @return compatible FTT hits
     */
-    Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, size_t disk, genfit::MeasuredStateOnPlane &msp, double thresholdPhi = 0.004 * 30 , double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5) {
+    Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, size_t disk, genfit::MeasuredStateOnPlane &msp, double thresholdPhi = 0.004 * 30 , double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5, double thresholdPointX = 1.5, double thresholdPointY = 1.5) {
 
         Seed_t found_hits;
         if (available_hits.size() == 0) {
@@ -2507,6 +2507,17 @@ class ForwardTrackMaker {
         double verticalMin_dxs = 0, verticalMin_dys = 0; // signed, for diagnostic histos
         double verticalMin_hsy = 0; // matched hit's own along-strip (y) uncertainty
         KiTrack::IHit *verticalClosest = nullptr;
+
+        // An FTT SPACE POINT: sigma_x == sigma_y, so it carries no strip
+        // orientation and neither branch above can classify it. It measures BOTH
+        // coordinates, which is more information than either strip, and it used to
+        // be dropped on the floor by the LOG_WARN below.
+        double pointMin_dx = 99;
+        double pointMin_dy = 99;
+        double pointMin_dr = 99;
+        double pointMin_dp = 99;
+        int nEqualCov = 0;
+        KiTrack::IHit *pointClosest = nullptr;
 
         for (auto h : available_hits) {
 
@@ -2682,8 +2693,15 @@ class ForwardTrackMaker {
                     verticalMin_hsy = hsy;
                 }
             } else {
-                LOG_WARN << "Hit with equal covariance in x and y, skipping" << endm;
-                LOG_WARN << "HSX = " << hsx << ", HSY = " << hsy << endm;
+                // Space point: keep the closest in BOTH coordinates.
+                nEqualCov++;
+                if ( sx < pointMin_dx && sy < pointMin_dy ) {
+                    pointMin_dp = sp;
+                    pointClosest = h;
+                    pointMin_dx = sx;
+                    pointMin_dy = sy;
+                    pointMin_dr = sr;
+                }
             }
 
         } // loop h
@@ -2739,6 +2757,18 @@ class ForwardTrackMaker {
             if (fwdDiagFill() && mWedgePhaseBin >= 0) hBlindDxMatched_V_wp[disk][mWedgePhaseBin]->Fill(verticalMin_dxs);
             if (fwdDiagFill()) hBlindDyMatched_V[disk]->Fill(verticalMin_dys);
             if (fwdDiagFill()) hBlindXYMatched_V[disk]->Fill(verticalMin_dxs, verticalMin_dys);
+        }
+
+        // A space point has no unconstrained direction, so it is gated on both
+        // coordinates with a tighter window than either strip gets.
+        if ( pointClosest && pointMin_dx < thresholdPointX && pointMin_dy < thresholdPointY ) {
+            found_hits.push_back(pointClosest);
+            LOG_DEBUG << "Adding FTT space point with dPhi = " << pointMin_dp << ", dR = " << pointMin_dr
+                      << ", dx = " << pointMin_dx << ", dy = " << pointMin_dy << endm;
+        }
+        if ( nEqualCov > 0 ) {
+            LOG_DEBUG << "FTT disk " << disk << ": " << nEqualCov << " of " << available_hits.size()
+                      << " available hits were space points (no strip orientation)" << endm;
         }
 
 
