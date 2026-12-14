@@ -602,7 +602,24 @@ class ForwardTrackMaker {
         /*******************************************************/
         // Get the track from the fitter
         // and set the track in the GenfitTrackResult
-        if (mTrackFitter->getTrack() != nullptr && mTrackFitter->getTrack()->getFitStatus()->isFitConvergedPartially()) {
+        // getFitStatus() and getCardinalRep() are both std::*::at underneath, so a
+        // track left without a rep, or without a status for it, throws here rather
+        // than returning null. hasFitStatus() is genfit's own test for the second.
+        bool fitConvergedPartially = false;
+        try {
+            auto fitted = mTrackFitter->getTrack();
+            if ( fitted != nullptr && fitted->hasFitStatus() ) {
+                auto fitStatus = fitted->getFitStatus();
+                if ( fitStatus != nullptr )
+                    fitConvergedPartially = fitStatus->isFitConvergedPartially();
+            }
+        } catch ( genfit::Exception &e ) {
+            LOG_ERROR << "fitTrack: genfit exception reading the fit status: " << e.what() << endm;
+        } catch ( std::exception &e ) {
+            LOG_ERROR << "fitTrack: exception reading the fit status: " << e.what() << endm;
+        }
+
+        if (fitConvergedPartially) {
             LOG_DEBUG << "--FitTrack is valid, setting seed and track" << endm;
             gtr.set( seed, mTrackFitter->getTrack() );
 
