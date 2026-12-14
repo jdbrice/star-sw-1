@@ -37,24 +37,43 @@ N2  Check against the ROOT6 + Geant4STAR library
 --------------------------------------------------------------------------------
 N3  Alignment (Xihe) -> expand to FTT -> verify and insert to DB
 --------------------------------------------------------------------------------
-    BLOCKED on receiving Xihe's actual alignment tables. On disk today there is
-    only xihe_alignment_sep_22_2026.pdf, Xihe_response.txt and
-    Xihe_suggestions.txt -- documents, not tables.
-    When they arrive: install under StarDb/Geometry/fst (FST) and
-    StarDb/Geometry/stgc (sTGC -- note the dir is still stgc, the rename was
-    namespace-only and table names are unchanged), then symlink from the test
-    dirs. The writer side already exists: StFttDb::writeSurveyTableRT and the
-    fwd-fttdb-alignment-writer / fwd-fstdb-alignment-writer PRs.
-    DB RULES THAT GATE THE INSERT:
-    - INSERT-only, no DELETE, replicating to eight read servers. NEVER store the
-      same (table, beginTime) twice.
-    - the DAY is the lane (-15 baseline, -16 alignment, -20 spare), the SECONDS
-      field is the iteration; iterations start at 1 because the alignment day's
-      00:00:00 is deliberately left empty.
-    - ftt Survey Id is ONE-BASED; a 0-based write stores every row one off and
-      cannot be undone.
-    - a StarDb file deletion never reaches DEV, so a stale local file's late
-      beginTime shadows the DB lane (sent to Jerome + Gene 12-04, still waiting).
+    CORRECTED 2026-12-14. An earlier note here said this was blocked on receiving
+    Xihe's alignment tables. Two things are wrong with that.
+
+    (a) Xihe's work IS on disk, as branch `xihe-align` (checkout at
+        /star/u/akio/xihe_align/star-sw-fwd, also origin/xihe-align in fcstrk11).
+        It is 119 files / 15337 insertions of DIAGNOSTICS, QA and toy models --
+        fwd_alignment_residual_qa.C, toy_fst_wedge_uvgamma.C,
+        toy_fst_inner_disk_xygamma.C, inspect_fst_ftus_geometry.C,
+        StFwdFitQAMaker (986 lines), StFwdJPsiMaker. That is the machinery to
+        DERIVE alignment.
+    (b) There are NO alignment table files with fitted numbers, on his branch or
+        anywhere else. His fitted results are in the PDFs
+        (xihe_alignment_sep_22_2026.pdf, xihe_align/.../Alignment_xihe.pdf).
+        So the task is to turn his numbers into tables, not to wait for files.
+        We already own the writer: StFttDb::writeSurveyTableRT plus the
+        fwd-fttdb-alignment-writer / fwd-fstdb-alignment-writer PRs.
+
+    BLOCKER THAT COMES FIRST, and it is in main, not in Xihe's work:
+
+        StarDb/Geometry/stgc/pentOnStation.20221220.000000.C
+        StarDb/Geometry/stgc/stationOnStgc.20221220.000000.C
+        StarDb/Geometry/stgc/stgcOnTpc.20221220.000000.C
+
+    These are IDENTITY matrices (r00=1.0, t0=t1=t2=0.0, 16 rows) and the stamp
+    breaks the convention twice: day 20 is the "ask with this one" spare lane,
+    not the -16 alignment lane, and seconds 000000 is the slot deliberately left
+    EMPTY so an sdt naming just the date resolves to the baseline.
+    The consequence is not cosmetic: 2022-12-20 is LATER than the -16 lane, so
+    for any 2023 event these identity files SHADOW any FTT alignment we insert,
+    and a StarDb deletion never reaches DEV. Re-stamp or remove them before
+    inserting anything, and verify against MySQL rather than the log.
+    See reference_db_timestamps_gene.md, reference_stardb_deletions_dont_reach_dev.md
+    and project_ftt_geometry_db_lane_stale.md (that one cost 48.49 mm once).
+
+    The rest of the DB rules still apply: INSERT-only with no DELETE replicating
+    to eight read servers, never the same (table, beginTime) twice, ftt Survey Id
+    is ONE-BASED, iterations start at 00:00:01.
 
 --------------------------------------------------------------------------------
 N4  How do we fold the FST overlap finding into code/geometry?
