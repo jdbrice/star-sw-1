@@ -1,0 +1,40 @@
+FORK PR INVENTORY -- jdbrice/star-sw-1, taken 2026-12-14
+================================================================
+
+27 PR refs exist; 21 have fetchable heads locally (2,3,4,7,11,27 do not).
+These target Daniel's dev branch, so merging there NEVER reaches STAR main.
+That is why fork PR25 had to be re-submitted upstream as #90, four months on.
+
+ANCESTRY IS NOT THE TEST. Upstream squash-merges, so a head that is not an
+ancestor of star/main may still be fully present by content. Proof in this
+very list: #13's sigma floor IS in main, written differently as
+  sig < kSigmaMin ? kSigmaMin : sig
+Every row below needs a CONTENT check before being called a gap.
+
+CONTENT-VERIFIED SO FAR
+  #22  populate mNdf in GenfitTrackResult   MISSING FROM MAIN (verified 12-14)
+       fcstrk11: populated at both fit sites.  star/main: 0 sites, so
+       chi2/ndf divides by zero for every track upstream.
+       NOTE no tree, #22 included, propagates ndf to StPicoFwdTrack, so a
+       picoDst cannot express reduced chi2 anywhere. That is a separate gap.
+  #13  FTT single-strip sigma floor         ALREADY IN MAIN, written differently
+  #25  StFwdHitLoader FST global position   re-submitted upstream as #90
+
+NOT YET CHECKED
+  #10  2025-05-10  Working on fixing mom res, adding back FwdVertices
+  #12  2026-07-17  StFttClusterMaker: fix maxStripLength never set, causing FTT quadrant 
+  #14  2026-07-10  Merge branch 'dev' into pr2-seed-curvature-warmstart-pt
+  #15  2026-07-10  StFttDb: add missing diagonal strip-151 length entry (debug#26 gap)
+  #16  2026-07-10  Merge branch 'dev' into pr4-dca-target-method-fix
+  #17  2026-07-10  StFcsDb: re-enable Calibrations/rhic/vertexSeed DB read for beamline
+  #18  2026-07-10  Merge branch 'dev' into pr6-blcvtx-fcs-constrained-tracks
+  #19  2026-07-10  fwd_afterburner_db.C: fix function-name/file-name mismatch, wire up St
+  #20  2026-07-24  StFttHitCalibMaker: use StFttDb::vmmId() as the per-channel key, not a
+  #21  2026-07-27  StFttPointMaker: fix rob loop starting at 1, dropping all disk0/quadA 
+  #23  2026-07-31  StFstFastSimMaker: set meanRStrip/meanPhiStrip on simulated FST hits
+  #24  2026-07-31  StFstSlowSimMaker: run MC through the real FST reconstruction chain
+  #26  2026-09-15  Magnetic field, part 2: seed charge sign, sign-correct FST uniform fie
+  #5   2024-08-03  Update FwdTrackMaker to properly assign MC hits even when using StEven
+  #6   2025-01-10  Fixes to StFwdTrackMaker and ObjExporter to handle projections to FCS 
+  #8   2025-04-09  Use bunchId7bit instead of 48bit
+  #9   2025-04-15  a bug fix for 4 mommenta calc
