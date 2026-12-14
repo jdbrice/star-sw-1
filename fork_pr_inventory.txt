@@ -38,3 +38,59 @@ NOT YET CHECKED
   #6   2025-01-10  Fixes to StFwdTrackMaker and ObjExporter to handle projections to FCS 
   #8   2025-04-09  Use bunchId7bit instead of 48bit
   #9   2025-04-15  a bug fix for 4 mommenta calc
+
+
+================================================================
+SWEEP 2026-12-14 -- akioogawa PRs, plus #4 and #27 reviewed
+================================================================
+Method: take each PR's OWN commits (not the branch diff -- these target Daniel's
+dev, so the merge-base is 83-473 commits back and the branch diff is useless),
+sample distinctive added lines, and look for them in star/main and in the bench
+(= main + every open fwd PR merged). Bench-but-not-main means an open PR carries it.
+
+CONFIRMED IN MAIN
+  #8  StPicoDstMaker  bunchId7bit          #15 StFttDb strip-151 length
+  #9  StPicoDstMaker  4-momentum fix       #17 StFcsDb vertexSeed DB read
+  #12 StFttClusterMaker maxStripLength     #13 FTT sigma floor (written differently)
+
+CARRIED BY AN OPEN PR (in bench, not main)
+  #21 StFttPointMaker rob loop             #23 StFstFastSimMaker meanR/meanPhiStrip
+  #25 StFwdHitLoader FST global position -- re-submitted upstream as #90, still open
+      (2 of 4 sampled lines in bench, so #90 is a reworked version, not a copy)
+
+FILE NOT UPSTREAM AT ALL -- nothing for main to be missing
+  #19 fwd_afterburner_db.C   (our macro; slim upstream copy is a separate task)
+  #4  StFwdFitQAMaker.cxx    (mrosales2016, 2024: McQ fill + QA histograms;
+                              the file exists only on the fork and in fcstrk11)
+
+REAL GAP, IN NEITHER MAIN NOR ANY OPEN PR
+  #22 GenfitTrackResult mNdf -- main populates NEITHER fit site, so chi2/ndf
+      divides by zero for every forward track upstream. fcstrk11 has it.
+  #26 FitterUtils.h reversed-field charge sign:
+          if ( StarMagField::Instance() && StarMagField::Instance()->GetFactor() < 0 ) q = -q;
+      Carries its own measurement, 68.1% -> 76.1% correct charge on reversed-field
+      MC. OUR REGRESSION MuDst IS ReversedFullField, so this bears on the data we
+      measure on. Its STARField.h half IS in main; only this half is missing.
+      Corroborated by the standing note that the fix is on akio202607 only.
+
+NEEDS A READ BEFORE A VERDICT
+  #24 BigFullChain.h chain option -- StFstSlowSimMaker.cxx half IS in main, the
+      chain-option half is not; and #24 was once 61 commits behind its base.
+  #20 StFttHitCalibMaker vmmId() per-channel key -- status unresolved.
+
+#27 (dkap7827) REVIEWED -- three commits, and the middle one must NOT be ported:
+  82bffb32f4  FCS-plane projection: extrapolateToPlane / DetPlane / get6DCov counts
+              are IDENTICAL in main, fcstrk11, bench and the PR. Already upstream.
+              This is also fork PR #6, so #27 supersedes #6.
+  5c8e48f15c  "warning fixes": replaces StFttCluster's ctor init-list with body
+              assignments. Behaviour-preserving ON DEV, where the old list already
+              set those members to 0. But MAIN initialises them in-class to -999,
+              the deliberate "never filled" sentinel, so porting this would
+              silently turn -999 into a real 0 and destroy that distinction.
+              DO NOT PORT AS-IS. (StEvent is warnoff'd anyway, so CI does not need it.)
+  d5b56bab3d  fwd_afterburner.C, 710 lines -- macro, overlaps our own macro work.
+
+CAVEAT ON THIS WHOLE TABLE: exact-line sampling gives false results in BOTH
+directions. It bit us here: #20's fttDataWindowsB.idl was first scored NOWHERE,
+yet StDb/idl/fttDataWindowsB.idl is present in main. Treat every verdict above as
+a candidate to be read, never as proof.
