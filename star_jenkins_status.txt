@@ -1,0 +1,102 @@
+================================================================================
+star_jenkins_status.txt -- what is actually wrong with STAR Jenkins
+Measured 2026-12-14 via the Jenkins REST API (not inferred from the Gitea UI).
+https://starjenkins.sdcc.bnl.gov/
+================================================================================
+
+THE FINDING, IN ONE LINE
+  The whole Jenkins instance has ONE executor, 27 builds are queued behind it,
+  and the single running build has been deadlocked for 72.8 hours.
+
+MEASURED NUMBERS
+  /computer/api/json      busy 1 of 1 total
+                          Built-In Node, offline=False, numExecutors=1, idle=0
+  /queue/api/json         27 items, every one "Waiting for next available
+                          executor", queued 18.7-18.8 h
+  star-sw-gitea-multibranch   43 branch jobs
+                          28 BUILDING, 5 FAILURE, 4 ABORTED, 1 with no builds
+                          14 of the 28 started at the SAME moment, 18.7 h ago
+
+  Recent durations, PR-90, showing the queue is most of the clock:
+      #4  FAILURE    8.0 h
+      #5  NOT_BUILT 52.0 h
+
+THE DEADLOCKED BUILD
+  star-sw-gitea-multibranch / PR-92 / #3, running 72.8 h, console tail repeating
+  every 5 minutes for three days:
+
+      ERROR: node block still appears to be neither running nor scheduled;
+             cancelling
+      ERROR: node block appears to be neither running nor scheduled; will cancel
+             if this condition persists
+
+  Jenkins alternates "will cancel" and "cancelling" and never actually dies. It
+  cannot get a node because the only executor is held, and it holds its slot
+  while waiting. Aborting PR-92 #3 is the immediate unblock. NOT done -- this is
+  shared infrastructure and an abort needs akio's or an admin's call.
+
+WHY SO MANY BUILDS AT ONCE
+  The multibranch job rebuilds EVERY open PR when the base changes. The 12-13
+  merges (#91 bump star-spack base image to 0.4.1, and #59) fired ~28 builds at
+  once. With a single executor that trigger policy alone guarantees a jam. The
+  repo already has history here: #50 "ci: run reviewer reminders without a build
+  executor" and #42 "ci: clean up build-owned Docker test containers".
+
+WHAT THIS EXPLAINS
+  - "Build queued..." marked Required, sitting for hours: there is simply no
+    executor, so a required check can never report.
+  - Builds that "failed because the next pass was suspended": they are not
+    failing on code, they are cancelled or timed out behind the jam.
+  - Bare "Exit <n>" with no visible error: separate issue, usually a swallowed
+    failure. Without `set -o pipefail` a pipeline reports the LAST command's
+    status, and a bare `grep` with no match exits 1, which `set -e` turns into a
+    stage failure printing nothing. We already hit this on #64's exit-12 Test
+    stage. The exit numbers ARE meaningful.
+
+  NOTE on the 12-11 #59 stall specifically: a CI-queue explanation was proposed,
+  then retracted because #93 merged the same day, then CONFIRMED by the numbers
+  above. The retraction was wrong. What unstuck #59 in the end was smirnovd
+  flipping its target branch main -> fix/phi-decay -> main, which busts Gitea's
+  cached merge-conflict state; that is a separate Gitea quirk and is unresolved.
+
+WHAT TO ASK FOR
+  1. Abort PR-92 #3 to free the executor.
+  2. More executors or a build agent. "1 of 1 executors, 27 queued, one build
+     deadlocked 3 days" is the concrete sentence; "CI is slow" is not.
+  3. Consider not rebuilding all ~40 open PRs on a base-image change while the
+     instance has one executor.
+  Reported to smirnovd and jerome on Mattermost, 2026-12-14.
+
+HOW TO READ JENKINS WITHOUT CLICKING (this is the part worth keeping)
+  An API token does NOT need the Google Authenticator code -- it is HTTP Basic
+  auth. Create at /user/<id>/configure -> API Token -> Add new Token.
+  Stored at ~/.jenkins_token, mode 600, OUTSIDE the repo (it is a credential;
+  never commit it).
+
+  THE USERNAME IS THE EMAIL ADDRESS, not the unix login. `akio` returns 401,
+  `akio@bnl.gov` returns 200. That one cost several minutes.
+
+  CURL GLOBBING BITES ON tree= QUERIES. curl treats [ and ] as URL globbing and
+  aborts before writing any output, which looks exactly like a network failure:
+  empty http_code, no file created, no error message. Use -g (globoff) or
+  percent-encode as %5B %5D. This cost more time than the auth did.
+
+  Working examples:
+
+    T=$(cat ~/.jenkins_token); U="akio@bnl.gov"
+
+    # executors and queue
+    curl -sg -u "$U:$T" "https://starjenkins.sdcc.bnl.gov/computer/api/json?tree=busyExecutors,totalExecutors,computer[displayName,offline,numExecutors]"
+    curl -sg -u "$U:$T" "https://starjenkins.sdcc.bnl.gov/queue/api/json?tree=items[why,inQueueSince,task[name]]"
+
+    # every PR's last build
+    curl -sg -u "$U:$T" "https://starjenkins.sdcc.bnl.gov/job/star-sw-gitea-multibranch/api/json?tree=jobs[name,lastBuild[number,result,building,timestamp,duration]]"
+
+    # one build's full console
+    curl -sg -u "$U:$T" "https://starjenkins.sdcc.bnl.gov/job/star-sw-gitea-multibranch/job/PR-100/3/consoleText" | tr -d '\000'
+
+  root4star logs carry NUL bytes, so pipe console output through tr -d '\000'
+  before grepping or it is treated as binary.
+
+  Writing curl output: -o into the session scratchpad is unreliable (it gets
+  cleaned mid-session). Write to $HOME or pipe straight into python.
