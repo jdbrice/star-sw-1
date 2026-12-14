@@ -11,6 +11,7 @@
 #include "StEvent/StFcsCollection.h"
 #include "StEvent/StFstHitCollection.h"
 #include "StEvent/StFstHit.h"
+#include "StEvent/StFstConsts.h"   // kFstStripPitchR, debug#5
 #include "StEvent/StFttPoint.h"
 #include "StEvent/StFcsHit.h"
 #include "StEpdUtil/StEpdGeom.h"
@@ -62,7 +63,9 @@ static void setFstStripNative(FwdHit &fh, double rStripIn, double phiStripIn)
     }
 }
 
-TMatrixDSym makeFstCovMat(TVector3 hit, float rSize = 3.0 , float phiSize = 0.0040906154) {
+// debug#5: the default rSize was 3.0, not the actual FST r pitch. All three
+// call sites below use the default, so this was the sigma_r for every FST hit.
+TMatrixDSym makeFstCovMat(TVector3 hit, float rSize = kFstStripPitchR, float phiSize = 0.0040906154) {
     // we can calculate the CovMat since we know the det info, but in future we should probably keep this info in the hit itself
     // measurements on a plane only need 2x2
     // for Si geom we need to convert from cylindrical to cartesian coords

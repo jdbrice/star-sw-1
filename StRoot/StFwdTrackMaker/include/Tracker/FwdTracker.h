@@ -2287,6 +2287,7 @@ class ForwardTrackMaker {
      *
      * @return compatible FTT hits
     */
+    static constexpr double kOffAxisNSigma = 3.0;   // debug#3,4,7
     Seed_t findFttStripsNearProjectedState(const Seed_t &available_hits, genfit::MeasuredStateOnPlane &msp, double thresholdPhi = 0.004 * 30 , double thresholdR = 30, double thresholdX = 7.5, double thresholdY = 7.5, double thresholdPointX = 1.5, double thresholdPointY = 1.5) {
 
         Seed_t found_hits;
@@ -2308,12 +2309,14 @@ class ForwardTrackMaker {
         double horizontalMin_dy = 99;
         double horizontalMin_dr = 99;
         double horizontalMin_dp = 99;
+        double horizontalMin_hsx = 0;   // chosen H strip's own x (off-axis) sigma
         KiTrack::IHit *horizontalClosest = nullptr;
 
         double verticalMin_dx = 99;
         double verticalMin_dy = 99;
         double verticalMin_dr = 99;
         double verticalMin_dp = 99;
+        double verticalMin_hsy = 0;     // chosen V strip's own y (off-axis) sigma
         KiTrack::IHit *verticalClosest = nullptr;
 
         double pointMin_dx = 99;
@@ -2325,8 +2328,11 @@ class ForwardTrackMaker {
 
         for (auto h : available_hits) {
             
-            double hsx = dynamic_cast<FwdHit*>(h)->_covmat(0, 0);
-            double hsy = dynamic_cast<FwdHit*>(h)->_covmat(1, 1);
+            // debug#3,4,7: _covmat holds VARIANCES and the off-axis gate below is
+            // in sigma. sqrt is monotonic, so the hsx>hsy / hsy>hsx / equal split
+            // that classifies strip orientation vs space point is unchanged.
+            double hsx = sqrt( fabs( dynamic_cast<FwdHit*>(h)->_covmat(0, 0) ) );
+            double hsy = sqrt( fabs( dynamic_cast<FwdHit*>(h)->_covmat(1, 1) ) );
 
             lv2.SetPxPyPzE( h->getX(), h->getY(), 0, 1 );
             double sr = fabs(lv1.Pt() - lv2.Pt());
@@ -2339,16 +2345,18 @@ class ForwardTrackMaker {
                 printf( "\t vs. hit@(%f+/-%f, %f+/-%f) => dx=%f, dy=%f, dR=%f, dPhi=%f (tid=%d)\n", h->getX(), hsx, h->getY(), hsy, sx, sy, sr, sp, tid );
             }
     
-            if ( hsx > hsy ){ // horizontal strip
-                if ( sp < horizontalMin_dp ){
+            if ( hsx > hsy ){ // horizontal strip: y precise, x off-axis
+                if ( sy < horizontalMin_dy ){
+                    horizontalMin_hsx = hsx;
                     horizontalMin_dp = sp;
                     horizontalClosest = h;
                     horizontalMin_dx = sx;
                     horizontalMin_dy = sy;
                     horizontalMin_dr = sr;
                 }
-            } else if ( hsy > hsx ){ // vertical strip
-                if ( sp < verticalMin_dp ){
+            } else if ( hsy > hsx ){ // vertical strip: x precise, y off-axis
+                if ( sx < verticalMin_dx ){
+                    verticalMin_hsy = hsy;
                     verticalMin_dp = sp;
                     verticalClosest = h;
                     verticalMin_dx = sx;
@@ -2371,13 +2379,20 @@ class ForwardTrackMaker {
 
         } // loop h
 
-        // check threshold and add the closest horizontal strip hit
-        if (  fabs(horizontalMin_dp) < thresholdPhi && fabs(horizontalMin_dr) < thresholdR && (horizontalMin_dx < thresholdX || horizontalMin_dy < thresholdY) ) {
+        // debug#3,4,7: gate the PRECISION coordinate, and the off-axis one against
+        // this hit's OWN along-strip sigma. Was dPhi plus an OR, which accepted a
+        // strip far off in its unconstrained coordinate on the strength of the other.
+        if ( horizontalClosest
+             && horizontalMin_dy < thresholdY
+             && fabs(horizontalMin_dr) < thresholdR
+             && horizontalMin_dx < kOffAxisNSigma * horizontalMin_hsx ) {
             found_hits.push_back(horizontalClosest);
         }
         
-        // check threshold and add the closest vertical strip hit
-        if (  fabs(verticalMin_dp) < thresholdPhi && fabs(verticalMin_dr) < thresholdR && (verticalMin_dx < thresholdX || verticalMin_dy < thresholdY) ) {
+        if ( verticalClosest
+             && verticalMin_dx < thresholdX
+             && fabs(verticalMin_dr) < thresholdR
+             && verticalMin_dy < kOffAxisNSigma * verticalMin_hsy ) {
             found_hits.push_back(verticalClosest);
         }
         

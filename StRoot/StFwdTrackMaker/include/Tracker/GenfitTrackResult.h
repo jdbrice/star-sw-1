@@ -9,6 +9,7 @@
 
 // mTrackType is compared against StFwdTrack's track-type enum in setDCA below.
 #include "StEvent/StFwdTrack.h"
+#include "StFwdTrackMaker/include/Tracker/FwdHit.h"   // FwdHit::isPV(), debug#15
 
 // Utility class for evaluating ID and QA truth
 struct MCTruthUtils {
@@ -33,8 +34,17 @@ struct MCTruthUtils {
 
         // QA represents the percentage of hits which
         // vote the same way on the track
-        if ( hits.size() > 0 )
-            qa = double(dom->second) / double(hits.size()) ;
+        // debug#15: the denominator was hits.size(), which counts the PV/beamline
+        // hits that the numerator skips (isPV), so qa < 1 even for a pure
+        // single-track seed and qa = 1.0 was impossible once a vertex constraint
+        // was in the seed. Count the hits the numerator can actually match.
+        int nonPVHits = 0;
+        for ( auto hit : hits ) {
+            FwdHit *fh = dynamic_cast<FwdHit*>( hit );
+            if ( fh && !fh->isPV() ) nonPVHits++;
+        }
+        if ( nonPVHits > 0 )
+            qa = double(dom->second) / double(nonPVHits) ;
         else
             qa = 0;
 
