@@ -184,6 +184,33 @@ public:
     static void diagonalToLocal( double xPrime, double yPrime, double &x, double &y );
     static void localToDiagonal( double x, double y, double &xPrime, double &yPrime );
 
+    // ---- the g2t volume_id, decoded in one place ----
+    //
+    // A GEANT sTGC hit carries volume_id = 100*station + 10*pentagon + layer,
+    // with station and pentagon 0-based and layer 1 or 2, built by
+    // g2t_stg_volume_id() as station = (numbv(1)-1)/4, plane = MOD(numbv(1)-1,4).
+    // Mind the names: what g2t calls a "plane" is the PENTAGON, and its "station"
+    // is the hundreds digit -- StFttDb's "plane" is that station, not the pentagon.
+    //
+    // Each returns -1 for a volume_id that cannot be decoded, rather than a
+    // plausible number, so a bad one is reported instead of silently naming a real
+    // detector element. There is deliberately no -1 before the divides: for a real
+    // volume_id 10*pentagon + layer never exceeds 32 and so cannot carry into the
+    // hundreds, making the subtraction a no-op on good input while turning bad
+    // input (400, station 4) into a value that passes the range check.
+    //
+    // static, like the diagonal transforms above and for the same reason, plus one
+    // more: StFttFastSimMaker holds no StFttDb at all.
+    static Int_t getStationFromG2TVolumeId( Int_t volumeId );      // 0..nPlane-1
+    static Int_t getLayerFromG2TVolumeId( Int_t volumeId );        // 1 or 2
+    static Int_t getOrientationFromG2TVolumeId( Int_t volumeId );  // kFttVertical / kFttHorizontal
+
+    // The AGML pentagon -> StFttDb quadrant permutation is deliberately NOT here.
+    // fwd-fttdb-tracker-geometry adds quadToPent()/pentToQuad() for it, and splits
+    // the two directions on purpose rather than leaning on {0,3,2,1} being its own
+    // inverse. getQuadFromG2TVolumeId() belongs on top of pentToQuad() once that
+    // lands, so that there is one permutation and not a second spelling of it.
+
     // ---- geometry offsets: from the DB (default) or the original hardcoded numbers ----
     // The X_shift_Quad* / Y_shift_Quad* / idealPlaneZLocations_Quad* statics above are
     // the ORIGINAL hardcoded numbers. They stay as the placeholder, and are exactly what
