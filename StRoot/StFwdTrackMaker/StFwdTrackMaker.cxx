@@ -928,6 +928,17 @@ void StFwdTrackMaker::FillEvent() {
         ftc->Clear();
     }
 
+    // A track's vertex index points into StEvent's primary vertex collection, and
+    // the forward vertices below are APPENDED to whatever that collection already
+    // holds -- the TPC vertices, in an afterburner chain. The tracker cannot know
+    // that offset, so it stores a position within its own vertex list and the
+    // translation happens here. Only the two vertex-constrained types carry a real
+    // index; kGlobal, kBeamlineConstrained and kPrimaryVertexConstrained use 0 by
+    // convention and must not be shifted.
+    const size_t nFwdVertices   = mForwardTracker->getVertices().size();
+    const size_t vtxIndexOffset = stEvent->numberOfPrimaryVertices();
+    const size_t blcVtxIndex    = vtxIndexOffset + nFwdVertices;
+
     size_t indexTrack = 0;
     for ( auto gtr : mForwardTracker->getTrackResults() ) {
             LOG_DEBUG << "Processing GenfitTrackResult(type=" << gtr.mTrackType << "): " << indexTrack << " mIsFitConverged=" << gtr.mIsFitConverged << ", mIsFitConvergedPartially=" << gtr.mIsFitConvergedPartially << ", mNumFitPoints=" << gtr.mNumFitPoints << endm;
@@ -935,6 +946,23 @@ void StFwdTrackMaker::FillEvent() {
             indexTrack++;
             if (nullptr == fwdTrack)
                 continue;
+
+            // StFwdTrack packs the vertex index into 5 bits and masks silently, so
+            // anything past 31 would come back as a different, valid-looking vertex.
+            size_t stEventVtxIndex = fwdTrack->vertexIndex();
+            if ( gtr.mTrackType == StFwdTrack::kForwardVertexConstrained )
+                stEventVtxIndex = vtxIndexOffset + gtr.mVertexIndex;
+            else if ( gtr.mTrackType == StFwdTrack::kBLCVertexConstrained )
+                stEventVtxIndex = blcVtxIndex;
+
+            if ( stEventVtxIndex > 31 ) {
+                LOG_WARN << "FillEvent: vertex index " << stEventVtxIndex
+                         << " does not fit the 5-bit field on StFwdTrack (track type "
+                         << (int)gtr.mTrackType << "), storing 31" << endm;
+                stEventVtxIndex = 31;
+            }
+            fwdTrack->setVtxIndex( (UChar_t)stEventVtxIndex );
+
             ftc->addTrack( fwdTrack );
     }
 
@@ -947,11 +975,43 @@ void StFwdTrackMaker::FillEvent() {
     for ( auto vert : fwdVertices ){
         StPrimaryVertex *pv = new StPrimaryVertex();
         pv->setPosition( StThreeVectorF( vert->getPos().X(), vert->getPos().Y(), vert->getPos().Z() ) );
-        pv->setCovariantMatrix( vert->getCov().GetMatrixArray() );
+        // StVertex wants six packed as (xx, xy, yy, xz, yz, zz); GetMatrixArray()
+        // on a 3x3 hands over nine in row-major order, whose first six are
+        // (xx, xy, xz, yx, yy, yz) -- a different packing.
+        const TMatrixDSym &vertCov = vert->getCov();
+        const double pvCov[6] = { vertCov(0,0), vertCov(0,1), vertCov(1,1),
+                                  vertCov(0,2), vertCov(1,2), vertCov(2,2) };
+        pv->setCovariantMatrix( pvCov );
         pv->setChiSquared( vert->getChi2() );
         pv->setNumTracksUsedInFinder( vert->getNTracks() );
         pv->setFwdVertex();
         stEvent->addPrimaryVertex( pv );
+    }
+
+    // The beam-line-constrained vertex, appended after the forward ones so that it
+    // lands on blcVtxIndex, which the kBLCVertexConstrained tracks above point at.
+    // Without this, StPicoDstMaker's isBLCVertex() loop never matches and the
+    // picoDst BLC vertex fields stay empty however well the vertex was measured.
+    if ( mForwardTracker->getBLCVtxNTracks() > 0 ) {
+        StPrimaryVertex *blcPv = new StPrimaryVertex();
+        const TVector3 blcPos = mForwardTracker->getBLCVtxPos();
+        blcPv->setPosition( StThreeVectorF( blcPos.X(), blcPos.Y(), blcPos.Z() ) );
+        // Only sigma_z is measured; x and y come from the beamline, so the
+        // transverse terms carry the beamline width rather than a fitted error.
+        // StVertex packs its six as (xx, xy, yy, xz, yz, zz) -- see
+        // StVertex::covariantMatrix(), and positionError() reads [0], [2], [5].
+        const double blcSigmaZ  = mForwardTracker->getBLCVtxSigmaZ();
+        const double blcSigmaXY = 0.1;   // cm
+        const double blcCov[6]  = { blcSigmaXY * blcSigmaXY, 0.0,
+                                    blcSigmaXY * blcSigmaXY, 0.0, 0.0,
+                                    blcSigmaZ * blcSigmaZ };
+        blcPv->setCovariantMatrix( blcCov );
+        blcPv->setNumTracksUsedInFinder( mForwardTracker->getBLCVtxNTracks() );
+        blcPv->setBLCVertex();
+        stEvent->addPrimaryVertex( blcPv );
+        LOG_INFO << "Added BLC vertex at z=" << blcPos.Z() << " sigmaZ=" << blcSigmaZ
+                 << " nTracks=" << mForwardTracker->getBLCVtxNTracks()
+                 << " as StEvent primary vertex " << blcVtxIndex << endm;
     }
 
 
