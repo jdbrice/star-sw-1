@@ -17,6 +17,21 @@ STATUS 2026-12-15, LATER THE SAME DAY
   the branch for the literal `Perp() < 0.05`, which a named constant does not
   match.  Grep for the BEHAVIOUR, not for one spelling of it.
 
+  ALL THREE TREES NOW AGREE on items 1, 2, 3 and 5:
+    fcstrk13  #98 eac2f7547b, #100 b54c8bbb48   -- PUSHED, both PR heads
+              confirmed by fetching refs/pull/{98,100}/head.
+    fcstrk11  39191c222c -- took #100's projectToFstDisk back and DELETED the
+              static disk-z cache it had instead. That cache assumed "geometry
+              is fixed for the whole job"; InitRun() rebuilds the planes per
+              run, so it was serving the first run's z for every later run.
+    fcstrk16  4f6a35a1e6 + 2ab91d3740 -- the bench had NONE of items 1, 2 or 5
+              (it already had item 3 at all four sites). The second commit adds
+              the pT floor to addEpdHits, the third debug#2 site.
+  Verified by grep across all three: ftt=1 fstDisk=1 critCfg=1 everywhere,
+  ptGuard 3 in fcstrk11 and on #100, 3 on the bench after 2ab91d3740.
+  fcstrk16's branch fwd-integration-20261207 is on gpfs and is NOT pushed --
+  540-day retention, so history there is only safe once it is.
+
   ITEM 1 grew while being written.  The FTT half is the one-line index fix
   (projectToFtt(disk * 4)), but the FST half could not be: mFstSensorPlanes is
   per-SENSOR and a disk is not any one of its 36 individually-mounted planes,
