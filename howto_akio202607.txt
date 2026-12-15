@@ -1,5 +1,5 @@
 How to check out, compile and run branch akio202607
-Last updated 2026-11-09.
+Last updated 2026-12-15.
 
 Covers two different jobs:
 
@@ -9,10 +9,16 @@ Covers two different jobs:
                     Simulation .. Check the reco log.
 
 They use DIFFERENT geometry lanes and the lanes are not interchangeable:
-   afterburner Run-22 is dev2022sm + sdt20211112.000004, 
+   afterburner Run-22 is dev2022sm + sdt20211112.000004,
    Run-24 is y2024 +sdt20240622
-   simulation is y2022c + sdt20211112.000004 and ideal. 
+   simulation is y2022c + sdt20211112.000004 and ideal.
 Nothing warns you if you cross them except the one wedge-mounting error quoted later.
+
+CHANGED 2026-12-14, and it changes what those sdt values MEAN: every FTT and
+FST geometry table now comes from MySQL only. The local StarDb/Geometry/stgc
+and StarDb/Geometry/fst directories are gone from this branch (ddd14fc7bc),
+as they already were from main, $STAR, fcstrk13 and the bench. Read the sdt
+notes in "Build fGeom.root" before reusing a number from an older log.
 
 *** Setup
 
@@ -43,49 +49,43 @@ git log --oneline -1
 Do NOT run "git sparse-checkout init"
 
 cat .git/info/sparse-checkout
-ls StarDb/Geometry/fst | wc -l
+ls StarDb/Geometry
 
 The first must show the /StRoot/StFcs* ... patterns, not "/*" and "!/*/" --
 those two mean sparseCheckout was initialised rather than copied, and you have
 the whole tree.
 
-The second must be 8 (fstOnTpc, fstSensorOnWedge, fstWedgeOnHss and hssOnFst,
-each at 20211110 and 20211112). It said 12 until 2026-11-11, which was wrong
-for everyone but me: my tree also holds a 20211111 lane that was never
-committed and that nothing references. If you have 12, four of them are your
-own untracked files.
+The second must list ftpc gmt ist pxl ssd sst svt tpc, and must NOT contain
+ftt or fst. Earlier revisions of this file told you to count 8 files in
+StarDb/Geometry/fst; that directory was deleted on 2026-12-14 (ddd14fc7bc) and
+an `ls' of it now fails. That is correct, not a broken checkout.
 
-StarDb is the one data directory the build genuinely needs: St_db_Maker
-searches ./StarDb before $STAR/StarDb, and without it a job falls back to
-hardcoded geometry and looks like "the tables do nothing".
+WHERE THE FORWARD GEOMETRY COMES FROM: MySQL, all of it.
 
-WHICH TABLES COME FROM WHERE (updated 2026-11-11 -- this branch now matches
-production):
+  Geometry/ftt/fttHardwareMap, fttDataWindowsB
+  Geometry/ftt/stgcOnTpc, stationOnStgc, pentOnStation
+  Geometry/fst/fstOnTpc, fstSensorOnWedge, fstWedgeOnHss, hssOnFst
 
-  Geometry/ftt/fttHardwareMap, fttDataWindowsB   MySQL
-  Geometry/ftt/stgcOnTpc                         MySQL
-  Geometry/ftt/stationOnStgc                     MySQL
-  Geometry/ftt/pentOnStation                     MySQL
+The namespace used to be Geometry/stgc, which is not a DB namespace at all, so
+those tables could only ever come from ./StarDb/Geometry/stgc. The rename to
+Geometry/ftt is upstream PR #20 (the StgmGeo1.xml <Misalign> paths) plus #23
+(the StFttDb::loadGeometry() half); it was followed here on 2026-11-11, and the
+now-redundant local files were dropped on 2026-12-14.
 
-The branch used to ask for Geometry/stgc, which is NOT a DB namespace, so those
-three could only come from ./StarDb/Geometry/stgc. The rename to Geometry/ftt
-landed upstream as PR #20 (the StgmGeo1.xml <Misalign> paths) plus #23 (the
-code), and was followed here on 2026-11-11.
+WHY THAT DELETION MATTERS TO YOU. A local StarDb file can override the
+database, and until it was done this branch was taking FTT geometry from
+pentOnStation/stationOnStgc/stgcOnTpc at 20221220.000001 -- a file that was
+never in main -- and FST geometry from the four tables at 20211112.000001,
+while every other tree read both from the DB. Absolute tracking numbers taken
+on this branch between 2026-11-06 and 2026-12-14 are therefore NOT comparable
+with numbers from $STAR or from the integration branch. The lane files
+themselves are kept, as the record of how the constants were derived, under
+StRoot/StFttDbMaker/macro/Geometry/ftt and StRoot/StFstDbMaker/macro/fst --
+which is also where their READMEs document the lane scheme table by table.
 
-Content did not change. The ftt tables carry the same 16 rows as the stgc ones,
-re-stamped onto Gene's -15 lane (20211015.* in place of 20211112.*), compared
-row by row first, and the chain reproduces the same numbers afterwards:
-chamber z agreement 9.15527e-08 cm, in-plane worst |dxy| 1.95246 cm. Both
-unchanged to every digit.
-
-Verified by moving ./StarDb/Geometry/stgc aside for one event: it still reports
-"quadrant offsets built from AGML placeholder + DB survey tables". Before the
-rename the same test fell back to the hardcoded offsets.
-
-CONSEQUENCE: ./StarDb/Geometry/stgc is now DEAD on this branch -- nothing reads
-Geometry/stgc. Left in place rather than deleted, because those files are also
-the record of how the Run 22 constants were derived. Do not edit them expecting
-an effect.
+StarDb is still worth having in the checkout for the detectors that do keep
+file-based tables; St_db_Maker pools it with $STAR/StarDb rather than
+preferring it (see below).
 
 REBUILDING fGeom AFTER THIS: the <Misalign> paths live in StgmGeo1.xml, which is
 compiled into the geometry library, so rebuild it properly -- cons
@@ -122,15 +122,18 @@ build_geom_misalign.C(geomtag, sdt, misalign, label)
 generates fGeom.<geomtag>.misalign<N>.sdt<sdt>[.<label>].root
 
 An existing output file is never overwritten -- the macro says ALREADY EXISTS
-and stops. Run it from the TOP of the checkout, so the local StarDb/Geometry
-survey tables are among the ones St_db_Maker can see.
+and stops. Run it from the TOP of the checkout, for the same LD_LIBRARY_PATH
+reason as everything else here.
 
-Note what "picks up the local tables" does and does not mean. St_db_Maker pools
-the .C files from every search directory and takes the LATEST timestamp at or
-before the sdt you ask for -- the directory is irrelevant, and ./StarDb has no
-priority (StBFChain puts $PWD/StarDb fourth in the list). A local file only
-wins if its timestamp is later than every other entry for that table, the ones
-in $STAR included. See StRoot/StFstDbMaker/macro/README.
+It no longer matters for a DIFFERENT reason that older revisions of this file
+gave. There are no local FTT or FST survey tables to pick up any more; both
+directories were deleted on 2026-12-14. The general rule still holds for the
+detectors that do keep files: St_db_Maker pools the .C files from every search
+directory and takes the LATEST timestamp at or before the sdt you ask for --
+the directory is irrelevant, and ./StarDb has no priority (StBFChain puts
+$PWD/StarDb fourth in the list). A local file only wins if its timestamp is
+later than every other entry for that table, the ones in $STAR included. See
+StRoot/StFstDbMaker/macro/README.
 
 ** run22 -- this is the one fGeom.root points at
 
@@ -139,14 +142,40 @@ ls -la fGeom.dev2022sm.misalign1.sdt20211112.000004.root
 rm -f fGeom.root
 ln -s fGeom.dev2022sm.misalign1.sdt20211112.000004.root fGeom.root
 
-The sdt has to be LATER than the local StarDb tables or they are not read at
-all. StarDb/Geometry/fst holds slots at 20211110/11/12, all .000001, so
-20211112.000004 takes the 20211112 lane, and anything earlier excludes the
-local tables entirely. That is the whole reason for the trailing .000004.
+WHAT sdt20211112.000004 SELECTS, as of 2026-12-14. Not what it used to. The
+trailing .000004 was there to clear the local StarDb/Geometry/fst slots at
+20211110/11/12; those files are gone, every Run-22 lane is in October, and the
+seconds field of a November timestamp now decides nothing at all. Resolution is
+"latest beginTime at or before the time you ask for", so this sdt takes the
+newest Run-22 entry in each table, whatever that happens to be. Today, from the
+pushed lanes under StRoot/StFttDbMaker/macro/Geometry/ftt and
+StRoot/StFstDbMaker/macro/fst:
 
-Older notes name sdt20211015.000003 here. That lane sits BEFORE every local
-table, so it builds DB-only ideal geometry -- a different cache, not an older
-spelling of this one. Use it only if ideal geometry is what you want.
+    Geometry/ftt   20211010.000000 ideal
+                   20211015.000001 .. 000004   iterations 1-4   <- 4 wins
+    Geometry/fst   20211010.000000 ideal
+                   20211015.000000 survey
+                   20211015.000001 survey re-decomposed          <- wins
+
+plus anything in the alignment lane, 20211016.00000x, which the alignment
+program may add without touching the above and which then supersedes it by
+itself. Both READMEs set the scheme out run year by run year: the DAY is the
+lane (-10 ideal, -15 baseline, -16 alignment) and the SECONDS are the iteration
+number within it.
+
+TWO CONSEQUENCES, and neither is cosmetic:
+
+  - The same command does not build the same cache it built before 2026-12-14.
+    A cache made then carries the local 20211112.000001 tables; one made now
+    carries the DB. Rebuild rather than reuse, and do not compare absolute
+    residuals across that date.
+  - "Newest Run-22 entry, whatever it is" is not a reproducible specification.
+    To pin a lane, name it: sdt20211015.000004 for ftt iteration 4,
+    sdt20211010.000000 for ideal. Use StRoot/StFttDbMaker/macro/Geometry/
+    fttGeometryCheck.C and StRoot/StFstDbMaker/macro/fstGeometryCheck.C to read
+    back what the DB actually served -- the chain's own "built from AGML
+    placeholder + DB survey tables" line is printed whether or not a table was
+    found, so it is not evidence (fixed on the integration branch, not here).
 
 ** run24
 
@@ -156,9 +185,8 @@ ls -la fGeom.y2024.misalign1.sdt20240622.iter2.root
 iter2 is the newest Run-24 cache on disk (2026-10-24) and the one to use unless
 you are reproducing an older campaign. The earlier ones are still there under
 pre-convention names -- fGeom.y2024.iter1.sdt20240622.root and
-fGeom.y2024.seeded.sdt20240622.root -- and runab's own header comment still
-names fGeom.y2024.sdt20240622.root, older again. The LABEL is the only record
-of which iteration a cache holds, so trust the label, never the sdt.
+fGeom.y2024.seeded.sdt20240622.root. The LABEL is the only record of which
+iteration a cache holds, so trust the label, never the sdt.
 
 Expect ~380 kB and a "=== build_geom_misalign done ===" block naming geomtag,
 sdt, misalign and how many FCS volumes were replaced with air (15).

@@ -1,6 +1,6 @@
 #!/bin/csh
 # Per-file condor job: MuDst -> picoDst (+ residual, + optional alignment ntuple).
-# Usage: runab INPUTDIR BASE OUTDIR [ALIGN] [MAGFIELD] [GEOFIX] [FTTTIMECUT] [FTTWINDOW] [DIAG] [MAXEVT]
+# Usage: runab INPUTDIR BASE OUTDIR [ALIGN] [MAGFIELD] [GEOFIX] [FTTTIMECUT] [FTTWINDOW] [DIAG] [MAXEVT] [GEOM]
 #   ALIGN:    "1" to also run StFwdAlignmentMaker for this file (off if omitted/0)
 #             -- see fwd_afterburner_db.C's enableAlignment parameter.
 #   MAGFIELD: magnetic field mode, passed straight to fwd_afterburner_db.C.
@@ -20,8 +20,10 @@
 #             Default "0,0,0". All three are diagnostics/compensations, not
 #             permanent behaviour -- see the notes in fwd_afterburner_db.C.
 #   GEOM:     cached geometry file in $dir to stage as fGeom.root. Default fGeom.root.
-#             Run24 needs fGeom.y2024.sdt20240622.root -- the cache overrides the run's
-#             own DB timestamp, so the wrong one is silent, not an error.
+#             Run24 needs fGeom.y2024.misalign1.sdt20240622.iter2.root -- the cache
+#             overrides the run's own DB timestamp, so the wrong one is silent, not an
+#             error, and the sdt does NOT identify the iteration: three Run-24 caches
+#             exist at sdt20240622 and only the LABEL tells them apart.
 #   FTTTIMECUT: StFttClusterMaker time-cut mode passed to the macro.
 #               2 = calibrated time -40..100 (production default)
 #               1 = AcceptAll -- use for sparse data (ZF physics stream),
