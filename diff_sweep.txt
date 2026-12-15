@@ -1,0 +1,106 @@
+DIFF-BASED SWEEP: fcstrk11 vs the bench
+=======================================
+Started 2026-12-15.  Method, and why it is this and not a checklist:
+
+  git diff bench/fwd-integration-20261207 HEAD -- StRoot StDb pams StarVMC
+
+  231 files, +14994/-10664.  An item-driven audit of the same ground missed
+  mNdf silently (see project_wave5_not_closed), so this sweep enumerates from
+  the DIFF and nothing else.  Every compiled file with real two-way divergence
+  gets its hunks digested and classified DEBUG vs LOGIC; LOGIC hunks get
+  triaged one by one.
+
+  Discarded as noise before the count: condor submit files, debug logs,
+  OnlTools sparse-checkout differences, the saved header copies under debug/,
+  BLCVtx/code/ and FCSTRK/, and StBFChain/doc/* (cons regenerates those).
+
+STATUS
+------
+  [x] StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h      1076/469, 58 hunks
+  [ ] StRoot/StFttDbMaker/StFttDb.cxx                           554/638
+  [ ] StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h      542/523
+  [ ] StRoot/StFwdTrackMaker/StFwdClosureMaker.cxx              337/51
+  [ ] StRoot/StFwdTrackMaker/include/Tracker/FwdGeomUtils.h     301/56
+  [ ] StRoot/StFwdTrackMaker/StFwdHitLoader.cxx                 284/174
+  [ ] StRoot/StFwdTrackMaker/StFwdTrackMaker.cxx                211/235
+  [ ] StRoot/StFttDbMaker/StFttDb.h                             151/274
+  [ ] StRoot/StFwdTrackMaker/StFwdHitLoader.h                   138/3
+  [ ] StRoot/StFttClusterMaker/StFttClusterMaker.cxx            131/145
+  [ ] StRoot/StFstDbMaker/StFstDb.cxx                            82/244
+  [ ] StRoot/StFwdTrackMaker/StFwdTrackMaker.h                   77/33
+  [ ] StRoot/StFttClusterPointMaker/StFttClusterPointMaker.cxx   72/173
+  [ ] StRoot/StFwdTrackMaker/include/Tracker/GenfitTrackResult.h 71/54
+  [ ] StRoot/StFwdTrackMaker/include/Tracker/FitterUtils.h        59/96
+  [ ] StRoot/StFttClusterPointMaker/StFttClusterPointMaker.h      47/7
+  [ ] StRoot/StEvent/StFttRawHit.h                                46/77
+  [ ] StRoot/StFwdUtils/StFwdAnalysisMaker.cxx                    41/20
+  [ ] StRoot/StFttHitCalibMaker/HitCalibHelper.h                  40/105
+  [ ] StRoot/StFttSimMaker/StFttSlowSimMaker.cxx                  34/45
+  [ ] StRoot/StFstDbMaker/StFstDb.h                               25/171
+  [ ] StRoot/StEvent/StFttRawHit.cxx                              23/6
+  [ ] StRoot/StEvent/StFttCluster.h                               22/57
+  [ ] StRoot/StEvent/StFttPoint.h                                 19/32
+  [ ] StRoot/StFstRawHitMaker/StFstRawHitMaker.cxx                19/147
+  [ ] StRoot/StMuDSTMaker/.../StMuFcsUtil.cxx                     13/121
+  [ ] StRoot/StEvent/StPicoFwdTrack.h and the remaining < 20-line files
+
+  Macros (lambda.C, fast.C, gen.C, pico.C, close.C, build_geom.C, daq_track.C)
+  and StarVMC/*.xml are tracked separately -- they are not compiled into the
+  reco path and most of the divergence there is deliberate.
+
+
+FINDINGS
+========
+
+F1  A DISK index is passed where a PLANE index is required     *** MAJOR ***
+----------------------------------------------------------------------------
+File:   StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h (hunk 41)
+State:  fixed in fcstrk11 ONLY.  In main and in every open PR checked --
+        #49 #64 #92 #94 #95 #96 #98 #100 -- grep -c 'projectToFtt(disk' = 1.
+        It is in no PR.  Needs one of its own, or a host.
+
+On main:
+    1557:  auto msp = mTrackFitter->projectToFtt(disk, gtr.mTrack);
+    1641:  auto msp = mTrackFitter->projectToFst(disk, gtr.mTrack);
+
+Both helpers take a PLANE index; the parameters are named iFttPlane and
+fstSensorPlaneIndex:
+  - projectToFtt(size_t iFttPlane, ...) returns mFttPlanes[iFttPlane], and
+    createAllFttPlanes() pushes 32 entries ("4 planes, 4 quadrants, 2 planes
+    per quadrant").  Disks 0-3 therefore select plane indices 0-3, all inside
+    ONE disk -- disks 1,2,3 all project to disk 0's z.
+  - projectToFst(size_t fstSensorPlaneIndex, ...) returns
+    mFstSensorPlanes[...], declared at TrackFitter.h:796 as "108 planes, one
+    for each sensor".  Disks 0-2 select three SENSORS of the same disk.
+
+fcstrk11's fix, FwdTracker.h:2152:
+    auto msp = mTrackFitter->projectToPlane(mTrackFitter->mFttPlanes[disk*4],
+                                           gtr.mTrack);
+
+This is a strong candidate explanation for "FTT hits never attached on main"
+(project_ftt_never_attached_main): the projection the hit search is built
+around lands at the wrong z for every disk but the first.
+
+F2  No guard against a blown-up Kalman state in the FTT hit search
+------------------------------------------------------------------
+File:   FwdTracker.h, same hunk 41.  fcstrk11 only, in no PR.
+    if (gtr.mMomentum.Perp() < 0.05) {
+        LOG_WARN << "addFttHits: skipping blown-up state pT=" ... ; return 0; }
+A degenerate zero-curvature fit reports sigU up to O(1e4) cm and then
+associates ghost hits up to ~16 cm from the real track.
+
+F3  Four bounds guards use > where they need >=       (pre-existing, separate)
+------------------------------------------------------------------------------
+File:   TrackFitter.h lines 265, 281, 775, 784.  Compared against .size(), so
+        index == size() passes the check and reads one past the end.  Present
+        on main and in fcstrk11 alike -- found while verifying F1, not a
+        fcstrk11-vs-bench difference.
+
+Already known / in flight, from the same file:
+  - hunks 19, 22  gtrPV.mIndex = index before the continue -- the known bench
+                  gap.  NOT a one-liner: it needs const dropped from three
+                  doXxxTrackFitting signatures (hunks 17, 20, 31).
+  - hunks 51, 52  FTT off-axis gating, partly #100.
+  - hunks 3, 57   fwdDiagFill(), verbose = 0 -- local debug plumbing, do not
+                  port.  Same for the LOG_INFO -> LOG_DEBUG moves and the
+                  fttDiagMix fingerprinting.
