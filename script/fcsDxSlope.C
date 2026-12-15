@@ -54,6 +54,7 @@ void fcsDxSlope(const char *picoFile, const char *outName,
    }
 
    int didRunDx = 0;
+   StFcsDb *fcsDbDx = 0;   // fetched once, after InitRun -- NOT per event
    long nPairDx = 0;
    for (long ievDx = 0; ievDx < nEvDx; ievDx++) {
       if (!rdrDx->readPicoEvent(ievDx)) continue;
@@ -67,11 +68,10 @@ void fcsDxSlope(const char *picoFile, const char *outName,
          chainDx->InitRun(evDx->runId());
          printf("fcsDxSlope: run %d, DB date/time %d %06d\n",
                 evDx->runId(), dtDx.GetDate(), dtDx.GetTime());
+         fcsDbDx = (StFcsDb *) chainDx->GetDataSet("fcsDb");
+         if (!fcsDbDx) { printf("fcsDxSlope: no fcsDb dataset -- stopping\n"); break; }
          didRunDx = 1;
       }
-      StFcsDb *fcsDbDx = (StFcsDb *) chainDx->GetDataSet("fcsDb");
-      if (!fcsDbDx) { printf("no fcsDb -- stopping\n"); break; }
-
       int nCluDx = dstDx->numberOfFcsClusters();
       int nTrkDx = dstDx->numberOfFwdTracks();
       for (int icDx = 0; icDx < nCluDx; icDx++) {
