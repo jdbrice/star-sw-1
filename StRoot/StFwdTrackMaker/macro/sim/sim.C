@@ -108,6 +108,29 @@ int FttTimeCutMax  =  9999;
 // over both.
 int FstmConfig = 0;
 
+// Where the FTT chamber geometry comes from in RECO.
+//  -1 = leave StFttDb alone (its own default, the DB survey tables)
+//   0 = StFttDb::setUseDbGeometry(false), the hardcoded table
+//   1 = the DB survey tables, explicitly
+//
+// The two subsystems do NOT default the same way: StFttDb::mUseDbGeometry is
+// true, StFstDb::mgApplySurvey is false. So in an MC job the FTT reconstructs
+// on SURVEYED chamber geometry while the FST is nominal -- and gen.C builds its
+// chain without the "misalign" word, so the sample's GEANT hits are ideal for
+// both. That mismatch is what "FTT chamber planes: StFttDb and the TGeo cache
+// disagree" reports against a misalign0 cache: 8 of 16 chamber z, worst
+// -0.291 cm, on y2022c/sdt20211112.000004.
+//
+// SETTING THIS TO 0 DOES NOT FIX THAT, measured 2026-12-15. The hardcoded
+// fallback is resetGeometryToHardcoded(), whose mZLoc comes from
+// idealPlaneZLocations_Quad{A,B,C,D} -- and those give the SAME 8 of 16, worst
+// -0.291 cm, against the same cache. StFttDb's "ideal" z is itself survey-like,
+// not ideal AGML, so there is no setting here that puts the FTT on the geometry
+// the sample was generated on. The only pairing the check passes is a misalign1
+// cache. Putting MC fully on one footing needs idealPlaneZLocations_* re-derived
+// from ideal AGML, which is a separate job.
+int UseDbFttGeom = -1;
+
 bool UseCachedGeom = true;
 bool UseConstBz = false;
 bool UseZeroB = false;
@@ -226,7 +249,8 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
             int n = 100, // nEvents to run
             const char *sdt = "",       // DB lane, e.g. "sdt20211112.000004"
             const char *geomCache = "", // e.g. "fGeom.y2022c.misalign0.sdt20211112.000004.root"
-            int fstmConfig = 0          // 0 = read it off the cache name; 1 pre-mirror, 2 as installed
+            int fstmConfig = 0,         // 0 = read it off the cache name; 1 pre-mirror, 2 as installed
+            int useDbFttGeom = -1       // -1 = read it off the cache name; 0 nominal, 1 DB survey
         ) {
     if ( sdt       && sdt[0]       ) _sdt       = sdt;
     if ( geomCache && geomCache[0] ) _geomCache = geomCache;
@@ -261,6 +285,19 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
             FstmConfig = fstmFromName;
         }
         cout << "sim.C: FST wedge mounting = " << FstmConfig << ", from " << fstmWhy << endl;
+
+        // ---- and where the FTT chamber geometry comes from ------------------
+        // NOT derived from the cache name, unlike the mounting parity above:
+        // see the UseDbFttGeom note at the top for the measurement that says
+        // neither setting agrees with a misalign0 cache. Left alone unless asked.
+        if ( useDbFttGeom == 0 || useDbFttGeom == 1 ) UseDbFttGeom = useDbFttGeom;
+        if ( UseDbFttGeom == 0 || UseDbFttGeom == 1 )
+            cout << "sim.C: FTT chamber geometry forced to "
+                 << ( UseDbFttGeom ? "the DB survey tables" : "StFttDb's hardcoded table" ) << endl;
+        if ( cacheName.Contains("misalign0") )
+            cout << "sim.C: NOTE " << _geomCache << " is a misalign0 (ideal) cache, while StFttDb "
+                    "serves survey-like chamber z either way -- expect the FTT chamber-plane "
+                    "check to report ~0.3 cm. A misalign1 cache is the pairing that passes." << endl;
     }
     // ---- what this run is, said out loud -----------------------------------
     TString simLevelName = "slow sim + clustering (the real-data makers)";
@@ -597,6 +634,19 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     stmem.PrintMem("MEM before Chain::Init");
 chain_loop:
 	chain->Init();
+
+    // After Init() and before the first event, which is when StFttDbMaker's
+    // InitRun() actually loads the chamber geometry. The object exists from the
+    // maker's constructor (AddData(new StFttDb("fttDb"))), so it can be asked
+    // this early; the geometry it will load cannot.
+    {
+        if ( UseDbFttGeom == 0 || UseDbFttGeom == 1 ) {
+            StFttDb *fttDbForGeom = dynamic_cast<StFttDb*>( chain->GetDataSet("fttDb") );
+            if ( fttDbForGeom ) fttDbForGeom->setUseDbGeometry( UseDbFttGeom == 1 );
+            else cout << "sim.C: WARNING no fttDb dataset, so the FTT geometry source "
+                         "cannot be set; this chain may have no FTT" << endl;
+        }
+    }
     stmem.PrintMem("MEM after Chain::Init");
 
     //_____________________________________________________________________________
