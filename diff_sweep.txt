@@ -17,7 +17,7 @@ Started 2026-12-15.  Method, and why it is this and not a checklist:
 STATUS
 ------
   [x] StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h      1076/469, 58 hunks
-  [ ] StRoot/StFttDbMaker/StFttDb.cxx                           554/638
+  [x] StRoot/StFttDbMaker/StFttDb.cxx                           554/638, 16 hunks
   [ ] StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h      542/523
   [ ] StRoot/StFwdTrackMaker/StFwdClosureMaker.cxx              337/51
   [ ] StRoot/StFwdTrackMaker/include/Tracker/FwdGeomUtils.h     301/56
@@ -104,6 +104,62 @@ Already known / in flight, from the same file:
   - hunks 3, 57   fwdDiagFill(), verbose = 0 -- local debug plumbing, do not
                   port.  Same for the LOG_INFO -> LOG_DEBUG moves and the
                   fttDiagMix fingerprinting.
+
+
+F4  fcstrk11 claims "built from DB survey tables" when it used IDENTITY
+----------------------------------------------------------------------
+File:   StRoot/StFttDbMaker/StFttDb.cxx, hunks 11 and 12.
+State:  FIXED ON THE BENCH, not in fcstrk11, not in main.  The direction is
+        the opposite of F1: here fcstrk11 is the one that is behind.
+
+fcstrk11:1233, fttSurveyRow():
+
+    static Survey_st* fttSurveyRow( St_Survey *t, int irow, const char *name ) {
+        if ( !t ) return 0;                       <-- SILENT
+        if ( irow < 0 || irow >= t->GetNRows() ) { LOG_WARN ... }
+
+A table that is missing altogether returns 0 with no message; only a table that
+exists with too few rows warns.  loadGeometryFromDb() then prints, at :1308 and
+unconditionally,
+
+    LOG_INFO << "StFttDb: quadrant offsets built from AGML placeholder + DB
+                survey tables"
+
+which is simply untrue the moment stgcOnTpc or stationOnStgc is absent and
+identity was substituted for it.  The bench says instead
+
+    if ( !stgcOnTpc )     LOG_WARN << "... the global sTGC-on-TPC term is IDENTITY"
+    if ( !stationOnStgc ) LOG_WARN << "... the per-station terms are IDENTITY"
+    LOG_INFO << "... (stgcOnTpc " << (stgcOnTpc ? "used" : "IDENTITY")
+             << ", stationOnStgc " << (stationOnStgc ? "used" : "IDENTITY")
+             << ", pentOnStation used)"
+
+This is the exact failure mode that has already cost 48.49 mm once and 17.55 mm
+once (project_ftt_geometry_db_lane_stale: "verify a table rename against MySQL,
+not the log").  Any geometry measurement taken in fcstrk11 since the bench
+diverged could have been running on identity for two of the three terms with
+the log asserting otherwise.  Port the bench text to fcstrk11, and the warning
+belongs in main as well -- main has neither.
+
+F5  StFttDb.cxx is two different implementations, and neither is main
+---------------------------------------------------------------------
+Function inventory, by where each exists (main = star/main 19ae8f5f3f):
+
+  bench only, not main, not fcstrk11:
+      checkSurveyPars  diagonalToLocal  localToDiagonal
+      surveyFileName  surveyTableRows  writeSurveyTableC  writeSurveyTableRT
+  fcstrk11 only, not main, not bench:
+      agmlQuadLocalToDbLocal  buildQuadMatrices  getQuadFromG
+      globalToLocal  localToGlobal  quadToGlobal
+      layerFromOrientation  layerZOffset
+      loadStripCenterFromFile  loadStripEdgeFromFile  loadStripLengthFromFile
+  main AND bench, NOT fcstrk11:
+      initStripGeometry      (bench ctor calls it; fcstrk11's ctor does not)
+
+So the alignment-table WRITING path (writeSurveyTable*, surveyFileName, the
+lane/iteration naming rules) exists only on the bench, and the matrix and
+file-driven strip-geometry path exists only in fcstrk11.  Neither side is a
+superset.  This needs a decision before either can be PR'd -- it is not a port.
 
 
 NOTES ON WHAT THE EXISTING MEASUREMENTS ACTUALLY RAN
