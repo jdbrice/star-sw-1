@@ -295,3 +295,30 @@ Lower priority / already-noted elsewhere
   physically right from first principles. Worth a second look if
   diagonal-strip residuals ever look asymmetric between the two
   orientations.
+- FTT geometry footing for MC, two jobs, both opened 2026-12-15 when a
+  user hit the mounting error on a y2022c cache:
+    (a) idealPlaneZLocations_Quad{A,B,C,D} in StFttDb are survey-like,
+        not ideal AGML. MEASURED: a misalign0 y2022c cache disagrees
+        with StFttDb by 8 of 16 chamber z, worst -0.291 cm, and
+        setUseDbGeometry(false) gives the SAME 8/16 because the
+        hardcoded table lands in the same place as the survey. So MC
+        cannot be put on the geometry its own sample was generated on.
+        Re-derive those four arrays from ideal AGML, or decide the
+        hardcoded fallback is a data table and stop calling it ideal.
+    (b) Running MC misaligned END TO END, which is what we actually
+        want: gen.C builds its chain with no "misalign" word, so every
+        sample is ideal while reco's FTT is surveyed. Adding the word
+        is not enough on its own -- see the three shut gates in the
+        AGML-sim-misalignment note; FST production geometry has no
+        Misalign tags at all.
+  The reco-side knob exists now: sim()'s useDbFttGeom argument and the
+  UseDbFttGeom global. It is deliberately NOT derived from the cache
+  name, because the measurement above says the name cannot tell it
+  anything useful.
+- FST wedge-mounting check: LOST in the 2026-12-15 bench merge, which
+  took the bench's createAllFstPlanes. That version builds from
+  StFstDb::sensorPlacementByIndex and never reads TGeo for the FST, and
+  the bench's FwdGeomUtils has no FST accessor, so both halves of the
+  comparison are gone. Restoring it means a TGeo re-read purely for the
+  cross-check, the way the FTT half of the same function still does.
+  It caught a real pairing error twice in a week.
