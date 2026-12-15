@@ -274,3 +274,48 @@ N16 Smaller carried items
       index DOUBLED until it lands.
     - Gitea: a stuck conflict check is cleared by flipping the PR's target
       branch and back. Per-PR workaround; the quirk itself is unresolved.
+    - FwdTracker.h:1717 'sec_closest' set but not used -- pre-existing from
+      #731, on main, #94 and #100 alike, and NOT among the two warnings the
+      2026-12-07 integration measurement found. A third -Werror landmine for
+      StFwdUtils once #74 lands; fold into whichever PR cleans that header.
+
+--------------------------------------------------------------------------------
+N17 sim.C's AGML arm reconstructs against the WRONG geometry (y2022b)
+--------------------------------------------------------------------------------
+    MEASURED 2026-12-15 from the Dec-07 suite logs. Every arm that runs with
+    UseCachedGeom=false (_geom = "dev2022sm agml usexgeom") logs
+
+        AgML: Building geometry y2022b
+
+    not dev2022sm. All four checked: fwdsuite_20261207b/{ele-slow-agml,
+    dy-slow-planar,dy-slow-sp} and fwdsuite_20261207c/ele-slow-agml. The output
+    filenames say dev2022sm, but that is only the name we chose. Volume counts
+    agree with the logs: 3173 on the fly against 3097 in the dev2022sm cache.
+
+    MECHANISM. The bare `dev2022sm` chain word is honoured only by
+    StBFChain::SetGeantOptions(), for GEANT's `detp geometry` -- that is,
+    for GENERATION. On the reco side SetDbOptions() sets only the directory
+    alias (VmcGeometry -> db/.const/StarDb/AgMLGeometry, StBFChain.cxx:1791);
+    which Geometry.<tag>.C inside it gets used is St_db_Maker's timestamp
+    choice, and the log shows it scanning and rejecting the names it cannot
+    parse ("St_db_Maker::Time : Unrecognised File name Geometry.y2005d.C
+    IGNORED"). sim.C carries no Sti/StiCA, so StBFChain::Init()'s force-load
+    never fires and the geometry is built inside StFwdTrackMaker::Init()
+    instead -- the log attributes "TGeoManager::TGeoManager : Geometry dyson
+    ... created" to StFwdTrackMaker, and then re-imports the cache it has just
+    written.
+
+    A TIMESTAMP CHANGE CANNOT FIX IT. dev2022sm has beginTime 20221210
+    (GeometryDbAliases.h:183) and the samples' DB lane is sdt20211112. One
+    timestamp serves both the geometry directory and the sTGC constants, so any
+    date late enough to reach dev2022sm is the wrong lane for the constants.
+
+    WHAT TO DO. Build the named geometry explicitly in sim.C, the way
+    build_geom.C does, rather than letting the filename scan pick one. Scope it
+    before writing it -- not a one-liner, and it belongs in #92 (the macros PR),
+    not #94.
+
+    CONSEQUENCE. The ele-slow-agml and both dy-slow-* arms of the Dec-07 suite
+    were reconstructed on y2022b and should be re-run or discarded. The cached
+    arms (UseCachedGeom=true, the default) are unaffected: they call
+    setGeoCache(_geomCache) and read the dev2022sm file.
