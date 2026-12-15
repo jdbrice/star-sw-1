@@ -19,30 +19,30 @@ STATUS
   [x] StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h      1076/469, 58 hunks
   [x] StRoot/StFttDbMaker/StFttDb.cxx                           554/638, 16 hunks
   [x] StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h      542/523, 31 hunks
-  [ ] StRoot/StFwdTrackMaker/StFwdClosureMaker.cxx              337/51
-  [ ] StRoot/StFwdTrackMaker/include/Tracker/FwdGeomUtils.h     301/56
-  [ ] StRoot/StFwdTrackMaker/StFwdHitLoader.cxx                 284/174
-  [ ] StRoot/StFwdTrackMaker/StFwdTrackMaker.cxx                211/235
-  [ ] StRoot/StFttDbMaker/StFttDb.h                             151/274
-  [ ] StRoot/StFwdTrackMaker/StFwdHitLoader.h                   138/3
-  [ ] StRoot/StFttClusterMaker/StFttClusterMaker.cxx            131/145
-  [ ] StRoot/StFstDbMaker/StFstDb.cxx                            82/244
-  [ ] StRoot/StFwdTrackMaker/StFwdTrackMaker.h                   77/33
-  [ ] StRoot/StFttClusterPointMaker/StFttClusterPointMaker.cxx   72/173
-  [ ] StRoot/StFwdTrackMaker/include/Tracker/GenfitTrackResult.h 71/54
-  [ ] StRoot/StFwdTrackMaker/include/Tracker/FitterUtils.h        59/96
-  [ ] StRoot/StFttClusterPointMaker/StFttClusterPointMaker.h      47/7
-  [ ] StRoot/StEvent/StFttRawHit.h                                46/77
-  [ ] StRoot/StFwdUtils/StFwdAnalysisMaker.cxx                    41/20
-  [ ] StRoot/StFttHitCalibMaker/HitCalibHelper.h                  40/105
-  [ ] StRoot/StFttSimMaker/StFttSlowSimMaker.cxx                  34/45
-  [ ] StRoot/StFstDbMaker/StFstDb.h                               25/171
-  [ ] StRoot/StEvent/StFttRawHit.cxx                              23/6
-  [ ] StRoot/StEvent/StFttCluster.h                               22/57
-  [ ] StRoot/StEvent/StFttPoint.h                                 19/32
-  [ ] StRoot/StFstRawHitMaker/StFstRawHitMaker.cxx                19/147
-  [ ] StRoot/StMuDSTMaker/.../StMuFcsUtil.cxx                     13/121
-  [ ] StRoot/StEvent/StPicoFwdTrack.h and the remaining < 20-line files
+  [x] StRoot/StFwdTrackMaker/StFwdClosureMaker.cxx              337/51
+  [x] StRoot/StFwdTrackMaker/include/Tracker/FwdGeomUtils.h     301/56
+  [x] StRoot/StFwdTrackMaker/StFwdHitLoader.cxx                 284/174
+  [x] StRoot/StFwdTrackMaker/StFwdTrackMaker.cxx                211/235
+  [x] StRoot/StFttDbMaker/StFttDb.h                             151/274
+  [x] StRoot/StFwdTrackMaker/StFwdHitLoader.h                   138/3
+  [x] StRoot/StFttClusterMaker/StFttClusterMaker.cxx            131/145
+  [x] StRoot/StFstDbMaker/StFstDb.cxx                            82/244
+  [x] StRoot/StFwdTrackMaker/StFwdTrackMaker.h                   77/33
+  [x] StRoot/StFttClusterPointMaker/StFttClusterPointMaker.cxx   72/173
+  [x] StRoot/StFwdTrackMaker/include/Tracker/GenfitTrackResult.h 71/54
+  [x] StRoot/StFwdTrackMaker/include/Tracker/FitterUtils.h        59/96
+  [x] StRoot/StFttClusterPointMaker/StFttClusterPointMaker.h      47/7
+  [x] StRoot/StEvent/StFttRawHit.h                                46/77
+  [x] StRoot/StFwdUtils/StFwdAnalysisMaker.cxx                    41/20
+  [x] StRoot/StFttHitCalibMaker/HitCalibHelper.h                  40/105
+  [x] StRoot/StFttSimMaker/StFttSlowSimMaker.cxx                  34/45
+  [x] StRoot/StFstDbMaker/StFstDb.h                               25/171
+  [x] StRoot/StEvent/StFttRawHit.cxx                              23/6
+  [x] StRoot/StEvent/StFttCluster.h                               22/57
+  [x] StRoot/StEvent/StFttPoint.h                                 19/32
+  [x] StRoot/StFstRawHitMaker/StFstRawHitMaker.cxx                19/147
+  [x] StRoot/StMuDSTMaker/.../StMuFcsUtil.cxx                     13/121
+  [x] StRoot/StEvent/StPicoFwdTrack.h and the remaining < 20-line files
 
   Macros (lambda.C, fast.C, gen.C, pico.C, close.C, build_geom.C, daq_track.C)
   and StarVMC/*.xml are tracked separately -- they are not compiled into the
@@ -212,6 +212,97 @@ projections and FCSTRK then extrapolate from ("Already extrapolated 361 deg").
 Measured on field-on 2022 data at 57% of warm passes and 40% of stored tracks.
 fcstrk11 fixes it by keeping a copy and swapping it back, plus repairing each
 TrackPoint's back-pointer afterwards, which genfit's swap() does not do.
+
+
+F8  fcstrk11 dropped the per-event clear of the FTT collection
+--------------------------------------------------------------
+File:   StRoot/StFttClusterMaker/StFttClusterMaker.cxx, Make()
+State:  main AND bench both clear at :125-126; fcstrk11 has neither line, with
+        no comment saying why.
+
+    mFttCollection->points().clear();
+    mFttCollection->clusters().clear();
+
+fcstrk11 goes straight from mFttCollection = mEvent->fttCollection() to
+ApplyHardwareMap() and clusters on top of whatever is already there. Whether
+that accumulates depends on whether the StFttCollection object is rebuilt each
+event or reused; in the afterburner StEvent is rebuilt, which is probably why
+nothing has looked obviously wrong. It is the same shape as the StFstHitMaker
+"appends and must clear first" bug (project_fst_rawhit_vs_hit_switch), the
+clear is cheap, and both other trees have it. Put it back or write down why not;
+do not leave it as a silent difference.
+
+Also in that file: the orientation dispatch is an else-if chain on the bench and
+four independent ifs in fcstrk11, so a strip can now be filed under more than
+one orientation. And kNoChargeSentinel (-999) is bench-only.
+
+F9  fcstrk11 is BEHIND on FitterUtils.h, the PR #105 file
+----------------------------------------------------------
+main and bench carry the named-constant version -- kFieldK, kNominalB,
+kMaxSeedPt, kNoCurvature, and "return kNoCurvature" for the collinear case.
+fcstrk11 still has the older form: kCollinearCurvature = -1e-7, std::cerr
+prints, and "return -1" used as BOTH an error sentinel and a curvature value.
+PR #105 was branched from star/main, so it sits on the good version; fcstrk11's
+local copy is simply stale and is not what we PR'd. No action for #105.
+
+F10  the direction of travel, per package
+------------------------------------------
+Counting all 27 files, the split is not random. fcstrk11 is AHEAD only in the
+tracker internals, and BEHIND everywhere a PR has landed:
+
+  fcstrk11 ahead (local work, in no PR):
+      FwdTracker.h          disk-vs-plane fix (F1), blown-up-state guard (F2),
+                            FTT diag plumbing
+      TrackFitter.h         warm refit, FST sensor-shape arrays (F7)
+      StFwdHitLoader.h/.cxx FstWedgeAligner::kWedgePhiCorrection[3][12] -- 36
+                            hardcoded per-wedge phi corrections, 1-7 mrad,
+                            compiled in rather than in the database
+      StFwdHitLoader.cxx    reads point->cov() instead of a flat sigXY, and
+                            drops FTT points whose dx == dy
+      StFwdTrackMaker.cxx   destructor now deletes FwdSystem::sInstance and
+                            mTrackFitter (the bench leaks both)
+      StFwdClosureMaker.cxx LOCAL EXPERIMENT, do not port: ConstField(0,0,5.0)
+                            in place of StarFieldAdaptor, dphi scaled by 10,
+                            geometry import made conditional
+
+  fcstrk11 behind (merged to the bench, never merged back here):
+      StFstDb.cxx/.h        14 functions absent: applySurvey, setApplySurvey,
+                            sensorShape, sensorIndex/Wedge/Sensor,
+                            sensorPlacementByIndex, matrixOrigin/LocalX/Y/Z,
+                            decodeSensorIndex, writeSurveyTableRT
+      StFttDb.cxx/.h        F4, F5, plus initStripGeometry
+      StFttClusterPointMaker  offAxis() -- bench only, 8 occurrences, absent
+                            from fcstrk11 entirely.  This is the POINT-MAKER
+                            side and is NOT the tracker-side gate: the
+                            kOffAxisNSigma gate in
+                            FwdTracker.h::findFttStripsNearProjectedState is in
+                            BOTH trees, 14 occurrences here against 3 on the
+                            bench, so #100 carried part of it across and
+                            fcstrk11 still has more.  Two different things with
+                            the same name; do not merge the two statements.
+      FwdGeomUtils.h        bench applies ftt_z_delta = -0.5825245 cm to the
+                            chamber z, fcstrk11 returns the raw translation
+      StFwdHitLoader.cxx    setFstStripNative(); and it still indexes FTT
+                            chambers through FwdGeomUtils::fttChamberIndex()
+                            where the bench uses StFttDb::surveyRow()
+      StFwdTrackMaker.h     mUseBeamlineFromDB defaults true on the bench,
+                            false here
+      StFstRawHitMaker.cxx  the MuDst gate and the .gopt.fmh maxRawHits option
+      StMuFcsUtil.cxx       the getGeantTracks() copy into MuDst hits
+      HitCalibHelper.h      validUuid(), kUuidMin/Max, kTimeNotAvailable,
+                            const ready()
+      StEvent/StFtt*.h      the units-and-ranges documentation (comments only)
+      GenfitTrackResult.h   dominantContribution takes Seed_t BY VALUE here and
+                            by const reference on the bench -- a copy per call
+
+CONCLUSION OF THE SWEEP. The premise was "fixes of ours that no PR carries".
+Two of those exist and they are F1 and F2, both in FwdTracker.h, both needing a
+PR. Everything else is either a fcstrk11 regression to undo (F6, F8), a local
+experiment that must never be ported (StFwdClosureMaker), or fcstrk11 being
+weeks behind the bench on work that was already PR'd from fcstrk13. The
+practical next step is not more porting out of fcstrk11 -- it is merging the
+bench back INTO fcstrk11, after which the fcstrk11-only list above is short
+enough to PR one item at a time.
 
 
 NOTES ON WHAT THE EXISTING MEASUREMENTS ACTUALLY RAN
