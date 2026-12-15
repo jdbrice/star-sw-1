@@ -102,7 +102,11 @@ int FttTimeCutMax  =  9999;
 //
 // Default here is PRE-MIRROR because this macro reads .fzd MC.  A sample built on
 // y2022c/ft2022c, or real data, needs 2.
-int FstmConfig = 1;          // 1 = kFstmPreMirror (all existing MC), 2 = kFstmAsInstalled (data)
+// 0 = decide from the geometry cache name (see sim()'s fstmConfig argument),
+// 1 = kFstmPreMirror, 2 = kFstmAsInstalled. Setting this by hand still works and
+// still wins over the automatic choice; passing sim()'s fstmConfig argument wins
+// over both.
+int FstmConfig = 0;
 
 bool UseCachedGeom = true;
 bool UseConstBz = false;
@@ -174,16 +178,19 @@ TString _sdt = "sdt20211112.000004";
 // ele45.dev2022sm.vz0.run1.fzd was generated 2026-10-24 18:00; FstmConfig.xml made
 // FSTMv1sm select fstmconfig=2 at 2026-10-25 10:08 and the non-prewedgeflip cache
 // was rebuilt at 11:08, i.e. AFTER the mirror -- so pairing them put the sample on
-// one mounting phase and the cache on the other.  TrackFitter.h's mounting check
-// (fcstrk11 only, NOT in main or in the merged bench) is the thing that catches
-// this: "FST geometry and StFstDb disagree about the wedge mounting".  Measured
-// there: this cache with config 2 is 0/108 mismatches, the prewedgeflip cache with
-// config 2 is 108/108, and the prewedgeflip cache with config 1 is 0/108.
+// one mounting phase and the cache on the other.  The check that caught it lived
+// in TrackFitter::createAllFstPlanes and compared StFstDb::wedgeOrientation()
+// against the flip TGeo reported; it measured this cache with config 2 at 0/108
+// mismatches, the prewedgeflip cache with config 2 at 108/108, and the
+// prewedgeflip cache with config 1 at 0/108.  GONE since the bench merge of
+// 2026-12-15, which took the bench's createAllFstPlanes -- that one builds the
+// planes from StFstDb::sensorPlacementByIndex and never reads TGeo for the FST,
+// so it has nothing to compare.  Until something replaces it, the parity is only
+// as right as the cache name, which is why sim() now derives it from there.
 // So the consistent triple for the CURRENT default input is
-// prewedgeflip + FstmConfig 1, and that is what is set here.
-// WHEN THE y2022c SAMPLES EXIST, all three move together: input -> ele45.y2022c.*,
-// cache -> an fGeom.y2022c.misalign1.sdt20211112.000004.root that still has to be
-// BUILT (only a misalign0 y2022c cache is on disk), and FstmConfig -> 2.
+// prewedgeflip + FstmConfig 1, and that is what the name gives.
+// The y2022c pairing works today: cache fGeom.y2022c.misalign{0,1}.sdt20211112
+// .000004.root (BOTH are on gpfs now) with FstmConfig 2, which the name selects.
 TString _geomCache = "/gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.dev2022sm.misalign1.sdt20211112.000004.prewedgeflip.root";
 
 // Refuse to run when the cache's filename disagrees with _sdt.  The name is the
@@ -218,10 +225,43 @@ void DoOnlyGlobalTrackFitting() {
 void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev2022sm.vz0.run1.fzd",
             int n = 100, // nEvents to run
             const char *sdt = "",       // DB lane, e.g. "sdt20211112.000004"
-            const char *geomCache = ""  // e.g. "fGeom.y2022c.misalign0.sdt20211112.000004.root"
+            const char *geomCache = "", // e.g. "fGeom.y2022c.misalign0.sdt20211112.000004.root"
+            int fstmConfig = 0          // 0 = read it off the cache name; 1 pre-mirror, 2 as installed
         ) {
     if ( sdt       && sdt[0]       ) _sdt       = sdt;
     if ( geomCache && geomCache[0] ) _geomCache = geomCache;
+
+    // ---- FST wedge mounting parity -----------------------------------------
+    // Getting this wrong mirrors every FST hit about its disk centre, so the
+    // hits no longer lie on a trajectory and seeding fails -- see the FstmConfig
+    // note at the top for the measurement. It has to agree with the GEOMETRY the
+    // cache was built from, and the cache's NAME is the only record of that, so
+    // read it from there rather than make the caller remember. y2022c and
+    // ft2022c are the mirrored (as-installed) tags, which is what PR28 wired
+    // fstmConfig 2 to; everything else is pre-mirror.
+    // Precedence: this argument, then a FstmConfig the caller set by hand, then
+    // the name.
+    {
+        TString cacheName( _geomCache );
+        int fstmFromName = ( cacheName.Contains("y2022c") || cacheName.Contains("ft2022c") ) ? 2 : 1;
+        const char *fstmWhy = "the geometry cache name";
+        if ( fstmConfig == 1 || fstmConfig == 2 ) {
+            if ( fstmConfig != fstmFromName )
+                cout << "sim.C: WARNING fstmConfig " << fstmConfig << " was asked for, but "
+                     << _geomCache << " looks like mounting " << fstmFromName
+                     << ". Going with what was asked for." << endl;
+            FstmConfig = fstmConfig;  fstmWhy = "sim()'s fstmConfig argument";
+        } else if ( FstmConfig == 1 || FstmConfig == 2 ) {
+            if ( FstmConfig != fstmFromName )
+                cout << "sim.C: WARNING the FstmConfig global is " << FstmConfig << ", but "
+                     << _geomCache << " looks like mounting " << fstmFromName
+                     << ". Going with the global." << endl;
+            fstmWhy = "the FstmConfig global";
+        } else {
+            FstmConfig = fstmFromName;
+        }
+        cout << "sim.C: FST wedge mounting = " << FstmConfig << ", from " << fstmWhy << endl;
+    }
     // ---- what this run is, said out loud -----------------------------------
     TString simLevelName = "slow sim + clustering (the real-data makers)";
     if ( SimLevel == kSimFast  ) simLevelName = "FAST sim (test path: no clustering, no FST strips)";
