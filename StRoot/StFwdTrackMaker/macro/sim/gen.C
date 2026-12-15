@@ -65,6 +65,18 @@ TString primaryName = "sim.root";
 TString genGeomTag = "y2022c";
 TString genSdt     = "sdt20211112.000004";
 
+// 1 = add the bfc "misalign" option so AgPosition reads the survey tables and
+// GEANT tracks through the AS-SURVEYED detector; 0 = ideal geometry, tables
+// never read. 0 is what every sample generated to date used.
+//
+// THIS HAS TO MATCH sim.C. Its Misalign and GeomTag must be set the same way,
+// or reco stands on a different detector than the one that made the hits and
+// nothing says so -- the .fzd records neither. There is no mechanism tying the
+// two macros together today; it is a convention, and this comment is it. The
+// FST half is at least checked (StFstDb::fstmConfig, derived from the tag in
+// both), the FTT half is not.
+int genMisalign = 0;
+
 // ----------------------------------------------------------------------------
 void geometry( TString tag, Bool_t agml=true )
 {
@@ -124,6 +136,11 @@ void gen( Int_t nevents=1000, Int_t rngSeed=12352342 )
   gROOT->ProcessLine(".L bfc.C");
   {
     TString simple = genSdt + " " + genGeomTag + " geant gstar usexgeom agml ";
+    if ( genMisalign ) simple += "misalign ";
+    cout << "gen.C: geometry " << genGeomTag << ( genMisalign ? " + survey (misalign)" : " ideal" )
+         << ", lane " << genSdt << endl;
+    cout << "gen.C: sim.C must be run with GeomTag=\"" << genGeomTag << "\" and Misalign="
+         << genMisalign << " to reconstruct this sample on the same detector" << endl;
     bfc(0, simple );
   }
 

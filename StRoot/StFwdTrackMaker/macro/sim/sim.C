@@ -131,7 +131,14 @@ int FstmConfig = 0;
 // from ideal AGML, which is a separate job.
 int UseDbFttGeom = -1;
 
-bool UseCachedGeom = true;
+// DEFAULT CHANGED 2026-12-15 to false: build the named geometry here instead of
+// reading a prebuilt fGeom cache. The cache was the only way to get a NAMED tag
+// into reco while the on-the-fly arm silently built y2022b (see GeomTag), and
+// keeping a cache in step with the sample meant keeping a filename, a tag, a DB
+// lane and a mounting parity in step by hand -- which is what went wrong twice
+// in December. Building here costs ~30 s a job and cannot drift.
+// Set it back to true to use _geomCache, e.g. to reproduce an old result.
+bool UseCachedGeom = false;
 bool UseConstBz = false;
 bool UseZeroB = false;
 bool UseFwdVertexBeamConstraint = false; // diagnostic, see where it is used below
@@ -154,7 +161,38 @@ TString _fwdTrackChain = "fwdTrack";
 
 // AGML geometry tag, used only when UseCachedGeom is false.  It MUST be the tag
 // the sample was generated with; see the banner sim() prints.
-TString _geom = "dev2022sm agml usexgeom";
+// AGML tag, used when UseCachedGeom is false. MUST be the tag the sample was
+// generated with -- gen.C's genGeomTag, which is also y2022c. Nothing in the
+// .fzd records it, so the two macros agreeing is a convention, not a check.
+//
+// WAS "dev2022sm agml usexgeom", which did NOT build dev2022sm. MEASURED from
+// the Dec-07 suite logs: every UseCachedGeom=false run logged "AgML: Building
+// geometry y2022b", 3173 volumes against 3097 in the dev2022sm cache. The bare
+// tag word is honoured only by StBFChain::SetGeantOptions() for GEANT's detp
+// geometry; on the reco side SetDbOptions() sets only the directory alias and
+// St_db_Maker's timestamp picks which Geometry.<tag>.C inside it to run. A
+// timestamp change cannot fix that -- dev2022sm begins 20221210 and the lane
+// is sdt20211112, and one timestamp serves both the geometry and the sTGC
+// constants. The fix, taken from build_geom_misalign.C, is to drop usexgeom
+// and call StarGeometry::Construct(tag) explicitly, which is what sim() does.
+TString GeomTag = "y2022c";
+
+// 1 = add the bfc "misalign" option so AgPosition reads the survey tables,
+// 0 = ideal geometry, tables never read. Must match how the sample was made:
+// gen.C builds its chain with no misalign word, so 0 is the pairing for every
+// sample generated to date. Set BOTH to 1 to run misaligned end to end.
+int Misalign = 0;
+
+// Built from GeomTag and Misalign in sim(); "" means "read _geomCache instead".
+TString _geom = "";
+
+// Where sim() parks the geometry it builds on the fly. TrackFitter.h:101 calls
+// TGeoManager::Import unconditionally, so the tracker needs a FILE even when the
+// geometry is already in memory -- exporting the one we just built is cheaper
+// than changing that and keeps this a macro-only change. Goes to $TMPDIR, not
+// the work tree and not gpfs, because it is a per-job artefact nobody should
+// reuse: the whole point is that it is rebuilt from the tag every time.
+TString _otfGeomFile = "";
 
 // Which DB table lane the reconstruction reads. This MUST match the lane the
 // sample was generated on, or reco applies different sTGC constants than GEANT
@@ -250,10 +288,17 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
             const char *sdt = "",       // DB lane, e.g. "sdt20211112.000004"
             const char *geomCache = "", // e.g. "fGeom.y2022c.misalign0.sdt20211112.000004.root"
             int fstmConfig = 0,         // 0 = read it off the cache name; 1 pre-mirror, 2 as installed
-            int useDbFttGeom = -1       // -1 = read it off the cache name; 0 nominal, 1 DB survey
+            int useDbFttGeom = -1,      // -1 = read it off the cache name; 0 nominal, 1 DB survey
+            const char *geomTag = "",   // AGML tag to build, e.g. "y2022c"; "" keeps GeomTag
+            int misalign = -1           // 1 survey tables, 0 ideal; -1 keeps Misalign
         ) {
     if ( sdt       && sdt[0]       ) _sdt       = sdt;
     if ( geomCache && geomCache[0] ) _geomCache = geomCache;
+    if ( geomTag   && geomTag[0]   ) GeomTag    = geomTag;
+    if ( misalign == 0 || misalign == 1 ) Misalign = misalign;
+
+    // Naming a cache on the command line is taken to mean "use it".
+    if ( geomCache && geomCache[0] ) UseCachedGeom = true;
 
     // ---- FST wedge mounting parity -----------------------------------------
     // Getting this wrong mirrors every FST hit about its disk centre, so the
@@ -266,19 +311,22 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     // Precedence: this argument, then a FstmConfig the caller set by hand, then
     // the name.
     {
-        TString cacheName( _geomCache );
-        int fstmFromName = ( cacheName.Contains("y2022c") || cacheName.Contains("ft2022c") ) ? 2 : 1;
-        const char *fstmWhy = "the geometry cache name";
+        // Whichever geometry is actually in force: the cache's filename when one
+        // is read, the tag itself when it is built here.
+        TString geomSrc  = UseCachedGeom ? TString(_geomCache) : GeomTag;
+        const char *srcWhat = UseCachedGeom ? "the geometry cache name" : "the AGML tag";
+        int fstmFromName = ( geomSrc.Contains("y2022c") || geomSrc.Contains("ft2022c") ) ? 2 : 1;
+        const char *fstmWhy = srcWhat;
         if ( fstmConfig == 1 || fstmConfig == 2 ) {
             if ( fstmConfig != fstmFromName )
                 cout << "sim.C: WARNING fstmConfig " << fstmConfig << " was asked for, but "
-                     << _geomCache << " looks like mounting " << fstmFromName
+                     << geomSrc << " looks like mounting " << fstmFromName
                      << ". Going with what was asked for." << endl;
             FstmConfig = fstmConfig;  fstmWhy = "sim()'s fstmConfig argument";
         } else if ( FstmConfig == 1 || FstmConfig == 2 ) {
             if ( FstmConfig != fstmFromName )
                 cout << "sim.C: WARNING the FstmConfig global is " << FstmConfig << ", but "
-                     << _geomCache << " looks like mounting " << fstmFromName
+                     << geomSrc << " looks like mounting " << fstmFromName
                      << ". Going with the global." << endl;
             fstmWhy = "the FstmConfig global";
         } else {
@@ -294,10 +342,12 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
         if ( UseDbFttGeom == 0 || UseDbFttGeom == 1 )
             cout << "sim.C: FTT chamber geometry forced to "
                  << ( UseDbFttGeom ? "the DB survey tables" : "StFttDb's hardcoded table" ) << endl;
-        if ( cacheName.Contains("misalign0") )
-            cout << "sim.C: NOTE " << _geomCache << " is a misalign0 (ideal) cache, while StFttDb "
-                    "serves survey-like chamber z either way -- expect the FTT chamber-plane "
-                    "check to report ~0.3 cm. A misalign1 cache is the pairing that passes." << endl;
+        bool geomIsIdeal = UseCachedGeom ? geomSrc.Contains("misalign0") : ( Misalign == 0 );
+        if ( geomIsIdeal )
+            cout << "sim.C: NOTE the geometry in force is IDEAL (no survey), while StFttDb serves "
+                    "survey-like chamber z either way -- expect the FTT chamber-plane check to "
+                    "report ~0.3 cm on 8 of 16. Misalign=1 is the pairing that passes, but it "
+                    "only matches the sample if gen.C was run misaligned too." << endl;
     }
     // ---- what this run is, said out loud -----------------------------------
     TString simLevelName = "slow sim + clustering (the real-data makers)";
@@ -311,8 +361,9 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     cout << "  SimLevel    = " << SimLevel << "  " << simLevelName << endl;
     cout << "  measurement = " << (UseSpacePoints ? "space points (production)" : "PLANAR (strip-native)") << endl;
     cout << "  DB lane     = " << _sdt << endl;
-    cout << "  geometry    = " << (UseCachedGeom ? TString("cache ") + _geomCache
-                                                 : TString("AGML ") + _geom) << endl;
+    cout << "  geometry    = " << (UseCachedGeom
+              ? TString("cache ") + _geomCache
+              : TString("AGML ") + GeomTag + ( Misalign ? " + survey (misalign)" : " ideal" )) << endl;
     cout << "  ^ the lane AND the geometry must both match what the sample was" << endl;
     cout << "    GENERATED with; nothing in either file records that." << endl;
     cout << "=====================================================================" << endl;
@@ -371,10 +422,41 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
         _fttChain = "fttDb";
     }
 
-    // to use the geom cache (skip agml build which is faster)
-    // set the _geom string to "" and make sure the cache file ("fGeom.root") is present
-    if (UseCachedGeom)
-        _geom = "";
+    // "" puts no geometry words in the chain and makes StFwdTrackMaker read
+    // _geomCache instead. Otherwise ask AgML for the tag -- deliberately WITHOUT
+    // usexgeom, which is what made this arm build y2022b; see GeomTag.
+    if ( UseCachedGeom ) _geom = "";
+    else                 _geom = GeomTag + " agml" + ( Misalign ? " misalign" : "" );
+
+    // MISALIGNED GEOMETRY CANNOT BE BUILT HERE. The chain word is accepted and
+    // logs "misalign is ON: Misaligned Geometry", but no survey table is ever
+    // read and the geometry comes out IDEAL -- silently. MEASURED 2026-12-15:
+    // the misalign0 and misalign1 exports from this macro differ by 40 bytes
+    // out of 405465, which is the ROOT header stamp, while the two PREBUILT
+    // caches differ by ~900 bytes of real content.
+    //
+    // Cause: AgPosition asks St_db_Maker for the tables at Construct time, and
+    // sim() has to call bfc(-1,...) so it can configure makers before Init --
+    // so there is no initialised DB when the geometry is built.
+    // build_geom_misalign.C uses bfc(0,...), which is exactly why the cache
+    // route works and this one does not. Reordering is circular: moving the
+    // build after chain->Init() runs it after StFwdTrackMaker::Init(), which
+    // imports the geometry file that does not exist yet.
+    //
+    // So misaligned reco goes through a cache. Refuse rather than hand back an
+    // ideal detector labelled "misaligned".
+    if ( !UseCachedGeom && Misalign ) {
+        cout << "sim.C: FATAL -- Misalign=1 needs a prebuilt cache; it cannot be built here." << endl;
+        cout << "  Build one:" << endl;
+        cout << "    root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/build_geom_misalign.C(\""
+             << GeomTag << "\",\"" << TString(_sdt).ReplaceAll("sdt","") << "\",1)'" << endl;
+        cout << "  then pass it as sim()'s geomCache argument." << endl;
+        cout << "  Reason: the survey tables are read at Construct time through" << endl;
+        cout << "  St_db_Maker, which bfc(-1,...) has not initialised -- see the" << endl;
+        cout << "  comment here. Setting the chain word alone yields IDEAL geometry" << endl;
+        cout << "  with no warning, which is why this is fatal rather than a note." << endl;
+        return;
+    }
 
     // Setup the chain for reading an FZD
     TString _chain = "";
@@ -396,8 +478,69 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     
 
     gSystem->Load( "libStarRoot.so" );
+
+    // Needed before bfc when the survey tables will be read: they live as CINT
+    // macros that #include "tables/St_Survey_Table.h", and CINT cannot parse
+    // that header's ClassDefTable unless the dictionary is already loaded --
+    // without it LoadTable errors and St_db_Maker.cxx:932 asserts. Lifted from
+    // build_geom_misalign.C, which hit exactly this.
+    if ( !UseCachedGeom && Misalign ) {
+        gSystem->Load( "libSt_base.so" );
+        gSystem->Load( "libStDb_Tables.so" );
+        if ( !TClass::GetClass("St_Survey") ) {
+            cout << "sim.C: FATAL -- St_Survey dictionary not loaded, the survey "
+                    "tables would fail to parse" << endl;
+            return;
+        }
+    }
+
     gROOT->LoadMacro("bfc.C");
     bfc(-1, _chain, inFile);
+
+    // ---- build the named geometry, if we are not reading a cache ------------
+    // The chain word alone does NOT do this; see the GeomTag note. Same recipe
+    // as build_geom_misalign.C, minus the Export at the end -- including the
+    // FCS-to-air swap, without which GenFit extrapolates to the shower max at
+    // z=725 cm through calorimeter material the cache would not have had.
+    if ( !UseCachedGeom ) {
+        if ( Misalign ) {
+            TInterpreter::EErrorCode incErr;
+            gInterpreter->ProcessLine( "#include \"tables/St_Survey_Table.h\"", &incErr );
+            if ( incErr != TInterpreter::kNoError ) {
+                cout << "sim.C: FATAL -- could not pre-parse tables/St_Survey_Table.h" << endl;
+                return;
+            }
+        }
+        AgModule::SetStacker( new StarTGeoStacker() );
+        AgPosition::SetDebug( Misalign ? 2 : 0 );
+        cout << "sim.C: building geometry [" << GeomTag << "] lane " << _sdt
+             << " misalign=" << Misalign << endl;
+        StarGeometry::Construct( GeomTag.Data() );
+
+        TGeoMaterial *airMatFwd = new TGeoMaterial("AIR_FCS", 14.61, 7.3, 1.205e-3);
+        TGeoMedium   *airMedFwd = new TGeoMedium("AIR_FCS",
+                                    gGeoManager->GetListOfMedia()->GetEntries()+1, airMatFwd);
+        TObjArray *volsFwd = gGeoManager->GetListOfVolumes();
+        int nAirFwd = 0;
+        for ( int ivFwd = 0; ivFwd < volsFwd->GetEntries(); ivFwd++ ) {
+            TGeoVolume *vFwd = (TGeoVolume*)volsFwd->At(ivFwd);
+            TString mnameFwd = vFwd->GetMaterial()->GetName();
+            if ( mnameFwd.BeginsWith("WcalGeo") || mnameFwd.BeginsWith("HcalGeo") ) {
+                vFwd->SetMedium( airMedFwd );  nAirFwd++;
+            }
+        }
+        cout << "sim.C: geometry built, " << gGeoManager->GetListOfVolumes()->GetEntries()
+             << " volumes, " << nAirFwd << " FCS volumes replaced with air" << endl;
+        if ( nAirFwd == 0 )
+            cout << "sim.C: WARNING nothing was replaced -- does [" << GeomTag
+                 << "] have an FCS?" << endl;
+
+        _otfGeomFile = TString::Format( "%s/fGeom.%s.misalign%d.%s.pid%d.root",
+                                        gSystem->TempDirectory(), GeomTag.Data(),
+                                        Misalign, _sdt.Data(), gSystem->GetPid() );
+        gGeoManager->Export( _otfGeomFile.Data() );
+        cout << "sim.C: geometry exported for the tracker: " << _otfGeomFile << endl;
+    }
 
     // gSystem->Load("StEEmcDb.so");
 
@@ -493,6 +636,10 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
         StFwdTrackMaker * fwdTrack = (StFwdTrackMaker*) chain->GetMaker( "fwdTrack" );
 
         if ( fwdTrack ){
+            // setGeoCache ALWAYS, whichever geometry is in force. Leaving it
+            // unset makes StFwdTrackMaker::Init() derive a name from the input
+            // file and import that, which does not exist -- a segfault, and the
+            // reason the on-the-fly arm was never usable.
             if ( _geom == "" ){
                 if ( gSystem->AccessPathName( _geomCache ) ){
                     cout << "sim.C: FATAL -- geometry cache [" << _geomCache
@@ -501,6 +648,9 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
                 }
                 cout << "Using the Geometry cache: " << _geomCache << endl;
                 fwdTrack->setGeoCache( _geomCache );
+            } else {
+                cout << "Using the geometry built here: " << _otfGeomFile << endl;
+                fwdTrack->setGeoCache( _otfGeomFile );
             }
 
             // Output beside the MACRO's working directory, not beside the input:
