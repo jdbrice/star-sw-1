@@ -274,10 +274,17 @@ N16 Smaller carried items
       index DOUBLED until it lands.
     - Gitea: a stuck conflict check is cleared by flipping the PR's target
       branch and back. Per-PR workaround; the quirk itself is unresolved.
-    - FwdTracker.h:1717 'sec_closest' set but not used -- pre-existing from
-      #731, on main, #94 and #100 alike, and NOT among the two warnings the
-      2026-12-07 integration measurement found. A third -Werror landmine for
-      StFwdUtils once #74 lands; fold into whichever PR cleans that header.
+    - FwdTracker.h 'sec_closest' set but not used -- DONE 2026-12-15, removed
+      on #94 (e2eb08ddf8). Pre-existing from #731 and NOT among the two
+      warnings the 2026-12-07 integration measurement found, so that
+      measurement was incomplete.
+    - StFwdHitLoader.cxx:49 'unused variable sqrt12' -- the SAME incomplete
+      measurement missed this one too, and it needs its own PR, not a cleanup
+      line. makeFstCovMat() computes sqrt12 and never divides by it, so both
+      FST variances are 12x too large: deleting the variable hides a real bug
+      and using it is a physics change that collides with Xihe's outstanding
+      FST covariance fix. Still a -Werror landmine for StFwdUtils once #74
+      lands, so it cannot just be left either.
 
 --------------------------------------------------------------------------------
 N17 sim.C's AGML arm reconstructs against the WRONG geometry (y2022b)
