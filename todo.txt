@@ -305,12 +305,13 @@ Lower priority / already-noted elsewhere
         cannot be put on the geometry its own sample was generated on.
         Re-derive those four arrays from ideal AGML, or decide the
         hardcoded fallback is a data table and stop calling it ideal.
-    (b) Running MC misaligned END TO END, which is what we actually
-        want: gen.C builds its chain with no "misalign" word, so every
-        sample is ideal while reco's FTT is surveyed. Adding the word
-        is not enough on its own -- see the three shut gates in the
-        AGML-sim-misalignment note; FST production geometry has no
-        Misalign tags at all.
+    (b) Running MC misaligned END TO END. The RECO half is DONE
+        2026-12-15: sim.C's Misalign=1 builds it on the fly and the
+        result matches the prebuilt cache to nine decimals. What is
+        left is the GENERATION half -- gen.C has genMisalign now but
+        it is UNTESTED and no misaligned sample exists. Expect the
+        three shut gates in the AGML-sim-misalignment note to bite;
+        FST production geometry has no Misalign tags at all.
   The reco-side knob exists now: sim()'s useDbFttGeom argument and the
   UseDbFttGeom global. It is deliberately NOT derived from the cache
   name, because the measurement above says the name cannot tell it
