@@ -515,77 +515,32 @@ plus `cons +StBFChain'.
 
 
 --------------------------------------------------------------------------------
- 12. Running sim.C from a .fzd  --  the simulation path   (added 2026-12-15)
+ 12. The simulation path is in howto_akio202607.txt   (added 2026-12-15)
 --------------------------------------------------------------------------------
 
-Sections 6-8 cover the afterburner on real MuDsts. sim.C is the other half:
-GEANT .fzd in, MuDst out, through the same BFC. Run everything below from the
-TOP of the checkout.
+This file is the checkout-and-build recipe for the AFTERBURNER on real MuDsts.
+Generating a sample and reconstructing it with sim.C is the other job, and it
+lives in howto_akio202607.txt, "Simulation: generate a sample and run forward
+tracking on it" -- including the AGML tag / DB lane / fGeom cache agreement
+rules and the reason every command must be run from the TOP of the checkout.
 
- 12.1 Update the checkout.  A clone made before 2026-12-15 WILL abort at chain
-      setup with
+One thing belongs here because it is a checkout problem, not a run problem: a
+clone made before 2026-12-15 aborts at chain setup with
 
-          QA :INFO  -  Invalid Option fttslowsim. !! ABORT !!
+    QA :INFO  -  Invalid Option fttslowsim. !! ABORT !!
 
-      That is not your mistake, and it is not a sign the build went wrong.
-      BigFullChain.h on this branch was still the fork-era option table: it had
-      an "fttSim" entry naming StFttFastSimulatorMaker, a class that no longer
-      exists, and none of fttFastSim / fttSlowSim / FttCluPoint, all of which
-      main has had for weeks. The table is COMPILED INTO libStBFChain.so, and
-      StBFChain is in the sparse list -- it has to be, for the local FwdTrack
-      and FcsTrackMatch entries -- so the stale local copy shadows $STAR DEV's
-      complete one and BFC rejects a word main knows. Fixed in 04ff5206fb.
+BigFullChain.h on this branch was still the fork-era option table -- an
+"fttSim" entry naming StFttFastSimulatorMaker, a class that no longer exists,
+and none of fttFastSim / fttSlowSim / FttCluPoint. The table is compiled into
+libStBFChain.so, and StBFChain is in the sparse list (it has to be, for the
+local FwdTrack and FcsTrackMatch entries), so the stale local copy shadowed
+$STAR DEV's complete one. Fixed in 04ff5206fb.
 
-          cd $TESTDIR
-          git pull
+    cd $TESTDIR
+    git pull
+    cons +StBFChain |& tee cons.bfc.log
+    grep -c fttSlowSim  StRoot/StBFChain/BigFullChain.h    # must print 1
+    grep -c FttCluPoint StRoot/StBFChain/BigFullChain.h    # must print 1
 
-      If git refuses because of local changes under StRoot/StBFChain/doc/,
-      those are cons's own regenerated output, not yours. Throw them away:
-
-          git checkout -- StRoot/StBFChain/doc
-
- 12.2 Confirm the fix arrived. Both must print 1:
-
-          grep -c fttSlowSim  StRoot/StBFChain/BigFullChain.h
-          grep -c FttCluPoint StRoot/StBFChain/BigFullChain.h
-
- 12.3 Rebuild that one package. A full cons is NOT needed:
-
-          cons +StBFChain |& tee cons.bfc.log
-          grep -niE "error|Error 1" cons.bfc.log | head
-
- 12.4 Check the library search path BEFORE running anything. A STAR login shell
-      puts the RELATIVE entry .$STAR_HOST_SYS/lib on LD_LIBRARY_PATH, ahead of
-      DEV's absolute one:
-
-          echo $LD_LIBRARY_PATH | tr ':' '\n' | grep -n sl73_x8664_gcc485
-
-      The first hit must be the bare relative ".sl73_x8664_gcc485/lib", and it
-      must come BEFORE /star/nfs4/AFS/star/packages/DEV/... . Two consequences:
-
-        - Because the entry is RELATIVE it resolves against your CURRENT
-          DIRECTORY. Launch root4star from anywhere but the top of the checkout
-          and every maker is taken from DEV instead of from your build, with
-          nothing in the log to say so.
-        - In a shell that is not a login shell the entry can be absent
-          altogether. Then add it by hand, from the top of the checkout:
-
-              setenv LD_LIBRARY_PATH ${PWD}/.$STAR_HOST_SYS/lib:${LD_LIBRARY_PATH}
-
- 12.5 Run. The DB lane and the geometry cache must BOTH match what the sample
-      was generated with; nothing in either file records that, which is why
-      sim.C refuses a cache whose name does not carry the lane:
-
-          root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/sim.C("fwd_lambda_gun.fzd",10,"sdt20211112.000004","fGeom.y2022c.misalign0.sdt20211112.000004.root")' |& tr -d '\000' >& reco.log
-
- 12.6 What success looks like in reco.log:
-
-          grep    "Requested chain"         reco.log   # full word list, no ABORT
-          grep -c "Invalid Option"          reco.log   # must be 0
-          grep    "is loaded" reco.log | grep -c $TESTDIR
-          grep    "StMuFwdTracks to MuDSt" reco.log
-
-      The third line is the one to stare at: it counts how many makers came
-      from YOUR build. It should be in the twenties. If it is 0 you measured
-      $STAR DEV, not this branch, and the log will otherwise look perfect --
-      go back to 12.4.
+If git refuses because of local changes under StRoot/StBFChain/doc/, those are
+cons's own regenerated output, not yours: git checkout -- StRoot/StBFChain/doc

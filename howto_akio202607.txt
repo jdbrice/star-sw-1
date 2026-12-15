@@ -285,6 +285,19 @@ are the unaligned lane (sdt20211016) and the fGeom.root symlink -- Run-22 DATA
 geometry -- so a y2022c sample then reconstructs against the wrong geometry
 without one word of complaint in the log.
 
+If reconstruction aborts at chain setup with
+
+    QA :INFO  -  Invalid Option fttslowsim. !! ABORT !!
+
+the checkout predates 2026-12-15. BigFullChain.h was still the fork-era option
+table: no fttSlowSim, fttFastSim or FttCluPoint entry. That table is COMPILED
+INTO libStBFChain.so and StBFChain is in the sparse list, so the local copy
+shadowed $STAR's complete one. Fixed in 04ff5206fb:
+
+  git pull
+  cons +StBFChain
+  grep -c fttSlowSim StRoot/StBFChain/BigFullChain.h    # must print 1
+
 sim_lambda.C still works and forwards here, but it is DEPRECATED and takes its
 arguments in the other order, (n, file, sdt, geomCache). Nothing in it was ever
 Lambda-specific. The other sim.C toggles -- RunFcsChain, UseConstBz, RaveMethod
