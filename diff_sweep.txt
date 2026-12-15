@@ -424,3 +424,24 @@ AND THE MERGE SPRANG THE SPARSE-CHECKOUT TRAP
   a refresh cannot do it again.  Same failure as the published-page directories
   on 2026-11-11; the pattern file's own comment at line 27 warned about exactly
   this and only covered the directories.
+
+WHAT THE MERGE COST, FOUND BY A USER ON 2026-12-15
+
+  The FST wedge-mounting check is GONE. It lived in fcstrk11's
+  createAllFstPlanes, compared StFstDb::wedgeOrientation() against the flip
+  FwdGeomUtils::getFstSensorOrigin() read out of TGeo, and printed "FST
+  geometry and StFstDb disagree about the wedge mounting: N of 108 sensors".
+  Taking the bench's createAllFstPlanes removed both halves: that version
+  builds from StFstDb::sensorPlacementByIndex and never reads TGeo for the FST,
+  and the bench's FwdGeomUtils.h has no FST accessor at all.
+
+  It cannot simply be put back -- restoring it means re-reading TGeo purely for
+  the cross-check, the way the FTT half of the same function still does
+  (nFttPlaneMismatch). Worth doing: the check caught a real pairing error twice
+  in a week, on 12-08 here and on 12-15 for Jasleen, and the failure it catches
+  is silent otherwise -- every FST hit mirrored about its disk centre, so the
+  hits do not lie on a trajectory and seeding just fails.
+
+  Stop-gap in the same commit: sim() now derives the parity from the geometry
+  cache's NAME (y2022c/ft2022c -> 2, else 1) instead of a file-scope global the
+  one-line command form could not reach.
