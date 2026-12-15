@@ -420,6 +420,47 @@ class TrackFitter {
     }
 
     /**
+     * @brief Project a track to a whole FST DISK, not to one of its sensors.
+     *
+     * The hit search asks where a track crosses disk d, and that is not a
+     * question about any single plane: mFstSensorPlanes holds 108, one per
+     * SENSOR (3 disks x 12 wedges x 3 r-sensors, see createAllFstPlanes), so
+     * handing a 0-2 disk number to projectToFst() selects sensors 0, 1 and 2 --
+     * the three r-sensors of disk 0's first wedge -- and every disk then
+     * projects to disk 0's z.
+     *
+     * The 36 sensors of a disk are individually mounted, so take the MEAN of
+     * their z rather than trust one wedge's, and use a flat z-normal plane
+     * rather than any one wedge's own azimuthally rotated orientation: which
+     * wedge the track crosses is precisely what the search has yet to decide.
+     * (The FTT needs none of this -- the four quadrants of a station are the
+     * same physical layer and are coplanar, so one quadrant's plane is the
+     * station's plane.)
+     *
+     * Recomputed on each call rather than cached: InitRun() rebuilds the planes
+     * from the run's DB geometry, so a cache would freeze the first run's z,
+     * and 36 additions are nothing beside the extrapolation that follows.
+     *
+     * @param disk : FST disk index, 0-2
+     * @param fitTrack : track to project
+     * @return genfit::MeasuredStateOnPlane
+     */
+    genfit::MeasuredStateOnPlane projectToFstDisk(size_t disk, std::shared_ptr<genfit::Track> fitTrack) {
+        const size_t nSensorsPerDisk = kFstNumWedgePerDisk * kFstNumSensorsPerWedge; // 12 x 3
+        if ( (disk + 1) * nSensorsPerDisk > mFstSensorPlanes.size() ) {
+            genfit::MeasuredStateOnPlane nil;
+            LOG_ERROR << "FST disk index out of range: " << disk << endm;
+            return nil;
+        }
+        double zSum = 0;
+        for ( size_t iSensor = disk * nSensorsPerDisk; iSensor < (disk + 1) * nSensorsPerDisk; iSensor++ )
+            zSum += mFstSensorPlanes[iSensor]->getO().Z();
+        auto diskPlane = genfit::SharedPlanePtr(
+            new genfit::DetPlane( TVector3( 0, 0, zSum / nSensorsPerDisk ), TVector3( 0, 0, 1 ) ) );
+        return projectToPlane( diskPlane, fitTrack );
+    }
+
+    /**
      * @brief Get projection to given FTT plane
      *
      * @param iFttPlane : plane index

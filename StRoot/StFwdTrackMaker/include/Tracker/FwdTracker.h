@@ -2155,7 +2155,7 @@ class ForwardTrackMaker {
             // is disk's first front quadrant -- same geometry source the real hits
             // use (via _genfit_plane_index), just picked as a representative z for
             // the initial projection/search.
-            auto msp = mTrackFitter->projectToPlane(mTrackFitter->mFttPlanes[disk * 4], gtr.mTrack);
+            auto msp = mTrackFitter->projectToFtt(disk * 4, gtr.mTrack);
 
             // now look for Ftt hits near the specified state
             // hits_near_plane = findFttHitsNearProjectedState(hitmap.at(disk), msp);
@@ -2280,34 +2280,10 @@ class ForwardTrackMaker {
 
         Seed_t nearby_hits;
         try {
-            // Fix (Issue #8): project to the disk's known sensor-plane z, not
-            // projectToFst(disk). That helper aliases the 0-2 disk index directly
-            // into mFstSensorPlanes, a 108-entry per-sensor array (3 disks x 12
-            // wedges x 3 sensors, see TrackFitter::createAllFstPlanes) -- indices
-            // 0-2 are actually disk-0's first wedge's 3 sensors, not one entry per
-            // disk, so disks 1-2 both projected to disk 0's z. Unlike FTT's
-            // quadrants (exactly coplanar, same physical layer), FST wedges are
-            // individually mounted, so average all 36 sensors (12 wedges x 3
-            // r-sensors) of the disk rather than trust one wedge's z alone; also
-            // use a flat z-normal plane, not any one wedge's own (azimuthally
-            // rotated) orientation, since we don't yet know which wedge/phi the
-            // track will actually cross. Geometry is fixed for the whole job, so
-            // compute the 3 disk-z averages once (lazily, on first call) instead
-            // of every track/disk/event.
-            static double fstDiskZ[3];
-            static bool fstDiskZReady = false;
-            if (!fstDiskZReady) {
-                for (int d = 0; d < 3; d++) {
-                    double z = 0;
-                    for (size_t is = d * 36; is < d * 36 + 36; is++)
-                        z += mTrackFitter->mFstSensorPlanes[is]->getO().Z();
-                    fstDiskZ[d] = z / 36.0;
-                }
-                fstDiskZReady = true;
-            }
-            auto diskPlane = genfit::SharedPlanePtr(
-                new genfit::DetPlane(TVector3(0, 0, fstDiskZ[disk]), TVector3(0, 0, 1)));
-            auto msp = mTrackFitter->projectToPlane(diskPlane, gtr.mTrack);
+            // The DISK, not sensor number `disk` -- see projectToFstDisk(), which
+            // owns the 108-plane layout. projectToFst(disk) indexes that array
+            // per SENSOR, so disks 1 and 2 both projected to disk 0's z.
+            auto msp = mTrackFitter->projectToFstDisk(disk, gtr.mTrack);
             // now look for Si hits near this state
             nearby_hits = findFstHitsNearProjectedState(hitmap.at(disk), msp);
 
