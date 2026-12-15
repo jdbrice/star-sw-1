@@ -1,6 +1,31 @@
 PR PLAN -- what is still fcstrk11-only after the bench merge      2026-12-15
 ============================================================================
 
+STATUS 2026-12-15, LATER THE SAME DAY
+-------------------------------------
+  #98  AMENDED, commit eac2f7547b in fcstrk13 -- item 3.  Not pushed.
+  #100 AMENDED, commit b54c8bbb48 in fcstrk13 -- items 1 and 5.  Not pushed.
+       Item 2 needed NO work: see the correction below.
+  Both branches were in sync with their PR heads before the commits and are
+  still 4 commits behind star/main, so neither needs a rebase.
+  Both build clean, and #100 was also built under StFwdUtils, which is NOT
+  warnoff'd and includes both touched headers.
+
+  CORRECTION TO ITEM 2.  The blown-up-state guard is ALREADY on #100, as
+  `kMinPtForHitSearch`, annotated debug#2, in BOTH addFttHits and addFstHits.
+  The "absent" verdict in the table at the top of this file came from grepping
+  the branch for the literal `Perp() < 0.05`, which a named constant does not
+  match.  Grep for the BEHAVIOUR, not for one spelling of it.
+
+  ITEM 1 grew while being written.  The FTT half is the one-line index fix
+  (projectToFtt(disk * 4)), but the FST half could not be: mFstSensorPlanes is
+  per-SENSOR and a disk is not any one of its 36 individually-mounted planes,
+  so #100 now also carries a new TrackFitter::projectToFstDisk() that averages
+  the disk's 36 sensor z and projects onto a flat z-normal plane.  Recomputed
+  per call, deliberately: InitRun() rebuilds the planes from the run's DB
+  geometry and a cache would freeze the first run's z.
+
+
 Written after merging bench/fwd-integration-20261207 into akio202607 (branch
 akio202607-bench-merge, 80 conflicts resolved).  The merge took the bench
 wherever fcstrk11 was simply behind, so what remains below is the real
