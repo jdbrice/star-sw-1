@@ -104,3 +104,22 @@ Already known / in flight, from the same file:
   - hunks 3, 57   fwdDiagFill(), verbose = 0 -- local debug plumbing, do not
                   port.  Same for the LOG_INFO -> LOG_DEBUG moves and the
                   fttDiagMix fingerprinting.
+
+
+NOTES ON WHAT THE EXISTING MEASUREMENTS ACTUALLY RAN
+====================================================
+N-a  There is no sim.C measurement OF fcstrk11.  fcstrk11's BigFullChain.h had
+     no fttSlowSim entry until 04ff5206fb (2026-12-15), so sim.C at SimLevel 0
+     aborted at chain setup in this tree -- reproduced.  The Dec-07 suite ran
+     anyway because its run dirs symlink StRoot and .$STAR_HOST_SYS into
+     fcstrk16/star-sw: e.g. fwdsuite_20261207c/dy-slow-sp/.sl73_x8664_gcc485 ->
+     data/simtest_20261207/.sl73_x8664_gcc485 -> fcstrk16/star-sw/... .  The
+     log confirms it: libStFwdTrackMaker came from the run directory, 0 loads
+     from fcstrk11.  So every sim-side number in that suite is a BENCH number.
+     The fcstrk11 side of the simulation comparison has never been run.
+
+N-b  One deliberate BFC difference remains between fcstrk11 and the bench, and
+     it must stay until #96 is settled: the bench's "ftt" umbrella expands to
+     FttDat,FttHitCalib,FttClu,FttCluPoint, main's and fcstrk11's to
+     ...,FttPoint.  That is #96's default swap (project_pr95_pr96_up_20261210),
+     not a gap.  Everything else in the FTT block is now identical.
