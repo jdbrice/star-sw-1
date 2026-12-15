@@ -18,7 +18,7 @@ STATUS
 ------
   [x] StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h      1076/469, 58 hunks
   [x] StRoot/StFttDbMaker/StFttDb.cxx                           554/638, 16 hunks
-  [ ] StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h      542/523
+  [x] StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h      542/523, 31 hunks
   [ ] StRoot/StFwdTrackMaker/StFwdClosureMaker.cxx              337/51
   [ ] StRoot/StFwdTrackMaker/include/Tracker/FwdGeomUtils.h     301/56
   [ ] StRoot/StFwdTrackMaker/StFwdHitLoader.cxx                 284/174
@@ -160,6 +160,58 @@ So the alignment-table WRITING path (writeSurveyTable*, surveyFileName, the
 lane/iteration naming rules) exists only on the bench, and the matrix and
 file-driven strip-geometry path exists only in fcstrk11.  Neither side is a
 superset.  This needs a decision before either can be PR'd -- it is not a port.
+
+
+F6  fcstrk11 turned two null-pointer guards into assert()
+---------------------------------------------------------
+File:   StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h:537 and :692
+        (hunks 16 and 17).  fcstrk11 only.  A regression, not a fix: it must
+        not be ported, and it should come back out of fcstrk11.
+
+bench, at both sites:
+    if (fh == nullptr) {
+        LOG_ERROR << "FwdHit pointer is null, cannot create planar measurement" << endm;
+        return nullptr;
+    }
+fcstrk11:
+    assert( fh != nullptr && "FwdHit pointer is null, cannot create planar measurement" );
+
+Neither cons nor the CMake build defines NDEBUG, so the assert is live and a
+null hit ABORTS the job where the bench logged it and returned nullptr -- the
+caller handles a null return, it does not handle abort().  And if any build ever
+does define NDEBUG the statement vanishes and the next line dereferences fh.
+Both failure modes are worse than the code it replaced.
+
+F7  TrackFitter.h is the same two-way split as StFttDb.cxx
+----------------------------------------------------------
+  fcstrk11 only, not bench, not main:
+      warmFitFstTightSigma / warmFitFstTightSigmaInPlace / mWarmFitter
+      mFstSensorPhi1, mFstSensorPhi2, mFstSensorRmin, mFstSensorRmax
+  bench only, not main, not fcstrk11:
+      setupGeometry, buildEmptyGeometry          (= PR #94,
+                                                  fwd-tracker-geom-follows-material)
+  both, not main:
+      isCovMatPositiveDefinite                   (the PD-covariance guard; in
+                                                  fcstrk11 it is MOVED within the
+                                                  file, which the hunk digest
+                                                  shows as a deletion -- it is
+                                                  not a gap)
+
+The FST sensor shape is read from two different owners.  bench:
+    StFstDb::sensorShape( StFstDb::sensorIndexSensor(gidx), phi1, phi2, rmin, rmax )
+fcstrk11:
+    mFstSensorPhi1[gidx] ... with sensor = gidx % 3
+The bench's is the direction project_fst_geometry_three_sources settled on --
+StFstDb owns the geometry -- so fcstrk11's local arrays are the ones to retire,
+not the other way round.
+
+Worth lifting out of the warm-fit block even if the feature itself stays local:
+when the warm pass does not converge, the caller keeps the previous result but
+the genfit::Track is left in the diverged state that setDCA, the detector
+projections and FCSTRK then extrapolate from ("Already extrapolated 361 deg").
+Measured on field-on 2022 data at 57% of warm passes and 40% of stored tracks.
+fcstrk11 fixes it by keeping a copy and swapping it back, plus repairing each
+TrackPoint's back-pointer afterwards, which genfit's swap() does not do.
 
 
 NOTES ON WHAT THE EXISTING MEASUREMENTS ACTUALLY RAN
