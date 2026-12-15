@@ -151,6 +151,12 @@ class ForwardTrackMaker {
     // Adopt external configuration file
     void setConfig(FwdTrackerConfig cfg) { mConfig = cfg; }
     // Adopt external hit loader
+    /// The four FTT station z the planes were actually built on; empty if the
+    /// planes are not built yet. See TrackFitter::fttStationZ().
+    std::vector<double> fttStationZ() const {
+        return mTrackFitter ? mTrackFitter->fttStationZ() : std::vector<double>();
+    }
+
     void setData(std::shared_ptr<FwdDataSource>data) { mDataSource = data; }
 
     /**

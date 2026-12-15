@@ -1,0 +1,324 @@
+HOW TO TURN AN sTGC ALIGNMENT RESULT INTO A DATABASE TABLE
+==========================================================
+
+Written for the person doing the alignment fit, not for the person who wrote
+the database code. If you have six numbers per chamber and no idea what to do
+with them, this is the document.
+
+This is the sTGC twin of StRoot/StFstDbMaker/macro/HOWTO_alignment.txt. If you
+have already done the FST, read sections 1, 5 and 9 and skip the rest -- those
+three are where the sTGC is genuinely different.
+
+
+1. WHAT IT DOES, AND WHERE YOU WORK
+-----------------------------------
+You write a text file with six numbers per chamber. The macro turns it into a
+.C file that St_db_Maker can load, and that can then be pushed to the offline
+database as a new alignment iteration.
+
+  * StFttDb::writeSurveyTableRT() is the writer, and writeFttAlignment.C is a
+    thin CINT front end that parses your text file and calls it -- so you can
+    link StFttDbMaker and emit the table straight from your fitter instead,
+    if you ever prefer that to writing a file.
+  * Everything lives in ONE directory, ./StarDb/Geometry/ftt under wherever you
+    run. That is both where the macro writes and where a local chain run reads
+    its tables from, so the table you just made is the table your next job
+    uses, with nothing to copy.
+  * Nothing here touches the database. Pushing is section 10 and is a separate,
+    deliberate act.
+
+Work in a scratch directory, not in the source tree. The macro creates
+./StarDb/Geometry/ftt for you.
+
+
+2. THE COMMAND
+--------------
+A template first, to see the format:
+
+    root4star -l -b -q 'StRoot/StFttDbMaker/macro/Geometry/writeFttAlignment.C'
+
+That writes an IDENTITY pentOnStation as iteration 1. Open it. Every row says
+which chamber it is, in words, so you can read it without the conventions in
+your head.
+
+Then with your own numbers:
+
+    root4star -l -b -q \
+      'StRoot/StFttDbMaker/macro/Geometry/writeFttAlignment.C("align.txt")'
+
+The full signature, with the defaults:
+
+    writeFttAlignment( inFile    = ""                        your text file
+                       beginDate = 20211016                  the lane, section 6
+                       tableName = "pentOnStation"            section 5
+                       dir       = "./StarDb/Geometry/ftt"
+                       usedIteration     = 0                 section 7
+                       forceOutIteration = 0                 escape hatch
+                       baseFileOverride  = "" )              escape hatch
+
+You will almost certainly only ever change the first and the fifth.
+
+
+3. THE INPUT FILE -- LABEL EVERY LINE
+-------------------------------------
+Whitespace separated, '#' starts a comment, blank lines ignored.
+
+    # label du[cm] dv[cm] dw[cm] alpha[rad] beta[rad] gamma[rad] [6 sigmas]
+    s1qA     0.0123  -0.0045  0.0   1.2e-4  -3.1e-4   4.0e-3
+    s3qC    -0.0310   0.0122  0.0   2.0e-4   1.1e-4  -1.3e-3
+
+The labels, per table:
+
+    pentOnStation   s<station>q<quad>   station 1-4, quad A-D   16 rows
+    stationOnStgc   s<station>          station 1-4              4 rows
+    stgcOnTpc       stgc                                         1 row
+
+STATION IS 1-4 IN THE LABEL and 0-3 in the table. The label follows the
+detector and the row follows the code; the macro is where the two meet, so you
+never convert. Case does not matter: s1qa and S1QA are the same label.
+
+LABEL EVERY LINE. With labels the file can be in any order and can be
+incomplete, and a missing chamber is reported BY NAME. Without them the line's
+POSITION decides which element it is, and one missing or extra line moves every
+row after it. For pentOnStation an unlabelled file is worse than that -- see
+section 5 -- and the macro warns about it specifically.
+
+A label it cannot use prints BAD LABEL and THAT LINE IS SKIPPED; the run
+continues and the element stays identity. The whole token has to be the label:
+"s1qAB" is refused rather than read as s1qA.
+
+Sigmas are optional. Supply all six or none. Zero sigma in the table means
+UNKNOWN, not perfectly known.
+
+Rows you do not supply stay IDENTITY, and the macro lists which ones by name.
+Read that list -- it is how you find out that the chamber you cared about was
+spelled wrong.
+
+
+4. UNITS -- THE ONE THING THAT WILL CATCH YOU
+---------------------------------------------
+    du, dv, dw        CENTIMETRES
+    alpha, beta, gamma  RADIANS
+
+In the same sense as the FST fit:
+
+        delta_u = du - gamma*v + u' * (dw + alpha*v - beta*u)
+        delta_v = dv + gamma*u + v' * (dw + alpha*v - beta*u)
+
+    where u' and v' are the TRACK's slopes du/dw and dv/dw at the chamber --
+    the track direction, NOT a ratio of the shift numbers in your file.
+
+alpha and beta tilt the plane out of w; gamma rotates it in plane.
+
+IF YOU HAVE READ THAT "THE FTT IS IN MILLIMETRES", that is the LOCAL HIT
+coordinate, and it is on the far side of the x10 that loadGeometryFromDb()
+applies. The Survey tables are centimetres, like every other STAR Survey table.
+StFttDb.h says so at the line where the scaling happens. Nothing you write here
+is in mm.
+
+Nothing downstream checks your units: a table in mm or mrad loads cleanly and
+is simply wrong by 10x or 1000x. StFttDb::checkSurveyPars() is the only guard
+and it only catches gross errors -- over 10 cm or over 0.05 rad. It refuses to
+write at all when it fires, and the macro then prints
+"FAILED -- NOTHING WRITTEN".
+
+
+5. THE THREE TABLES, AND WHY PENT IS NOT QUAD
+---------------------------------------------
+    stgcOnTpc        1 row    the whole sTGC inside the TPC frame
+    stationOnStgc    4 rows   each station on the sTGC
+    pentOnStation   16 rows   each chamber on its station   <- the alignment one
+
+They chain as a product, each used once:
+
+    stgcOnTpc * stationOnStgc[station] * pentOnStation[4*station + pent]
+
+ROW POSITION IS WHAT PLACES AN ELEMENT. AGML's <Misalign row="N"/> indexes the
+same way, so a permuted table is applied to the wrong elements with no warning
+anywhere. (The FST's fstSensorOnWedge is the other way round -- its rows are
+found BY their Id, so there, order does not matter. Do not carry that habit
+over.)
+
+The Id column is still READ, and it is ONE-BASED: fttGeometry_db.C stores each
+row under its own Id as the elementID, and Geometry_ftt's element lists are
+PentIDs 1-16 and StationIDs 1-4. The macro writes Id = row + 1 for you. You
+only need to know this if you ever hand-edit a generated file -- which you
+should not, and this is one of the reasons why. A row in the right place with
+the wrong Id is stored against the wrong element, and since we hold INSERT but
+not DELETE on that database, it cannot be cleaned up afterwards.
+
+AND THE POSITIONS ARE PENTAGONS, NOT QUADRANTS. AGML orders the four pentagons
+of a station A,D,C,B by rotation about z. StFttDb numbers its quadrants
+A,B,C,D. So within every station, rows 1 and 3 are quadrants D and B, not B and
+D. Your fit is per quadrant. The row is per pentagon. The permutation {0,3,2,1}
+stands between them.
+
+    THIS IS WHY YOU LABEL THE LINES. StFttDb::surveyRow(station, quad) is the
+    only place that permutation is crossed, and the macro calls it for you from
+    the label. Write the four quadrants of a station in order A,B,C,D with no
+    labels and rows 1 and 3 are SWAPPED -- a 1-2 cm error on two chambers out of
+    every four, in a table that loads perfectly.
+
+The macro warns when it sees unlabelled lines for pentOnStation. Do not ignore
+that warning.
+
+
+6. THE FILE NAME IS THE TIMESTAMP
+---------------------------------
+St_db_Maker reads <table>.<yyyymmdd>.<hhmmss>.C and resolves "the latest
+beginTime at or before the time you asked for". So the file name IS the
+database slot.
+
+THE DAY IS THE LANE AND THE SECONDS FIELD IS THE ITERATION:
+
+    <year>-<mm>-15 00:00:0x   the baseline kept in macro/Geometry/ftt
+    <year>-<mm>-16 00:00:0x   the alignment program's lane -- yours
+
+    Run 22  20211016      Run 23  20230416
+    Run 24  20231216      Run 25  20241216
+
+Those are the four dates you will ever type. The macro warns if the DAY is
+outside 15-20, but it cannot know whether you meant the right MONTH, so check
+that yourself.
+
+Iterations start at 00:00:01. The alignment day's 00:00:00 is deliberately left
+EMPTY, so that an sdt naming just that date resolves to the baseline rather
+than to an alignment. StFwdTrackMaker/macro/build_geom.C builds its cache at
+sdt20211016, which is exactly that case.
+
+Why a whole day apart: Gene's rule is that a five-day window is safe, so -15
+through -20 is ours to divide. macro/Geometry/README has the full lane map.
+
+
+7. ITERATING -- usedIteration IS THE ONE NUMBER TO GET RIGHT
+------------------------------------------------------------
+usedIteration is the iteration that was LOADED WHEN YOU MADE THE FIT. It is not
+the one you are writing.
+
+    usedIteration = 0    your numbers are the TOTAL misalignment, fitted on the
+                         baseline. No base is read. Writes iteration 1.
+    usedIteration = N>0  your numbers are a DELTA on top of iteration N. The
+                         macro reads that table, composes total = base * delta,
+                         and writes the TOTAL as iteration N+1.
+
+It matters because THE ENTRIES IN THIS LANE ARE ABSOLUTE. Each table is used
+once in the product above, so iteration 2's row REPLACES iteration 1's. It does
+not add to it. Hand in a delta as though it were a total and you have thrown
+away every earlier iteration.
+
+    first pass, fitted on the baseline:
+      writeFttAlignment("align.txt")                       -> iteration 1
+
+    second pass, fitted on a job that loaded iteration 1:
+      writeFttAlignment("delta.txt",20211016,"pentOnStation",
+                        "./StarDb/Geometry/ftt",1)          -> iteration 2
+
+The base is DERIVED from (beginDate, usedIteration), not typed, so it cannot
+disagree with the geometry you say you ran on. The generated file records which
+base it was composed onto, by name, in its Provenance line.
+
+The macro REFUSES to overwrite an existing output file rather than replacing
+it. That is deliberate: a slot already in the database must never be stored
+twice, because its primary key is (table, beginTime). If the file was never
+pushed, delete it by hand and run again -- that deletion is the act that says
+so.
+
+
+8. TRYING IT WITHOUT TOUCHING THE DATABASE
+------------------------------------------
+Run the chain from the directory that CONTAINS your StarDb tree, with
+
+    NoMySQLDb,NoStarCintDb
+
+among the BFC options, and an sdt later than your file's stamp. NoMySQLDb drops
+MySQL and NoStarCintDb drops $STAR/StarDb, which leaves your ./StarDb as the
+only source -- your files win outright and timestamps stop mattering. The macro
+prints the exact directory to run from when it is done.
+
+THEN CHECK IT ACTUALLY LOADED, do not assume:
+
+    root4star -b -q 'StRoot/StFttDbMaker/macro/Geometry/fttGeometryCheck.C(...)'
+
+A table that fails to load is SILENT -- the previous entry simply stays in
+force, and your job runs on the old geometry while you believe it ran on the
+new one. The check is the only thing that tells you apart.
+
+
+9. WHAT THE sTGC DOES NOT HAVE
+------------------------------
+THE FTT HAS NO SURVEY. Every baseline entry in macro/Geometry/ftt is a best
+guess from residuals, not a measurement of the detector. So "fitted against the
+survey" has no meaning here: usedIteration = 0 means you fitted against
+whatever the baseline lane holds for that run year, and the README says what
+that is per year -- Run 23 and the Run 24 estimate carry Run 22's iteration 3,
+Run 25 carries Run 24's iteration 1.
+
+Two consequences worth knowing before you fit:
+
+  * your iteration 1 is not improving on a survey, it is replacing a guess, so
+    do not be surprised by centimetre-scale numbers. The Run 22 and Run 24
+    alignments differ from each other by 0.5-1.4 cm per pentagon, against 2-6 cm
+    for identity.
+  * from iteration 2 onward pentOnStation carries a non-zero t2 (per-quadrant
+    z), and those z terms were measured against a geometry built with zplane as
+    a float. Against the old int-truncated zplane they reference the wrong plane
+    positions. If you are fitting z, say which geometry you ran on.
+
+
+10. INTO THE DATABASE, FOR REAL
+-------------------------------
+Copy your file into StRoot/StFttDbMaker/macro/Geometry/ftt, then DRY RUN:
+
+    root4star -b -q \
+      'StRoot/StFttDbMaker/macro/Geometry/fttGeometry_db.C("align22")'
+
+It prints what it would store and touches nothing. Storing adds "writedb".
+
+    IT WRITES ALL THREE TABLES TOGETHER, on purpose. The three do not share
+    every stamp -- pentOnStation has been revised on its own several times -- so
+    fttGeometry_db.C carries a stamp per table and always pushes the set.
+    Pushing pentOnStation alone would leave the other two behind. Read
+    macro/Geometry/README before you push anything.
+
+    AN UNPAIRED "IDEAL" ENTRY HIJACKS ITS YEAR, and this has actually happened:
+    a Run 25 ideal link on its own took Run 25 from the Run 24 alignment to
+    ZEROS, because its date is later than the Run 24 entries. Add an ideal and
+    an estimate only as a PAIR, and check all four run years afterwards.
+
+A DRY RUN PROVES NOTHING ABOUT WHETHER YOU CAN PUSH. Writing needs INSERT
+permission on Geometry_ftt, which reads do not; ask Dmitry Arkhipkin
+(arkhipkin@bnl.gov) for it. The write is INSERT-only, replicates to eight read
+servers, and HAS NO UNDO. The way to retire a bad entry is to deactivate it and
+add the next iteration, never to delete or edit.
+
+CHECK YOUR LIBRARY, ONCE. $STAR/StarDb can hold its own copy of a Geometry
+directory, and a stale file there with a late beginTime shadows the database
+lane. Run
+
+    ls $STAR/StarDb/Geometry/ftt
+
+If it is missing or empty, you have nothing to worry about. If it has files in
+it, either switch to a library where it does not, or keep NoStarCintDb among
+your options (section 8 is immune for exactly that reason).
+
+
+CHECKLIST BEFORE HANDING OVER A TABLE
+-------------------------------------
+[ ] every line labelled, and the macro reported 0 bad labels
+[ ] the "stay IDENTITY" list is what you expect, read by name
+[ ] no unlabelled-lines warning for pentOnStation (section 5)
+[ ] cm and rad, and checkSurveyPars did not fire
+[ ] the DAY is the -16 lane and the MONTH is the right run year (section 6)
+[ ] usedIteration is what was LOADED for the fit, not what you are writing
+[ ] the output file name is a slot that does not exist in the database yet
+[ ] ran it locally with NoMySQLDb,NoStarCintDb and CHECKED it loaded
+[ ] ls $STAR/StarDb/Geometry/ftt came back missing or empty, or you are using
+    NoStarCintDb
+
+
+SEE ALSO
+--------
+StRoot/StFttDbMaker/macro/Geometry/README             the lane map, all 4 years
+StRoot/StFstDbMaker/macro/HOWTO_alignment.txt         the FST twin of this
+StRoot/StFttDbMaker/macro/Geometry/fttGeometry_db.C   the pusher
+StRoot/StFttDbMaker/macro/Geometry/fttGeometryCheck.C the reader-back

@@ -24,19 +24,30 @@ public:
     StFttPoint();
     ~StFttPoint();
 
-    UChar_t plane()   const; // Detector plane.
-    UChar_t quadrant()   const; // detector quadrant.
-    float x() const;  // x position in cell unit at which point intersects the sub-detector in local coordinate
-    float y() const;  // y position in cell unit at which point intersects the sub-detector in local coordinate
-    float d1() const; // diagonal1
-    float d2() const; // diagonal2
-    float sigmaX() const; // diagonal1
-    float sigmaY() const; // diagonal2
-    float sigmaXY() const; // off diagonal covariance matrix elements (covariance, no sqrt())
-    int nClusters() const; // Number of points in the parent cluster.
-    StFttCluster* cluster( size_t i); //  Parent cluster of the photon.
-    const StThreeVectorD& xyz() const; // XYZ position in global STAR coordinate
-    std::vector<std::vector<float>> cov() const; //Covariance matrix of the point position
+    // UNITS, because the two frames here are easy to mix up and the result looks
+    // like a broken detector: x(), y(), d1(), d2() and the sigmas are
+    // QUADRANT-LOCAL MILLIMETRES, while xyz() is GLOBAL STAR CENTIMETRES. There is
+    // no z() -- the point's global z is xyz().Z().
+    UChar_t plane()   const; // Detector plane (station) [0-3], StFttDb::nPlane = 4
+    UChar_t quadrant()   const; // detector quadrant [0-3] = A,B,C,D (kFttQuadrantA..D)
+    float x() const;  // local mm, NOT cell/strip units. For a point built from one
+                      // 1-D cluster this is the cluster's charge-weighted centre on
+                      // the measured axis, or the max-strip centre on the other.
+    float y() const;  // local mm, same two cases as x()
+    float d1() const; // local mm, diagonal-1 coordinate. NEVER SET: nothing calls
+                      // setD1 in StRoot, so this is always its default
+    float d2() const; // local mm, diagonal-2 coordinate. NEVER SET, as d1()
+    float sigmaX() const; // mm, 1 sigma on x() -- NOT "diagonal1" as this used to say.
+                      // On the unmeasured axis StFttClusterPointMaker uses the strip
+                      // length / sqrt(12), i.e. the along-strip coordinate is only
+                      // known to within one strip.
+    float sigmaY() const; // mm, 1 sigma on y(); same remark as sigmaX()
+    float sigmaXY() const; // mm^2 off-diagonal covariance (a covariance, no sqrt);
+                      // 0 for points built from a single 1-D cluster
+    int nClusters() const; // Number of parent clusters [1-4] (one per orientation)
+    StFttCluster* cluster( size_t i); //  Parent cluster, i in [0, nClusters-1]
+    const StThreeVectorD& xyz() const; // GLOBAL STAR position in CENTIMETRES
+    std::vector<std::vector<float>> cov() const; // 2x2 covariance of (x,y), mm^2
 
     UShort_t idTruth() const { return mIdTruth; }
     UShort_t qaTruth() const { return mQaTruth; }
@@ -61,12 +72,14 @@ public:
     void print(int option=0);
 
 private:
-    UChar_t mPlane=0;
-    UChar_t mQuadrant=0;
-    Float_t  mX=0.0;         // x-position in local coordinate
-    Float_t  mY=0.0;         // y-position in local coordinate
+    UChar_t mPlane=0;        // [0-3]
+    UChar_t mQuadrant=0;     // [0-3] = A,B,C,D
+    Float_t  mX=0.0;         // x-position, quadrant-local MILLIMETRES
+    Float_t  mY=0.0;         // y-position, quadrant-local MILLIMETRES
     StFttCluster *mClusters[4];
-    StThreeVectorD  mXYZ;    // Point position in STAR coordinate
+    StThreeVectorD  mXYZ;    // Point position, GLOBAL STAR frame, CENTIMETRES
+                             // (mX/mY above are quadrant-local mm -- different frame
+                             // AND different unit; there is no separate z member)
 
     Float_t mD1=0.0;         // 1st diagnoal cluster position
     Float_t mD2=0.0;         // 2nd diagnoal cluster position
@@ -78,7 +91,7 @@ private:
     UShort_t mIdTruth=0; // Truth ID
     UShort_t mQaTruth=0; // Truth Quality
 
-    ClassDef(StFttPoint, 2)
+    ClassDef(StFttPoint, 4)
 };
 
 inline UChar_t StFttPoint::plane() const { return mPlane; }

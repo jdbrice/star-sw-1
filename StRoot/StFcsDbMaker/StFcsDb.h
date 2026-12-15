@@ -205,9 +205,11 @@ public:
   //! Get get 4 vector assuing m=0 and taking beamline from DB
   StLorentzVectorD getLorentzVector(const StThreeVectorD& xyz, float energy, float zVertex=0.0);
 
-  //! Beamline parameters from DB (Calibrations/rhic/vertexSeed)
-  double getBeamlineX()    const { return mVx;    }  //! x offset at z=0 [cm]
-  double getBeamlineY()    const { return mVy;    }  //! y offset at z=0 [cm]
+  //! Beamline from Calibrations/rhic/vertexSeed, as read in InitRun().
+  //! Already used internally by getLorentzVector(); these expose it to callers
+  //! that need the line itself, e.g. the forward tracker's beamline constraint.
+  double getBeamlineX()    const { return mVx;    }  //! x at z=0 [cm]
+  double getBeamlineY()    const { return mVy;    }  //! y at z=0 [cm]
   double getBeamlineDxDz() const { return mVdxdz; }  //! dx/dz slope
   double getBeamlineDyDz() const { return mVdydz; }  //! dy/dz slope
   
@@ -368,6 +370,8 @@ public:
 
   //copy of tables from DB
   fcsDetectorPosition_st  mFcsDetectorPosition; 
+  bool mFcsDetectorPositionLoaded = false; //! did setFcsDetectorPosition() ever get a table?
+  mutable bool mWarnedNoDetectorPosition = false; //! warn once, not per call
   fcsEcalGain_st          mFcsEcalGain;
   fcsHcalGain_st          mFcsHcalGain;
   fcsPresGain_st          mFcsPresGain;

@@ -16,17 +16,22 @@ public:
     ~StFttCluster();
     
     int id() const; // Cluster ID
-    UChar_t plane()   const; // Detector plane.
-    UChar_t quadrant()   const; // detector quadrant.
-    UChar_t row()   const; // detector row.
+    UChar_t plane()   const; // Detector plane (station) [0-3]
+    UChar_t quadrant()   const; // detector quadrant [0-3] = A,B,C,D
+    UChar_t row()   const; // detector row [0-4]: 0-2 X/Y strips, 3-4 diagonals
     UChar_t orientation() const;
     int nStrips() const;
     int nPoints() const;
     int nRawHits() const; // == nStrips?? need both?
     int nNeighbors() const;
     float sumAdc() const;
-    float x() const;  // Mean x ("center of gravity") in local grid coordinate (1st moment).
-    float sigma() const; // Maximum 2nd moment (along major axis).
+    float x() const;  // Charge-weighted mean strip centre (1st moment) along the
+                      // measured coordinate, quadrant-local mm; -999 if sumAdc was 0.
+    float sigma() const; // sqrt( sum(w*x^2)/sum(w) - (sum(w*x)/sum(w))^2 ) over the
+                      // member strips, w = ADC, x = strip centre: a 1-D spread in mm,
+                      // floored at pitch/sqrt(12) = 0.924 mm. NOT a major-axis 2nd
+                      // moment -- the clusters are one-dimensional.
+                      // https://www.google.com/search?q=formula+1st+2nd+moments+calorimeter+clusters
 
     float maxADC() const;
     int   indexMaxStrip() const;
@@ -72,31 +77,61 @@ public:
     void print();
 
 private:
-    Int_t   mId          = -1;             // Eventwise cluster ID
-    UChar_t mPlane       = 0; // Detector plane
-    UChar_t mQuadrant    = 0; // Detector quadrant
-    UChar_t mRow         = 0; // Detector row
-    UChar_t mOrientation = kFttUnknownOrientation;        // Orientation of cluster
-    Int_t   mNStrips     = 0;         // Number of strips
-    Float_t mSumAdc      = 0.0;      // Total ADC (0th moment)
-    Float_t mX           = -999;             // Mean x ("center of gravity") in local grid coordinate (1st moment)
-    Float_t mSigma       = -999;        // 2nd moment
+    Int_t   mId          = -1;             // Eventwise cluster ID, [0, nClusters-1]; -1 = unset
+    UChar_t mPlane       = 0; // Detector plane (station) [0~3], StFttDb::nPlane = 4
+    UChar_t mQuadrant    = 0; // Detector quadrant [0~3] = A,B,C,D (kFttQuadrantA..D)
+    UChar_t mRow         = 0; // Detector row [0~4], StFttDb::nRowsPerQuad = 5: rows 0-2
+                              // carry the X/Y strips, rows 3-4 the diagonals, which is
+                              // what StFttDb::stripCenter()/stripEdges() enforce
+    UChar_t mOrientation = kFttUnknownOrientation;        // [0~3] = kFttHorizontal,
+                              // kFttVertical, kFttDiagonalH, kFttDiagonalV;
+                              // kFttUnknownOrientation (4) = not set
+    Int_t   mNStrips     = 0;         // Number of strips in the cluster, >= 1
+                                      // (1-26 observed over 620k clusters, Run 22 data)
+    Float_t mSumAdc      = 0.0;      // Total ADC (0th moment): sum over the member
+                                      // strips, each [0-1023], so >= 0
+    Float_t mX           = -999;             // Charge-weighted mean strip centre along the
+                              // MEASURED coordinate -- quadrant-local MILLIMETRES, not
+                              // strip units (StFttClusterMaker: "x is a strip centre in
+                              // quadrant-local mm"). -999 when the charge sum was 0.
+    Float_t mSigma       = -999;        // sqrt of the charge-weighted variance of those
+                              // strip centres, mm. Floored at one pitch/sqrt(12) =
+                              // 3.2/sqrt(12) = 0.924 mm, because a zero sigma gives
+                              // GenFit infinite weight. -999 when the charge sum was 0.
     
     StPtrVecFttRawHit mRawHits;       // Tower hits of the current cluster
     StPtrVecFttCluster mNeighbors;    // Neighbor clusters
     StPtrVecFttPoint mPoints;         // Fitted points using this cluster
     
-    Float_t mMaxADC            = -999;// ADC of the strip with maximum ADC
-    Int_t   mIndexMaxStrip     = -999;// index of the strip with maximum ADC
-    Float_t mMaxStripCenter    = -999;// Strip center of strip with maximum ADC
-    Float_t mMaxStripLength    = -999;// Strip center of strip with maximum ADC
-    Float_t mMaxStripLeftEdge  = -999;//left edge of the strip with maximum ADC
-    Float_t mMaxStripRightEdge = -999;//right edge of the strip with maximum ADC
+    // The six below describe the strip carrying the largest ADC in this cluster.
+    // All six are filled by StFttClusterMaker, which copies them off that strip's
+    // StFttRawHit. Only two of them were, before Dec 2026; the other four had no
+    // setter call anywhere in StRoot and read -999 on every cluster written up to
+    // then, so a file older than that carries -999 in the four marked below and
+    // the sentinel is worth testing for when reading one.
+    Float_t mMaxADC            = -999;// ADC [0-1023] of the strip with maximum ADC.
+                                      // -999 in files written before Dec 2026
+    Int_t   mIndexMaxStrip     = -999;// the max-ADC strip's number within its row,
+                                      // i.e. StFttRawHit::strip(), NOT an index into
+                                      // this cluster's hits; -1 if unmapped (strip()
+                                      // reports that as 255).
+                                      // -999 in files written before Dec 2026
+    Float_t mMaxStripCenter    = -999;// mm, quadrant-local: centre of the strip with
+                                      // maximum ADC; -1 if its mapping failed
+    Float_t mMaxStripLength    = -999;// mm: LENGTH of the strip with maximum ADC
+                                      // (the comment here used to say "Strip center",
+                                      // copied from the line above); -1 if unmapped
+    Float_t mMaxStripLeftEdge  = -999;// mm, quadrant-local: left edge of that strip;
+                                      // -1 if unmapped.
+                                      // -999 in files written before Dec 2026
+    Float_t mMaxStripRightEdge = -999;// mm, quadrant-local: right edge of that strip;
+                                      // -1 if unmapped.
+                                      // -999 in files written before Dec 2026
 
     UShort_t mIdTruth=0; // Truth ID
     UShort_t mQaTruth=0; // Truth Quality
 
-    ClassDef(StFttCluster, 3)
+    ClassDef(StFttCluster, 5)
 };
 
 std::ostream& operator << ( std::ostream&, const StFttCluster& clu ); // Printing operator

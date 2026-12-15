@@ -20,8 +20,10 @@ class StPicoFwdTrack : public TObject {
     
 
 public:
-    // BBB: kBLCVertexConstrained added; bit layout expanded to 5+3 (matches StFwdTrack)
-    enum StPicoFwdTrackType { kGlobal=0, kBeamlineConstrained=1, kPrimaryVertexConstrained=2, kForwardVertexConstrained=3, kBLCVertexConstrained=4 };
+    // Deliberately duplicated from StEvent/StFwdTrack.h rather than included:
+    // StPicoEvent is kept readable without the StEvent libraries. KEEP IN SYNC --
+    // this list drifted once already, missing kFCSConstrained.
+    enum StPicoFwdTrackType { kGlobal=0, kBeamlineConstrained=1, kPrimaryVertexConstrained=2, kForwardVertexConstrained=3, kBLCVertexConstrained=4, kFCSConstrained=5 };
     /// Constructor
     StPicoFwdTrack(  );
     /// Copy constructor
@@ -67,11 +69,11 @@ public:
     Float_t dcaZ() const { return mDCAZ; }
     // Index of the primary vertex used in the fit
     UChar_t vertexIndex() const {
-        // BBB: bits 7…3 (5 bits) — expanded from 6 bits
+        // high 5 bits (0-31); was 6 bits before the track type needed a third bit
         return (mVtxIndex >> 3) & 0x1F;
     }
     UChar_t trackType() const {
-        // BBB: bits 2…0 (3 bits) — expanded from 2 bits to hold kBLCVertexConstrained=4
+        // low 3 bits (0-7); was 2 bits, which could not hold kBLCVertexConstrained=4
         return mVtxIndex & 0x07;
     }
     // Index of the corresponding Global Track if Primary, BLC, or FwdVertex constrained tracks
@@ -80,7 +82,8 @@ public:
     bool isBeamLineConstrainedTrack() const { return (trackType() == StPicoFwdTrack::kBeamlineConstrained); }
     bool isPrimaryTrack() const { return (trackType() == StPicoFwdTrack::kPrimaryVertexConstrained); }
     bool isFwdVertexConstrainedTrack() const { return (trackType() == StPicoFwdTrack::kForwardVertexConstrained); }
-    bool isBLCVertexConstrainedTrack() const { return (trackType() == StPicoFwdTrack::kBLCVertexConstrained); } // BBB
+    bool isBLCVertexConstrainedTrack() const { return (trackType() == StPicoFwdTrack::kBLCVertexConstrained); }
+    bool isFCSConstrainedTrack() const { return (trackType() == StPicoFwdTrack::kFCSConstrained); }
 
      // access ecal match indices
      UChar_t ecalMatchIndex( Int_t i ) const { return (i < (Int_t)mEcalMatchIndex.size()) ? mEcalMatchIndex[i] : 0; }
@@ -163,20 +166,7 @@ protected:
     Short_t mHCalY;
     Short_t mHCalZ;
 
-    // Version 2: mVtxIndex is packed 5 bits of vertex index + 3 of track type, not
-    // the 6+2 of upstream version 1, because the track type outgrew two bits
-    // (kBLCVertexConstrained=4). The member layout is unchanged -- one UChar_t --
-    // so the class version is the only thing that tells the two packings apart.
-    //
-    // This tree has packed 5+3 since bc79f521cb (2026-07-09) while still saying
-    // version 1, so picoDsts produced here between then and this bump say 1 on disk
-    // and hold a 5+3 byte. That is why there is deliberately NO "#pragma read" rule
-    // in StPicoDstLinkDef.h here: upstream's rule (on fwd-schema-picodst) treats
-    // every version-1 byte as 6+2, which is right for real upstream files and wrong
-    // for ours -- it turns a BLCVertexConstrained track into a Global one. When that
-    // rule arrives with a merge of main, picoDsts produced here before this commit
-    // must be re-made, or read with a pre-merge library.
-    ClassDef(StPicoFwdTrack,2)
+    ClassDef(StPicoFwdTrack, 2)
 
 };
 

@@ -29,9 +29,14 @@
 //     2025       2024-12-10   2024-12-15        any time after
 //
 // Every entry for a run year sits on that year's ideal or estimate date, with the
-// time of day carrying the rest: minute 00 is the baseline kept in this directory
-// (00:00:00 reserved against a real sTGC survey, 00:00:01+ our best guesses),
-// minute 01 is the alignment program's lane. See README.
+// SECONDS field carrying the iteration: 00:00:00 is reserved against a real sTGC
+// survey and 00:00:01+ are our best guesses, all on the -15 day.
+//
+// THE LANE IS THE DAY, NOT THE MINUTE. This comment used to say "minute 01 is
+// the alignment program's lane", which contradicted both the README and the help
+// text 80 lines below -- the alignment lane is the -16 DAY of the same month,
+// with the seconds field again the iteration. The same correction was made on
+// the FST side. See README for the full lane map and Gene's five-day window.
 //
 // Unlike the FST tables, the three FTT tables do NOT all have an entry at every
 // timestamp: pentOnStation was revised on its own several times. The map below
@@ -150,7 +155,53 @@ bool fttGeometry_db( const char* tag = "", const char* opt = "", const char* onl
     TString storeTime, what;
 
     TString t(tag);
-    if ( t == "run22ideal" ) {
+
+    // ---- the ALIGNMENT lane: align22, align23, align24, align25, align22.2 ---
+    // The -16 DAY of each run year's month, with the seconds field the iteration.
+    // Written by StRoot/StFttDbMaker/macro/Geometry/writeFttAlignment.C; see
+    // HOWTO_alignment.txt. Iterations start at 1 because the alignment day's
+    // 00:00:00 is deliberately left EMPTY, so an sdt naming just that date
+    // resolves to the baseline rather than to an alignment.
+    //
+    // NOT included in "all". "all" walks the ideal and baseline slots only, so a
+    // local alignment iteration can never be pushed by someone running "all" to
+    // refresh the baselines.
+    bool alignLane = false;
+    if ( t.BeginsWith("align") ) {
+        alignLane = true;
+        TString ta = t;
+        ta.ReplaceAll("align","");
+        int aIter = 1;
+        if ( ta.Contains(".") ) {               // align22.3 -> year 22, iteration 3
+            TString sIt = ta;
+            sIt.Remove(0, ta.First('.') + 1);
+            ta.Remove(ta.First('.'));
+            aIter = sIt.Atoi();
+        }
+        const char *alignDay = 0;
+        if      ( ta == "22" ) alignDay = "20211016";
+        else if ( ta == "23" ) alignDay = "20230416";
+        else if ( ta == "24" ) alignDay = "20231216";
+        else if ( ta == "25" ) alignDay = "20241216";
+        if ( !alignDay ) {
+            std::cout << "fttGeometry_db: unknown alignment year \"" << ta
+                      << "\" -- use align22, align23, align24 or align25,\n"
+                      << "  optionally with an iteration: align22.2\n";
+            return false;
+        }
+        if ( aIter < 1 ) {
+            std::cout << "fttGeometry_db: iteration must be >= 1. The alignment"
+                      << " day's 00:00:00 is\n  left empty so that an sdt naming"
+                      << " just that date gives the baseline.\n";
+            return false;
+        }
+        TString aStamp = Form( "%s.%06d", alignDay, aIter );
+        for ( int ia = 0; ia < 3; ia++ ) stamp[ia] = aStamp;
+        storeTime = Form( "%c%c%c%c-%c%c-%c%c 00:00:%02d",
+                          alignDay[0], alignDay[1], alignDay[2], alignDay[3],
+                          alignDay[4], alignDay[5], alignDay[6], alignDay[7], aIter );
+        what = Form( "alignment lane, Run %s iteration %d", ta.Data(), aIter );
+    } else if ( t == "run22ideal" ) {
         stamp[0]="20211010.000000"; stamp[1]="20211010.000000"; stamp[2]="20211010.000000";
         storeTime = "2021-10-10 00:00:00";
         what = "Run 22 ideal: identity, no shift, no rotation";
@@ -239,7 +290,12 @@ bool fttGeometry_db( const char* tag = "", const char* opt = "", const char* onl
                   << "  day there is a real sTGC survey.\n"
                   << "  Add ideal and estimate slots only in PAIRS -- an ideal entry in a\n"
                   << "  year with nothing later HIJACKS that year to identity.\n"
-                  << "\n  Pass \"all\" to push every slot in order.\n";
+                  << "    align22      2021-10-16 00:00:0N   ALIGNMENT lane, N = iteration\n"
+                  << "    align23 / align24 / align25               the same for later years\n"
+                  << "                 align22.2 = Run 22 iteration 2, and so on\n"
+                  << "\n  The alignment lane is written by writeFttAlignment.C -- see\n"
+                  << "  HOWTO_alignment.txt. It is NOT part of \"all\".\n"
+                  << "\n  Pass \"all\" to push every baseline slot in order.\n";
         if ( t != "all" ) return false;
     }
 
@@ -272,6 +328,17 @@ bool fttGeometry_db( const char* tag = "", const char* opt = "", const char* onl
 
         TString fn = Form( "%s/ftt/%s.%s.C", here.Data(), tables[it], stamp[it].Data() );
         if ( gSystem->AccessPathName( fn.Data() ) ) {
+            // On the alignment lane a missing file is NORMAL: an alignment
+            // usually touches pentOnStation only, and the other two keep
+            // resolving to the baseline, which is what they should do. On a
+            // baseline tag every table must be there, because those stamps are
+            // chosen per table precisely so that all three exist.
+            if ( alignLane ) {
+                std::cout << "\n  " << tables[it] << ": no file at " << stamp[it]
+                          << " -- SKIPPED. It keeps resolving to the baseline,\n"
+                          << "    which is right unless your alignment moved it too.\n";
+                continue;
+            }
             std::cout << "ERROR: cannot read " << fn << " -- nothing stored\n";
             return false;
         }

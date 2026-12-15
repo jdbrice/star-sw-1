@@ -45,64 +45,6 @@ class FstRasterizer {
     double mRasterR, mRasterPhi;
 };
 
-// Per-wedge phi correction for FST hits loaded from MuDst -- see
-// bugreport_StFstHitMaker.txt: the official reconstruction (StFstHitMaker.cxx)
-// computes each hit's global position from idealized per-wedge geometry
-// constants only, discarding the real per-sensor DB/survey alignment
-// correction (StFstDb::getRotations()) before it's ever applied. Since we
-// aren't reprocessing raw DAQ data to fix that at the source, this applies an
-// empirically-measured per-(disk, wedge) correction at MuDst-load time
-// instead -- downstream of production, upstream of track fitting, exactly
-// where FstRasterizer (above) already does a similar load-time correction for
-// a different issue.
-//
-// Correction values come from the mean r*dphi (unbiased, hit-removed
-// residual) in each of 12 fixed 30-degree phi bins per disk, measured over
-// the full 150-file BLCVtx alignment campaign (~117M rows) -- see
-// script/computeWedgeCorrection.C. Binned by the hit's own measured phi
-// rather than by StFstConsts.h's wedge-index labeling (kFstphiStart etc.):
-// each of the 12 phi bins found in data is exactly one physical wedge
-// regardless of what numeric wedge index label it carries internally, so
-// this sidesteps needing to re-derive that (non-monotonic) mapping.
-class FstWedgeAligner {
-  public:
-    // wedgePhiCorrection[disk][wedgePhiBin], radians -- corrected_phi = phi - correction.
-    // Bin 0 covers phi in [-180,-150) deg; bin index increases by 30 deg per
-    // step (bin = floor(((phiDeg+180) mod 360) / 30)). Boundary phase
-    // confirmed empirically 2026-07-07 by finding the actual step-jump
-    // locations in the fine-binned (4.5 deg) FST0 r*dPhi-vs-phi profile from
-    // the 150-file baseline: jumps cluster at 0, +-30, +-60, +-90, +-120,
-    // +-150, +-180 deg, NOT at the +-15-deg-offset boundaries an earlier
-    // version of this code assumed -- that +15 deg (half-wedge) phase was a
-    // bug, silently smearing each "wedge" bin across two real physical
-    // wedges' edges. Measured 2026-07-07 from the full 150-file BLCVtx
-    // alignment campaign (~117M FST rows) via script/computeWedgeCorrection.C
-    // -- rerun that script and paste in fresh numbers as more stats come in.
-    // Declared here, defined in StFwdHitLoader.cxx -- CINT's rootcint (this
-    // header gets a dictionary generated) doesn't understand constexpr for a
-    // static array member, so this uses the classic out-of-line-definition
-    // pattern instead.
-    static const double kWedgePhiCorrection[3][12];
-
-    static int wedgePhiBin(double phi) {
-        double phiDeg = phi * 180.0 / TMath::Pi();
-        double shifted = phiDeg + 180.0;
-        while (shifted < 0)     shifted += 360.0;
-        while (shifted >= 360)  shifted -= 360.0;
-        return (int)(shifted / 30.0);
-    }
-
-    // diskIndex: 0-2. Returns the corrected phi (radians, still in (-pi,pi] after folding).
-    static double correctPhi(int diskIndex, double phi) {
-        if (diskIndex < 0 || diskIndex > 2) return phi;
-        int bin = wedgePhiBin(phi);
-        double corrected = phi - kWedgePhiCorrection[diskIndex][bin];
-        while (corrected >  TMath::Pi()) corrected -= 2*TMath::Pi();
-        while (corrected <= -TMath::Pi()) corrected += 2*TMath::Pi();
-        return corrected;
-    }
-};
-
 class StFwdHitLoader {
  public:
     StFwdHitLoader() : 
@@ -175,15 +117,6 @@ class StFwdHitLoader {
         mGeantEpd = epd_hits;
     }
     FstRasterizer mFstRasterizer;
-
-    // Off by default -- opt-in per-run via setApplyFstWedgeAlignment(true), same
-    // convention as this session's other experimental additions (e.g.
-    // StFwdAlignmentMaker's runFwdAlignment). See FstWedgeAligner above and
-    // bugreport_StFstHitMaker.txt for why this exists: the official
-    // reconstruction never applies the real per-sensor DB alignment, so this
-    // corrects for the resulting per-wedge offset at MuDst-load time instead.
-    void setApplyFstWedgeAlignment( bool apply ) { mApplyFstWedgeAlignment = apply; }
-    bool mApplyFstWedgeAlignment = false;
 
     // Outer-sensor gap-offset sign fix, applied at MuDst-load time.
     //

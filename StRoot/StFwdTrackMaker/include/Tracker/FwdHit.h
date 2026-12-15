@@ -100,15 +100,10 @@ class FwdHit : public KiTrack::IHit {
         }
     };
 
-    static int fstGlobalSensorIndex( int disk, int wedge, int sensor ) {
-        return (disk * kFstNumWedgePerDisk * kFstNumSensorsPerWedge) + (wedge * kFstNumSensorsPerWedge) + sensor;
-    }
-    static int fstSensorWedgeDiskFromGlobalIndex( int globalIndex, int &disk, int &wedge, int &sensor ) {
-        disk   = globalIndex / (kFstNumWedgePerDisk * kFstNumSensorsPerWedge);
-        wedge  = (globalIndex / kFstNumSensorsPerWedge) % kFstNumWedgePerDisk;
-        sensor = globalIndex % kFstNumSensorsPerWedge;
-        return 0;
-    }
+    // The FST sensor index lives in StFstDb: sensorIndex(wedge, sensor) /
+    // decodeSensorIndex(). The pair that used to be here packed a 0-based disk
+    // with a per-disk 0-11 wedge, while StMuFstHit and StFstDb both number the
+    // wedge 1-36 -- two conventions for one number, which is what went wrong.
 
     // Set basic props for e.g. Primary Vertex type hits
     void setXYZDetId( float x, float y, float z, int detid ){
@@ -152,11 +147,19 @@ class FwdHit : public KiTrack::IHit {
     StHit *_hit = nullptr;
     unsigned int _genfit_plane_index = 0; //NOT used for isPV==True, since that is an abs measurement
 
-    // Strip-native local position for FST hits: (r [cm], phi_from_inner_edge [rad]).
-    // Derived directly from getMeanRStrip()/getMeanPhiStrip() — no global azimuthal
-    // rotation embedded, so it correctly handles sensor misalignment.
-    // Only valid for isFst() hits; initialized to {-1, -1} otherwise. 
-    // TODO: consider if similar is needed for FTT?
+    /// The FST strip this hit was made from, as a position in the SENSOR's own
+    /// frame: [0] = the r-strip radius in cm, [1] = the phi-strip offset in rad.
+    /// Both are -1 when no strip information is available, which is the state to
+    /// test before using them -- StFstFastSimMaker builds its StFstHit with the
+    /// StHit-style constructor and never sets the strips at all.
+    ///
+    /// WHY A HIT CARRIES ITS STRIPS. The global x,y,z above are built from the
+    /// strip and then rotated into global; a planar fit then has to UNDO that
+    /// rotation to get back to the sensor frame it needs, and the round trip
+    /// costs the precision the strip had. Keeping the strip-native pair lets the
+    /// planar measurement be formed where the measurement was actually made.
+    /// Nothing but the planar path reads it, so a loader that leaves it at -1
+    /// is not broken, just less precise.
     float _localPosition[2] = {-1.f, -1.f};
 };
 

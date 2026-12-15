@@ -31,12 +31,15 @@ public:
    ///     than 0.4 mm, where the survey would show 3 mm), so in MC this would
    ///     move the hit onto a misaligned plane and away from the particle that
    ///     made it. Fix the simulated geometry first;
-   ///   - on data the 117M-hit residuals show no rigid 3 mm offset, and
-   ///     FstWedgeAligner (StFwdTrackMaker/StFwdHitLoader.h) already applies a
-   ///     measured per-wedge phi correction. Turning this on without taking
-   ///     that off double-corrects, and every sTGC pentOnStation iteration
-   ///     fitted against FST hits would need a refit.
-   void SetApplySurvey(Bool_t v = kTRUE) { mApplySurvey = v; }
+   ///   - on data the 117M-hit residuals show no rigid 3 mm offset, and every
+   ///     sTGC pentOnStation iteration was fitted against FST hits placed
+   ///     WITHOUT the survey, so turning this on means refitting all of them.
+   ///     (The measured per-wedge phi correction that used to be applied at
+   ///     MuDst-load time has been retired -- see script/computeWedgeCorrection.C
+   ///     for the 1-3 mrad numbers it was built from.)
+   /// Also tells StFstDb, so the fit planes get the same answer -- see the
+   /// note on StFstDb::setApplySurvey().
+   void SetApplySurvey(Bool_t v = kTRUE);
    Bool_t GetApplySurvey() const         { return mApplySurvey; }
 
 protected:

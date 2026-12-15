@@ -137,11 +137,11 @@ public:
     UShort_t qaTruth() const { return mQATruth; }
     StThreeVectorD dca() const { return StThreeVectorD( mDCA[0], mDCA[1], mDCA[2] ); }
     UChar_t vertexIndex() const {
-        // BBB: bits 7…3 (5 bits, 0-31) — expanded from 6 bits to make room for type=4
+        // high 5 bits (0-31); was 6 bits before the track type needed a third bit
         return (mVtxIndex >> 3) & 0x1F;
     }
     UChar_t trackType() const {
-        // BBB: bits 2…0 (3 bits, 0-7) — expanded from 2 bits to hold kBLCVertexConstrained=4
+        // low 3 bits (0-7); was 2 bits, which could not hold kBLCVertexConstrained=4
         return mVtxIndex & 0x07;
     }
     UChar_t vertexIndexRaw() const { return mVtxIndex; }
@@ -151,7 +151,7 @@ public:
     bool isBeamLineConstrainedTrack() const { return (trackType() == StFwdTrack::kBeamlineConstrained); }
     bool isPrimaryTrack() const { return (trackType() == StFwdTrack::kPrimaryVertexConstrained); }
     bool isFwdVertexConstrainedTrack() const { return (trackType() == StFwdTrack::kForwardVertexConstrained); }
-    bool isBLCVertexConstrainedTrack() const { return (trackType() == StFwdTrack::kBLCVertexConstrained); } // BBB
+    bool isBLCVertexConstrainedTrack() const { return (trackType() == StFwdTrack::kBLCVertexConstrained); }
     bool isFCSConstrainedTrack() const { return (trackType() == StFwdTrack::kFCSConstrained); }
 
     void setPrimaryMomentum( StThreeVectorD mom ) { mPrimaryMomentum = mom; }
@@ -167,9 +167,9 @@ public:
     void setMc( UShort_t idt, UShort_t qual ) { mIdTruth = idt; mQATruth = qual; }
     void setDCA( StThreeVectorD dca ) { mDCA[0] = dca.x(); mDCA[1] = dca.y(); mDCA[2] = dca.z(); }
     void setDCA( float dcaX, float dcaY, float dcaZ ) { mDCA[0] = dcaX; mDCA[1] = dcaY; mDCA[2] = dcaZ; }
-    void setVtxIndex( UChar_t vtxIndex ) { mVtxIndex = pack5and3( vtxIndex, trackType() ); } // BBB
-    void setTrackType( UChar_t trackType ) { mVtxIndex = pack5and3( vertexIndex(), trackType ); } // BBB
-    void setVtxIndexAndTrackType( UChar_t vtxIndex, UChar_t trackType ) { mVtxIndex = pack5and3( vtxIndex, trackType ); } // BBB
+    void setVtxIndex( UChar_t vtxIndex ) { mVtxIndex = pack5and3( vtxIndex, trackType() ); }
+    void setTrackType( UChar_t trackType ) { mVtxIndex = pack5and3( vertexIndex(), trackType ); }
+    void setVtxIndexAndTrackType( UChar_t vtxIndex, UChar_t trackType ) { mVtxIndex = pack5and3( vtxIndex, trackType ); }
     void setGlobalTrackIndex( UShort_t index ) { mGlobalTrackIndex = index; }
 
     // ECAL clusters
@@ -183,11 +183,12 @@ public:
     void addHcalCluster(StFcsCluster* p);
     void sortHcalClusterByET();
 
-    // BBB: kBLCVertexConstrained added; pack expanded to 5+3 bits to hold values 0-7
+    // kBLCVertexConstrained and kFCSConstrained take the type past 3, so mVtxIndex
+    // is packed 5+3 rather than 6+2. The vertex index needs at most 31.
     enum StFwdTrackType { kGlobal=0, kBeamlineConstrained=1, kPrimaryVertexConstrained=2, kForwardVertexConstrained=3, kBLCVertexConstrained=4, kFCSConstrained=5 };
 
     static unsigned char inline pack5and3(unsigned int A, unsigned int B) {
-        // BBB: 5 bits for vtxIndex (0-31), 3 bits for trackType (0-7)
+        // A = vertex index in the high 5 bits (0-31), B = track type in the low 3 (0-7)
         A &= 0x1F;       // 0x1F = 0b00011111
         B &= 0x07;       // 0x07 = 0b00000111
         return static_cast<unsigned char>((A << 3) | B);

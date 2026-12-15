@@ -14,6 +14,7 @@
 #include "GenFit/Track.h"
 #include "GenFit/TrackPoint.h"
 #include "TVector3.h"
+#include "StarMagField/StarMagField.h"
 
 
 class FitSeedMaker {
@@ -21,6 +22,41 @@ class FitSeedMaker {
         FitSeedMaker() {}
         virtual ~FitSeedMaker() {}    
         virtual void makeSeed(Seed_t seed, TVector3 &posSeed, TVector3 &momSeed, int &q ) = 0;
+
+        // Curvature <-> momentum, for a seed: pt[GeV/c] = kFieldK * B[kGauss] / kappa[1/cm].
+        // kNominalB is the field at the nominal full-field setting (5 kGauss = 0.5 T); a
+        // seed only needs the scale, the fit itself uses the real map.
+        static constexpr double kFieldK   = 0.00029979;
+        static constexpr double kNominalB = 5.0;
+
+        // ONE momentum scale for seeding, and the only free number here. It is
+        //   - the largest pT a seed maker will hand out,
+        //   - the limit TrackFitter::setupTrack() holds seeds to, and
+        //   - the pT a seed gets when the hits carry no usable curvature.
+        // It has to clear any real forward track and stay finite enough to keep the
+        // state well conditioned. The forward acceptance is 2.5 < eta < 4, where
+        // pT = p / cosh(eta), so the hardest track RHIC can put in it is 255 GeV/c (the
+        // top single-beam energy) at the eta = 2.5 edge: pT = 41.6 GeV/c, falling to
+        // 25 GeV/c at eta = 3. 100 GeV/c clears that by a factor 2.4 and is where the
+        // Kalman state is still well scaled. It is deliberately NOT a round
+        // "obviously huge" number: 10 GeV/c would have been too low -- forward tracks
+        // reach that routinely -- and 1000, the value setupTrack() used, is an order of
+        // magnitude of headroom nothing needs. Above a few GeV the seed pT barely moves
+        // the trajectory GenFit starts from anyway: at 0.5 T the sagitta over the ~2 m
+        // FST-to-FTT span is 7.5 mm at 10 GeV/c, 0.75 mm at 100 and 0.075 mm at 1000,
+        // all far inside the hit-search windows.
+        static constexpr double kMaxSeedPt = 100.0;
+
+        // "No usable curvature": returned by computeSignedCurvature() for a collinear
+        // triple, and by averageCurvature() when no triple survives. It is not a free
+        // number -- it is exactly the curvature of a kMaxSeedPt track, so a sentinel
+        // that leaks into pt = |kFieldK*kNominalB/qc| yields exactly kMaxSeedPt back --
+        // on the limit, not over it -- instead of the 15 TeV the old -1e-7 produced or
+        // the 1.5 MeV the old -1 produced. The filter in
+        // averageCurvature() used to compare against a different value (-1) from the one
+        // this file returned, which is how the sentinel came to be averaged in as if it
+        // were a measurement; deriving it here leaves nothing to keep in step by hand.
+        static constexpr double kNoCurvature = -( kFieldK * kNominalB ) / kMaxSeedPt;
 };
 class ConstFitSeeder : public FitSeedMaker {
     public:
@@ -65,10 +101,12 @@ class GenericFitSeeder : public FitSeedMaker {
             double area = std::abs(det) / 2.0;
 
             if (area == 0) {
-                // Collinear seed triple (routine for low-pT/straight tracks) -- handled via
-                // the sentinel return below, not logged (used to print every occurrence,
-                // which alone produced ~660k lines/run in dense MC samples).
-                return kCollinearCurvature; // Curvature is undefined for collinear points
+                // A collinear triple is routine, not exceptional: it is what a
+                // straight (low-curvature or zero-field) track looks like. The caller
+                // handles it through the sentinel, so it is not logged -- the five lines
+                // that used to print here fired once per triple, order 10^5-10^6 lines
+                // in a dense sample.
+                return kNoCurvature;
             }
 
             // Calculate the radius of the circumcircle using the formula:
@@ -83,8 +121,8 @@ class GenericFitSeeder : public FitSeedMaker {
             // const std::vector<Point>& points;
             int numPoints = points.size();
             if (numPoints < 3) {
-                std::cerr << "Not enough points to form a circle." << std::endl;
-                return -1;
+                LOG_DEBUG << "Not enough points to form a circle." << endm;
+                return kNoCurvature;
             }
 
             double totalCurvature = 0.0;
@@ -105,7 +143,10 @@ class GenericFitSeeder : public FitSeedMaker {
                             // printf("Skipping non extreme points \n");
                             continue;
                         }
-                        if (curvature != kCollinearCurvature) {  // Exclude invalid (collinear) combinations
+                        // Exclude the degenerate (collinear) triples. This compared
+                        // against -1 before, which computeSignedCurvature never returns,
+                        // so the sentinel was averaged in as if it were a measurement.
+                        if (curvature != kNoCurvature) {
                             totalCurvature += curvature;
                             ++validCombinations;
                         }
@@ -114,8 +155,8 @@ class GenericFitSeeder : public FitSeedMaker {
             }
 
             if (validCombinations == 0) {
-                std::cerr << "No valid curvature calculations possible." << std::endl;
-                return -1;  // No valid triangles were found
+                LOG_DEBUG << "No valid curvature calculations possible." << endm;
+                return kNoCurvature;  // No valid triangles were found
             }
 
             return totalCurvature / validCombinations;
@@ -125,64 +166,77 @@ class GenericFitSeeder : public FitSeedMaker {
             return (T(0) < val) - (val < T(0));
         }
         virtual void makeSeed(Seed_t seed, TVector3 &posSeed, TVector3 &momSeed, int &q ) {
+            // Fall back before touching seed[1] or seed[2]. min-hits-on-track is a
+            // config value (TrackFitter:...:min-hits-on-track), so a short seed is
+            // reachable, and the two index reads below are not bounds-checked. With no
+            // baseline there is no direction either, so this one is along +z.
+            momSeed.SetXYZ(0, 0, kMaxSeedPt);
+            q = 1;
+            if ( seed.size() < 2 ) {
+                LOG_DEBUG << "GenericFitSeeder::makeSeed: seed has " << seed.size()
+                          << " hits, cannot estimate a direction" << endm;
+                return;
+            }
+
             const double qc = averageCurvature(seed);
             LOG_DEBUG << "GenericFitSeeder::makeSeed::Curvature: " << qc << endm;
             // posSeed.SetXYZ(seed[0]->getX(), seed[0]->getY(), seed[0]->getZ());
-            momSeed.SetXYZ(0,0,10);
-        
-            // const double BStrength = 0.5; // 0.5 T = 5 Gauss
-            // const double C = 0.3 * BStrength; //C depends on the units used for momentum and Bfield (here GeV and Tesla)
-            //AAA fix: comment was wrong — K is in units of GeV·cm/kGauss, B=5 is kGauss (5 kG = 0.5 T), not Gauss.
-            //         Numerically correct: pt = K*B[kG]/kappa[cm^-1] gives GeV/c.
-            //const double K = 0.00029979; // K depends on the units used for Bfield and momentum (here Gauss and GeV)
-            const double K = 0.00029979; // momentum in GeV/c, Bfield in kGauss (B=5 kG = 0.5 T)
-            // qc == -1 means averageCurvature() found no usable (non-collinear) point triple --
-            // e.g. too few points, or a genuinely straight track (guaranteed collinear at B=0).
-            // There is no curvature to convert to pT in that case; fall back to a high-pT
-            // (~straight-track) default instead of dividing by the sentinel, which previously
-            // produced a degenerate ~1.5 MeV seed and crashed downstream field-map lookups
-            // with a NaN assertion (StarMagField::Search).
-            bool curvatureKnown = (qc != -1.0);
-            double pt = curvatureKnown ? fabs((K*5)/qc) : 10.0; // pT from average measured curv
+
+            // qc == kNoCurvature means averageCurvature() found no usable triple: too few
+            // points, or every triple collinear, which is what a genuinely straight track
+            // gives by construction. qc == 0 means the usable triples cancelled exactly.
+            // Neither carries a momentum. The branch is for the charge below -- for pT it
+            // only states the intent, since kNoCurvature divides out to kMaxSeedPt and 0
+            // is capped to it.
+            const bool curvatureKnown = ( qc != kNoCurvature && qc != 0.0 );
+            const double ptRaw = curvatureKnown ? fabs( ( kFieldK * kNominalB ) / qc )
+                                                : kMaxSeedPt;
+            // Cap here rather than leaving it to setupTrack(): any triple flatter than
+            // kNoCurvature -- a real measurement, just an implausible one -- would
+            // otherwise arrive there over the limit and be discarded wholesale.
+            const double pt = ( ptRaw > kMaxSeedPt ) ? kMaxSeedPt : ptRaw;
             LOG_DEBUG << "GenericFitSeeder::makeSeed::pt = " << pt << endm;
-            // set the momentum seed's transverse momentum
-            //AAA fix: this line is dead code — overwritten two lines below by the proper SetXYZ call.
-            //momSeed.SetXYZ(pt/sqrt(2.0),pt/sqrt(2.0),10);
-            // Use disk 0 and disk 2 (outermost pair) for theta/phi estimation.
-            // Using the wider baseline gives a better eta estimate and avoids
-            // the degenerate case where disk 0 and disk 1 rasterize to the
-            // same strip center (Rxy=0 → tan(theta)=0 → pz blows up).
+
+            // Direction from the WIDEST baseline the seed offers. Adjacent hits can
+            // round to the same strip centre, giving Rxy = 0 and tan(theta) = 0; the
+            // outermost pair makes that far less likely and sharpens the eta estimate.
             TVector3 p0 = TVector3(seed[0]->getX(), seed[0]->getY(), seed[0]->getZ());
-            TVector3 p2 = TVector3(seed[2]->getX(), seed[2]->getY(), seed[2]->getZ());
-            double dx = (p2.X() - p0.X());
-            double dy = (p2.Y() - p0.Y());
-            double dz = (p2.Z() - p0.Z());
+            const size_t iFar = ( seed.size() > 2 ) ? 2 : 1;
+            TVector3 pF = TVector3(seed[iFar]->getX(), seed[iFar]->getY(), seed[iFar]->getZ());
+            double dx = (pF.X() - p0.X());
+            double dy = (pF.Y() - p0.Y());
+            double dz = (pF.Z() - p0.Z());
             double phi = TMath::ATan2(dy, dx);
             double Rxy = sqrt(dx * dx + dy * dy);
             double theta = TMath::ATan2(Rxy, dz);
             if (abs(dx) < 1e-6 || abs(dy) < 1e-6){
-                phi = TMath::ATan2( p2.Y(), p2.X() );
+                phi = TMath::ATan2( pF.Y(), pF.X() );
             }
 
             // momSeed.SetPhi(phi);
             // momSeed.SetTheta(theta);
-            // Guard the case noted above (Rxy~0 -> theta~0/pi -> tan(theta)~0): dividing pt by
-            // it blows up to +-inf/NaN, which previously crashed downstream field-map lookups
-            // (StarMagField::Search NaN assertion). Fall back to a fixed high-|pz|, sign matched
-            // to the z-direction of travel, instead of dividing by a near-zero tangent.
-            double tanTheta = tan(theta);
-            double pz = (fabs(tanTheta) > 1e-6) ? (pt / tanTheta) : ((dz >= 0) ? 10.0 : -10.0);
+            // Guard the Rxy ~ 0 case that survives the wider baseline: tan(theta) ~ 0
+            // makes pt/tan(theta) blow up to +-inf, and a NaN reaches the field map,
+            // where StarMagField::Search() asserts. Use a fixed large |pz| instead,
+            // signed by the direction of travel in z.
+            const double tanTheta = tan(theta);
+            const double pz = ( fabs(tanTheta) > 1e-6 ) ? ( pt / tanTheta )
+                                                        : ( (dz >= 0) ? kMaxSeedPt : -kMaxSeedPt );
             momSeed.SetXYZ(pt * cos(phi), pt * sin(phi), pz);
-            
-            // assign charge based on sign of curvature; default to +1 when curvature is unknown
-            // (sgn(-1) would otherwise always return -1, silently biasing every degenerate seed negative)
+
+            // Charge from the sign of the curvature. sgn(kNoCurvature) is -1, so
+            // without the guard every seed with no measurable curvature was declared
+            // negative rather than simply unknown.
             q = curvatureKnown ? sgn<double>(qc) : 1;
-            // The hits only measure the sign of q*Bz: det > 0 -> -1 in
-            // computeSignedCurvature() is the charge for Bz > 0. In a reversed
-            // field every guess was inverted, and the fit does not fully recover
-            // (single e-, pT 0.5, reversed-field MC: 68.1% correct charge -> 76.1%
-            // with this line; 73.8% for the same sample at +field).
-            if ( StarMagField::Instance() && StarMagField::Instance()->GetFactor() < 0 ) q = -q;
+
+            // ...and the curvature is geometry alone: computeSignedCurvature() sees
+            // three (x,y) points and no field, while kNominalB is an unsigned
+            // constant used only for the pt magnitude. Bend direction therefore maps
+            // to charge under an ASSUMED field polarity, and a reversed-field run
+            // gets every measurable seed charge backwards. Only the measured case is
+            // flipped; the fallback above means "unknown", not "positive".
+            if ( curvatureKnown && StarMagField::Instance()
+                 && StarMagField::Instance()->GetFactor() < 0 ) q = -q;
         }
 };
 

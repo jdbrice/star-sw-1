@@ -1,0 +1,110 @@
+PR PLAN -- what is still fcstrk11-only after the bench merge      2026-12-15
+============================================================================
+
+Written after merging bench/fwd-integration-20261207 into akio202607 (branch
+akio202607-bench-merge, 80 conflicts resolved).  The merge took the bench
+wherever fcstrk11 was simply behind, so what remains below is the real
+fcstrk11-only list: fixes that exist in NO pushed branch and in NO open PR.
+
+Every "AMEND" item below was verified against the live branch in fcstrk13 on
+2026-12-15, not inferred:
+
+  fwd-tracker-hit-finding-fixes (#100)   projectToFtt(disk  -> 2 sites
+                                         Perp() < 0.05      -> absent
+                                         TrackFitter '>'    -> 4 sites
+                                         behind star/main   -> 4 commits
+  fwd-tracker-covmat-guard      (#98)    identical on all four counts
+
+----------------------------------------------------------------------------
+1.  DISK INDEX PASSED WHERE A PLANE INDEX IS REQUIRED          AMEND #100
+----------------------------------------------------------------------------
+    FwdTracker.h, addFttHits() and addFstHits().
+
+        mTrackFitter->projectToFtt(disk, gtr.mTrack)   // takes a PLANE index
+        mTrackFitter->projectToFst(disk, gtr.mTrack)   // takes a PLANE index
+
+    createAllFttPlanes() pushes 32 entries (4 stations x 4 quadrants x 2) and
+    createAllFstPlanes() pushes 108 (one per sensor), so disk 0-3 selects four
+    planes of ONE station and disk 0-2 three sensors of ONE disk.  The search
+    projection therefore lands at the wrong z for every disk but the first.
+    fcstrk11 projects to mFttPlanes[disk*4] instead.
+
+    WHY #100: that PR already owns the hit-finding block in this file and is
+    based on main, so the fix needs no new base.  It is also the strongest
+    candidate explanation for "FTT hits never attached on main", which is the
+    bug #100 exists to fix -- shipping #100 without it fixes the gating and
+    leaves the projection wrong.
+
+----------------------------------------------------------------------------
+2.  BLOWN-UP KALMAN STATE IS NOT SKIPPED                       AMEND #100
+----------------------------------------------------------------------------
+    Same hunk, same file.  A degenerate zero-curvature fit reports sigU up to
+    O(1e4) cm, and the search then associates ghost hits ~16 cm off the track.
+    fcstrk11 skips the state when gtr.mMomentum.Perp() < 0.05.
+
+    Goes with item 1 because it guards the same projection.  Two commits on
+    one PR, not two PRs.
+
+----------------------------------------------------------------------------
+3.  BOUNDS GUARDS USE > INSTEAD OF >=                          AMEND #98
+----------------------------------------------------------------------------
+    TrackFitter.h, 4 sites.  index == size() passes the guard and reads one
+    past the end of mFttPlanes / mFstSensorPlanes.  Pre-existing: it is in
+    main, in both branches above, and WAS in the bench.  fcstrk11 already has
+    the >= form.
+
+    WHY #98: that PR is the guards PR (PD covariance, fit status).  A bounds
+    guard is the same class of change and the same file, and #98 is 4 commits
+    from main like #100, so the two amendments do not collide.
+
+----------------------------------------------------------------------------
+4.  FST COVARIANCE USES THE PITCH, NOT THE PITCH OVER SQRT(12)  NEW PR
+----------------------------------------------------------------------------
+    makeFstCovMat()'s defaults are rSize = kFstStripPitchR and phiSize =
+    0.0040906154 -- the pitch ITSELF, used directly as dr and dphi.  So every
+    FST variance built from the defaults is 12x too large and the fit
+    down-weights the FST accordingly.  fcstrk11 passes the hit's own
+    positionError() (which both FST sim makers set to pitch/sqrt(12)) at the
+    StEvent call site; the two remaining call sites still use the defaults.
+
+    NOT an amendment, and NOT to be opened blind: this collides with Xihe's
+    FST covariance fix (2a) and with the open makeFstCovMat question -- fixing
+    the helper rather than the call site changes all three sites at once.
+    Decide WHERE the sqrt(12) belongs before opening anything, and ask Xihe
+    first.  See the covariance note in memory.
+
+----------------------------------------------------------------------------
+5.  CRITERIA-VALUE SAVING IS HARDCODED OFF                     AMEND #100
+----------------------------------------------------------------------------
+    StFwdTrackMaker.cxx: the bench calls setSaveCriteriaValues(false)
+    unconditionally, so the header's mSaveCriteriaValues member and its setter
+    are unreachable.  fcstrk11 passes the member and warns when it is on.
+    Three lines; ride it along on #100 rather than opening a PR for it.
+
+----------------------------------------------------------------------------
+ALREADY UP -- no action
+----------------------------------------------------------------------------
+    Seed charge polarity flip (FitterUtils.h) -- PR #105, branched from
+    star/main, so it sits on the bench's good version of that file.  The merge
+    re-applied it on top of the bench's named-sentinel rewrite.
+
+----------------------------------------------------------------------------
+NOT PR-ABLE, AND WHY
+----------------------------------------------------------------------------
+  * Warm refit + its diverged-state restore.  The bench and main build a fresh
+    genfit::Track for every fit and call processTrack exactly once, so there is
+    no in-place refit for a diverged state to leak out of and the restore has
+    no caller upstream.  The unit that could be PR'd is the FEATURE, and that
+    is gated on the FwdVtx 57 -> 23 A/B nobody has run (todo.txt item 4; the
+    switch is TrackFitter:warmFitFstTightSigma, so the A/B needs no rebuild).
+
+  * FstWedgeAligner's 36 per-wedge phi corrections.  RETIRED 2026-12-15 on
+    akio's call -- it was a test and Xihe's alignment takes over.  Removed from
+    StFwdHitLoader.h, StFwdTrackMaker.h and fwd_afterburner_db_debug.C in the
+    merge; script/computeWedgeCorrection.C stays as the record of the numbers.
+
+  * StFwdClosureMaker's ConstField(0,0,5.0) and the dphi x10 scaling.  Local
+    experiment, never port.
+
+  * The MuDst-load mirror and outer-sensor gap-fix hooks.  Diagnostics, opt-in,
+    default off.  Kept in the merge on the bench's base.

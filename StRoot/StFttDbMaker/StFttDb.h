@@ -13,9 +13,8 @@
 #include "StMaker.h"
 #endif
 #include "StEvent/StEnumerations.h"
-#include <stdint.h>
-#include "TGeoMatrix.h"
 #include "TVector3.h"
+#include <stdint.h>
 #include <map>
 #include <vector>
 #include "StThreeVectorD.hh"
@@ -62,12 +61,13 @@ public:
     uint16_t packVal( int row, int strip ) const;
     void unpackVal( int val, int &row, int &strip ) const;
     void loadHardwareMapFromFile( std::string fn );
-    bool loadStripCenterFromFile( std::string fn );
-    bool loadStripEdgeFromFile( std::string fn );
-    bool loadStripLengthFromFile( std::string fn );
     void loadHardwareMapFromDb( St_fttHardwareMap * );
     void loadDataWindowsFromFile( std::string fn );
     void loadDataWindowsFromDb( St_fttDataWindowsB * );
+
+    // FTT was retired with fixed hardware geometry; strip center/edge/length
+    // tables below are compiled-in constants populated by initStripGeometry().
+    void initStripGeometry();
 
 
     UChar_t plane( StFttRawHit * hit );
@@ -146,7 +146,70 @@ public:
     UChar_t orientation( StFttRawHit * hit );
     UChar_t getOrientation( int rob, int feb, int vmm, int row ) const;
     bool hardwareMap( int rob, int feb, int vmm, int ch, int &row, int &strip, UChar_t &orientation ) const;
+    // Fills the raw hit's mapping and, from the strip tables, its centre, edges
+    // and length -- all in mm, for every orientation. The edges are the PAD
+    // bounds, half a dead gap outside the copper, so neighbouring pads tile
+    // without overlap: the diagonal rows take them from the measured table,
+    // the horizontal and vertical rows from centre -+ stripPitch/2, which is
+    // the same quantity (the two agree exactly on all 152 diagonal strips).
+    // A value of -1 means the strip is not in the map at all.
     bool hardwareMap( StFttRawHit * rawHit ) const;
+
+    // ---- the diagonal strip frame ----
+    // Rows 3 and 4 carry strips at 45 degrees, so a diagonal cluster is measured
+    // in a frame rotated by +45 degrees about the quadrant origin and offset to
+    // the strip-group edge a = D_StripGroupEdge[0]:
+    //
+    //     x = a + (sqrt(2)/2)( xPrime - yPrime )   xPrime = measured coordinate
+    //     y = a + (sqrt(2)/2)( xPrime + yPrime )   yPrime = band offset, +-L/2
+    //
+    // which inverts exactly to
+    //
+    //     xPrime = ( x + y - 2a ) / sqrt(2)
+    //     yPrime = ( y - x ) / sqrt(2)
+    //
+    // mm, like the rest of the strip geometry.
+    //
+    // STATIC because the transform depends only on the static edge constant --
+    // and because StFttSlowSimMaker::computeRowStrip(), one of the three callers,
+    // is itself static and has no StFttDb instance to call through.
+    //
+    // void, not bool: a rotation has no failure mode, and a result that is
+    // always true only invites the question why it is returned.
+    //
+    // The SIGN of yPrime is set by the row and is the CALLER's business, because
+    // the two diagonal orientations use opposite conventions: kFttDiagonalV takes
+    // yPrime > 0 on row 4, kFttDiagonalH on row 3. Verified against
+    // StFttSlowSimMaker::computeRowStrip(), which inverts both the same way.
+    static void diagonalToLocal( double xPrime, double yPrime, double &x, double &y );
+    static void localToDiagonal( double x, double y, double &xPrime, double &yPrime );
+
+    // ---- the g2t volume_id, decoded in one place ----
+    //
+    // A GEANT sTGC hit carries volume_id = 100*station + 10*pentagon + layer,
+    // with station and pentagon 0-based and layer 1 or 2, built by
+    // g2t_stg_volume_id() as station = (numbv(1)-1)/4, plane = MOD(numbv(1)-1,4).
+    // Mind the names: what g2t calls a "plane" is the PENTAGON, and its "station"
+    // is the hundreds digit -- StFttDb's "plane" is that station, not the pentagon.
+    //
+    // Each returns -1 for a volume_id that cannot be decoded, rather than a
+    // plausible number, so a bad one is reported instead of silently naming a real
+    // detector element. There is deliberately no -1 before the divides: for a real
+    // volume_id 10*pentagon + layer never exceeds 32 and so cannot carry into the
+    // hundreds, making the subtraction a no-op on good input while turning bad
+    // input (400, station 4) into a value that passes the range check.
+    //
+    // static, like the diagonal transforms above and for the same reason, plus one
+    // more: StFttFastSimMaker holds no StFttDb at all.
+    static Int_t getStationFromG2TVolumeId( Int_t volumeId );      // 0..nPlane-1
+    static Int_t getLayerFromG2TVolumeId( Int_t volumeId );        // 1 or 2
+    static Int_t getOrientationFromG2TVolumeId( Int_t volumeId );  // kFttVertical / kFttHorizontal
+
+    // The AGML pentagon -> StFttDb quadrant permutation is deliberately NOT here.
+    // fwd-fttdb-tracker-geometry adds quadToPent()/pentToQuad() for it, and splits
+    // the two directions on purpose rather than leaning on {0,3,2,1} being its own
+    // inverse. getQuadFromG2TVolumeId() belongs on top of pentToQuad() once that
+    // lands, so that there is one permutation and not a second spelling of it.
 
     // ---- geometry offsets: from the DB (default) or the original hardcoded numbers ----
     // The X_shift_Quad* / Y_shift_Quad* / idealPlaneZLocations_Quad* statics above are
@@ -168,159 +231,188 @@ public:
     // t2 adds straight to the z locations, which are already cm.
     //
     // Rows are taken in table order, which is what AGML's <Misalign row="N"/> indexes.
-    // ---- survey-table index conventions ---------------------------------
-    // AGML orders the four pentagons of a station A,D,C,B by rotation about z,
-    // StFttDb numbers its quadrants A,B,C,D. Measured from the built geometry,
-    // see script/fttQuadConvention.C. One copy of that permutation lives in
-    // StFttDb.cxx and these are the only ways to reach it.
+    /// Choose where the per-quadrant offsets come from. Call before InitRun.
+    /// \param v true (default) = AGML placeholder plus the Geometry/ftt survey
+    ///          tables; false = the original hardcoded numbers.
+    void setUseDbGeometry( bool v ) { mUseDbGeometry = v; }
+
+    /// Which source was REQUESTED. \sa geometryFromDb for what actually happened.
+    bool useDbGeometry() const      { return mUseDbGeometry; }
+
+    /// True once survey tables have actually been applied. False means the
+    /// hardcoded numbers are in use, either because setUseDbGeometry(false) was
+    /// called or because the tables were missing.
+    bool geometryFromDb() const     { return mGeoFromDb; }
+
+    /// Put the hardcoded offsets back and clear geometryFromDb().
+    void resetGeometryToHardcoded();
+
+    /// Apply the three Geometry/ftt survey tables to the offsets returned by
+    /// xShift(), yShift() and zLoc(). Called by StFttDbMaker::InitRun; there is no
+    /// need to call it directly.
+    /// \param stgcOnTpc      whole-detector placement, 1 row
+    /// \param stationOnStgc  one row per station
+    /// \param pentOnStation  one row per pentagon, indexed 4*station + pent
+    /// \return the number of tables applied, 0 if none were usable
+    int  loadGeometryFromDb( St_Survey *stgcOnTpc, St_Survey *stationOnStgc, St_Survey *pentOnStation );
+    // The values getGloablOffset*() actually uses. Prefer these over the statics, which
+    // are only the placeholder once the DB is in play.
+    /// Effective x offset of a quadrant, in mm. \param quad 0..3 \param plane 0..3
+    // ---- the quadrant <-> pentagon convention, and the one index built on it --
     //
-    // FTT survey rows are POSITIONAL -- row = 4*station + pent, which is what
-    // AGML's <Misalign row="N"/> indexes, and what loadGeometryFromDb() reads.
-    // (The FST is the other way round: its rows are addressed by the Id column,
-    // see StFstDb::sensorSurveyId. A writer that confuses the two produces a
-    // shuffled table that still loads.)
+    // AGML orders the four pentagons of a station A,D,C,B by rotation about z;
+    // StFttDb numbers its quadrants A,B,C,D. The permutation was measured from
+    // the built geometry (script/fttQuadConvention.C). It used to be written out
+    // as a local array wherever it was needed; these four functions are now the
+    // only way to reach it.
     //
-    // WRITING a table needs surveyRow(): a correction for (station, quad) goes
-    // in that row. The reverse pair is for reading a table back and saying
-    // which quadrant a row belongs to.
-    static int  quadToPent( int quad );     // StFttDb A,B,C,D -> AGML pent index
-    static int  pentToQuad( int pent );     // and back
+    // surveyRow() is THREE things at once, and they are the same number:
+    //   - the row AGML's <Misalign row="N"/> indexes, which loadGeometryFromDb reads
+    //   - the AGML chamber number, STFM_<row+1>
+    //   - FwdHit::_genfit_plane_index for an FTT hit, i.e. which of the
+    //     tracker's 16 chamber planes the hit belongs to
+    // Treating them as one index is what lets StFttDb own the chamber geometry.
+    static int  quadToPent( int quad );                       // -> 0..3, or -1
+    static int  pentToQuad( int pent );                       // -> 0..3, or -1
     static int  surveyRow( int station, int quad );            // -> 0..15, or -1
     static bool surveyRowToStationQuad( int row, int &station, int &quad );
 
     /// Centre of one sTGC CHAMBER in global cm, from the DB-driven geometry.
     ///
-    /// `row` is the survey row, 4*station + pent -- which is ALSO the chamber
-    /// number (AGML's STFM_<row+1>) and ALSO the genfit plane index the tracker
-    /// stores in FwdHit::_genfit_plane_index. Those three were separate pieces
-    /// of knowledge in three places; they are one index and this is its owner.
-    /// Use surveyRow(station, quad) to build it and surveyRowToStationQuad() to
-    /// take it apart.
-    ///
     /// The chamber planes are axis-aligned (normal along z), so the tracker
     /// needs only this origin and not a rotation. Returns false on a bad row.
     bool chamberCentre( int row, TVector3 &o ) const;
 
-    void setUseDbGeometry( bool v ) { mUseDbGeometry = v; }
-    bool useDbGeometry() const      { return mUseDbGeometry; }
-    bool geometryFromDb() const     { return mGeoFromDb; }   // a DB load actually happened
-    void resetGeometryToHardcoded();
-    int  loadGeometryFromDb( St_Survey *stgcOnTpc, St_Survey *stationOnStgc, St_Survey *pentOnStation );
-    // The values getGloablOffset*() actually uses. Prefer these over the statics, which
-    // are only the placeholder once the DB is in play.
-    /// GEANT g2t volume_id -> StFttDb numbering, in one place so the slow
-    /// simulator and reconstruction cannot drift. volume_id is
-    /// 100*station + 10*pentagon + layer; all four return -1 for an id the
-    /// sTGC geometry cannot produce. See StFttDb.cxx for the measured
-    /// AGML-pentagon -> quadrant permutation.
-    Int_t getStationFromG2TVolumeId( Int_t volumeId ) const;      ///< station 0-3, StFttDb's "plane"
-    Int_t getQuadFromG2TVolumeId( Int_t volumeId ) const;         ///< quadrant 0-3 in A,B,C,D order
-    Int_t getLayerFromG2TVolumeId( Int_t volumeId ) const;        ///< 1 or 2, the two gas layers
-    Int_t getOrientationFromG2TVolumeId( Int_t volumeId ) const;  ///< kFttVertical or kFttHorizontal
+    // ---- WRITING an alignment table ---------------------------------------
+    // The FST twin of these lives in StFstDb and is deliberately separate, not
+    // shared: what differs between the two is not the arithmetic but the
+    // CONVENTIONS, and those are exactly what must be stated per subsystem.
+    // FTT rows are POSITIONAL (row = 4*station + pent, no Id column), there are
+    // three tables with three different row counts, and the namespace is
+    // Geometry/ftt, and the Id column is ONE-BASED and really is read -- see the
+    // note on writeSurveyTableRT. StRoot/StFttDbMaker/macro/Geometry/writeFttAlignment.C is a
+    // thin CINT front end over these -- so an alignment fitter can link this
+    // library and emit the table directly, with no intermediate text file.
 
-    // ---- which of the two gas foils a measurement is on ------------------------
-    // StgmGeo1.xml places TWO gas volumes (STMG) inside each pentagon (STFM), at
+    /// Rows in one of the three sTGC survey tables: 1 for stgcOnTpc, 4 for
+    /// stationOnStgc, 16 for pentOnStation. -1 for a name that is none of them.
+    /// A writer that gets this wrong produces a table that LOADS and is applied
+    /// to the wrong elements, so it is checked rather than passed in.
+    static int     surveyTableRows( const char *tableName );
+
+    /// Where an iteration of a table belongs on disk, in St_db_Maker's
+    /// <table>.<yyyymmdd>.<hhmmss>.C naming. The DAY in beginDate is the lane
+    /// and the SECONDS field is the iteration; see macro/Geometry/README.
+    /// Iterations start at 1 because the alignment day's 00:00:00 is left
+    /// deliberately EMPTY, so that an sdt naming just that date resolves to the
+    /// baseline rather than to an alignment.
+    static TString surveyFileName( const char *dir, const char *tableName,
+                                   int beginDate, int iteration );
+
+    /// Loose sanity check on six-parameter rows: catches a unit mistake (mm for
+    /// cm, mrad or degrees for rad) and a non-finite value, not a real
+    /// misalignment. Returns false if anything fails, and then nothing is
+    /// written.
+    ///
+    /// UNITS, because this is the one that bites: the Survey translations are
+    /// CENTIMETRES, like every other STAR Survey table. The millimetres in this
+    /// class are on the other side of loadGeometryFromDb()'s scaling -- they are
+    /// the LOCAL HIT coordinate, not the table. Nothing in this writer is in mm.
+    static bool    checkSurveyPars( const char *tableName, int nRows,
+                                    const double *par );
+
+    /// Emit a loadable Survey table from six parameters per row:
+    /// (du, dv, dw) in CENTIMETRES and (alpha, beta, gamma) in RADIANS, flat,
+    /// 6*nRows, in ROW order -- which for these tables is POSITION order,
+    /// row = 4*station + pent. Use surveyRow(station, quad) to build it.
+    ///
+    /// The emitted Id column is row + 1, because fttGeometry_db.C stores each
+    /// row under its own Id as the elementID and Geometry_ftt's element lists
+    /// are PentIDs 1-16 and StationIDs 1-4. Zero-basing it would store every
+    /// row one off, with elementID 0 invisible to every read and the last
+    /// element missing -- and we hold INSERT but not DELETE on that database,
+    /// so it could not be undone. Every file already in macro/Geometry/ftt
+    /// numbers from 1.
+    /// sig is optional, flat 6*nRows; 0 writes zeros and says so in the file,
+    /// and zero means UNKNOWN rather than perfectly known.
+    static bool    writeSurveyTableC( const char *fileName, const char *tableName,
+                                      int nRows, const double *par,
+                                      const double *sig = 0,
+                                      const char *provenance = "" );
+
+    /// The same emitter entered with a ROTATION MATRIX instead of six
+    /// parameters, for a table that is a COMPOSITION rather than a fresh fit.
+    /// The entries in this lane are ABSOLUTE, not cumulative: loadGeometryFromDb()
+    /// uses each table once, as one factor of
+    ///     stgcOnTpc * stationOnStgc[station] * pentOnStation[4*station+pent]
+    /// so iteration N's row REPLACES iteration N-1's outright. A fit made on a
+    /// geometry that already had iteration N-1 loaded produces a DELTA, and the
+    /// row to write is the composition, not the delta.
+    /// rot : flat, 9*nRows, ROW-major per row (r00 r01 r02 r10 ... r22)
+    /// tr  : flat, 3*nRows (t0 t1 t2), CENTIMETRES
+    /// parForComment : optional 6*nRows, only to print the angles in a trailing
+    ///                 comment; pass 0 when the row did not come from angles.
+    static bool    writeSurveyTableRT( const char *fileName, const char *tableName,
+                                       int nRows, const double *rot, const double *tr,
+                                       const double *sig = 0,
+                                       const char *provenance = "",
+                                       const double *parForComment = 0 );
+
+    double xShift( int quad, int plane ) const { return mXShift[quad][plane]; }
+    /// Effective y offset of a quadrant, in mm. \param quad 0..3 \param plane 0..3
+    double yShift( int quad, int plane ) const { return mYShift[quad][plane]; }
+    /// Effective z position of a quadrant, in cm. \param quad 0..3 \param plane 0..3
+    double zLoc  ( int quad, int plane ) const { return mZLoc  [quad][plane]; }
+
+    // ---- which of the pentagon's two gas foils a measurement is on -----------
+    // zLoc() above is the pentagon CENTRE. The sensitive volume is not there:
+    // StgmGeo1.xml stacks each STFM pentagon as
+    //     PCB - Gas - PCB - Honeycomb - PCB - Gas - PCB
+    // and places the two STMG gas volumes at
     //     z = -+( PENT_hcdz/2 + PENT_dz + PENT_gdz/2 ) = -+0.5841 cm
-    // about the pentagon centre, i.e. 1.1682 cm apart, with PENT_dz = 0.1593,
-    // PENT_gdz = 2*PENT_dz and PENT_hcdz = PENT_dz/0.3. The stack is
-    // PCB-Gas-PCB-Honeycomb-PCB-Gas-PCB.
+    // (PENT_dz = 0.1593, PENT_gdz = 2*PENT_dz, PENT_hcdz = PENT_dz/0.3), so the
+    // foils are 1.1682 cm apart and NEITHER is at the centre.
     //
-    // Every StFttPoint is built from ONE cluster (StFttClusterPointMaker makes a
-    // point per X cluster and a point per Y cluster; it does not combine them), so
-    // every point sits on a definite foil and has a definite z. Before this was
-    // put in, all of them were given the pentagon centre instead, which is 0.5841
-    // cm from where the measurement was actually made -- 0 of 27056 points in a
-    // 2000-event closure run landed within 1.5 mm of the right z.
+    // A point built from a single cluster therefore has a definite z, and
+    // orientation says which foil it is: the diagonal strips are a second strip
+    // layer etched on the SAME foil as the primary ones of the same sense (see
+    // StFttSlowSimMaker.cxx, "Vertical+DiagonalV ... Horizontal+DiagonalH"), so
+    //     kFttVertical,   kFttDiagonalV -> +0.5841
+    //     kFttHorizontal, kFttDiagonalH -> -0.5841
+    // Measured against g2t over all 16 (station, quadrant) cells; see the commit
+    // message for the closure numbers.
+    static double foilZOffset;                               ///< cm, half the foil separation
+    /// Signed z of the foil an orientation is read out on, in cm, relative to the
+    /// pentagon centre. 0 for kFttUnknownOrientation or anything out of range, so
+    /// a caller with no orientation to offer keeps the old centre-plane answer.
+    static double orientationZOffset( UChar_t orientation );
+
+    // ---- quadrant-local -> global: UNITS ARE MIXED, and deliberately so ------
+    // Both functions return a translation (dx,dy,dz) and a reflection (sx,sy,sz),
+    // with sx,sy,sz in {+1,-1}. The translation is NOT in one unit:
     //
-    // The diagonal strips are a second strip layer etched on the SAME foil as the
-    // primary one, so orientation fixes the foil:
-    //     kFttVertical,   kFttDiagonalV -> layer 2 -> +0.5841
-    //     kFttHorizontal, kFttDiagonalH -> layer 1 -> -0.5841
-    // Measured per (station, quadrant, layer) over all 16 cells with
-    // script/zOffsetMap.C: layer 1 at -0.584, layer 2 at +0.584, no station or
-    // quadrant dependence.
-    static double foilZOffset;                            ///< cm, half the foil separation
-    static double layerZOffset( int layer );              ///< layer 1-2 -> -+foilZOffset, 0 if out of range
-    static double orientationZOffset( UChar_t orientation ); ///< same, keyed by orientation
-    static Int_t  layerFromOrientation( UChar_t orientation ); ///< 1, 2, or -1
-
-    double xShift( int quad, int plane ) const { return mXShift[quad][plane]; }  // mm
-    double yShift( int quad, int plane ) const { return mYShift[quad][plane]; }  // mm
-    double zLoc  ( int quad, int plane ) const { return mZLoc  [quad][plane]; }  // cm
-
+    //     dx, dy : MILLIMETRES, from X_shift_Quad* / Y_shift_Quad*
+    //     dz     : CENTIMETRES, from idealPlaneZLocations_Quad*
+    //
+    // That is not a choice we made here: every quadrant-local x/y in the FTT
+    // chain is in mm (StFttDb's strip map, StFttCluster::x(), StFttPoint::x()/y())
+    // while every z in STAR is in cm, so dx,dy match what they are added to and
+    // dz matches what it is added to. The mix only becomes a trap at the point
+    // where the three are packed into one global vector, because
+    // StFttPoint::xyz() is documented as cm.
+    //
+    // A CALLER MUST THEREFORE SCALE x AND y, NOT z:
+    //
+    //     global.set( ((x*sx)+dx)/10.0, ((y*sy)+dy)/10.0, z+dz );   // cm
+    //
+    // and must scale any covariance built from mm lengths by 1/100, since
+    // variance goes as length squared.
     void getGloablOffset( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz );
-    // orientation defaults to kFttUnknownOrientation, which adds NO foil offset, so
-    // a caller that only wants the x/y reflection (the slow sim, going global->local)
-    // is unaffected. Pass a real orientation to get the z of the foil that
-    // measurement was made on.
+    /// \param orientation which gas foil the measurement is on; defaults to
+    /// kFttUnknownOrientation, which adds no foil offset, so a caller that wants
+    /// only the x/y reflection (the slow sim, going global->local) is unaffected.
     void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz,
                                        UChar_t orientation = kFttUnknownOrientation );
-
-    /// Quadrant-local -> global STAR position, in cm: the whole transform, once.
-    ///
-    /// Prefer this to calling getGloablOffset() and doing the arithmetic. It is the
-    /// same expression the comment above prescribes, in the one place that owns the
-    /// geometry, so a caller cannot get the unit scaling or the order of the
-    /// reflection wrong -- and the order matters: dx,dy are already expressed in the
-    /// reflected (global) frame, so reflecting the SUM displaces the quadrant by
-    /// 2*|d|, which is up to 21 cm.
-    ///
-    /// \param point a point carrying its own plane, quadrant and local x,y in mm
-    /// \return global position in cm; (0,0,0) for a null point
-    StThreeVectorD getGlobal( const StFttPoint *point );
-
-    /// The same transform for a caller that has no StFttPoint.
-    /// \param xLocal,yLocal quadrant-local, in MILLIMETRES
-    /// \param zLocal in CENTIMETRES, normally 0 -- the global z comes from the geometry
-    StThreeVectorD getGlobal( UChar_t plane, UChar_t quad, double xLocal, double yLocal, double zLocal = 0.0 );
-
-    // ---- quadrant local <-> global, as a real transform ------------------------
-    // getGloablOffset_ClusterPoint() returns (d,s) pairs with s = +-1, i.e. a
-    // translation and axis REFLECTIONS. AGML rotates the four pentagons instead:
-    // with quad->pent {0,3,2,1}, quadrant A gets the identity and C gets 180
-    // degrees -- those two happen to agree with the reflections -- while B gets
-    // -90 and D gets +90, which a single-axis reflection cannot reproduce. That
-    // is why StFttDb and the built geometry agree exactly in quadrants A and C
-    // and differ by ~140-200 mm in B and D.
-    //
-    // These matrices carry the rotation properly and compose the survey levels as
-    // matrix PRODUCTS rather than by adding translations, so a survey row with a
-    // real rotation, or a new level such as TpcPosition, is one more factor
-    // instead of a re-derivation. Units are cm, as TGeo uses.
-    const TGeoHMatrix& quadToGlobal( int quad, int plane ) const;
-    bool localToGlobal( UChar_t plane, UChar_t quad, const double l[3], double g[3] ) const;
-    bool globalToLocal( UChar_t plane, UChar_t quad, const double g[3], double l[3] ) const;
-    // Rebuild the matrices from the current offsets. Called by the loaders; public
-    // so a test can force it after poking the shifts.
-    void buildQuadMatrices();
-
-    // ---- AGML quadrant-local <-> StFttDb quadrant-local ------------------------
-    // The simulation reports a hit in AGML's quadrant-local frame (g2t_fts_hit's
-    // xlocal, which is STMG-local: STMG sits at x=0,y=0 inside STFM, so its x,y
-    // ARE the pentagon's). StFttDb's local frame is a different one -- different
-    // origin AND different handedness, because AGML rotates the four pentagons
-    // while StFttDb reflects them. Neither is wrong; they are two conventions,
-    // and this is the bridge between them.
-    //
-    // Composing StFttDb's reflection S = diag(sx,sy) with AGML's pentagon
-    // rotation R gives T = S^-1 R, which works out to
-    //     quad A  S=diag( 1, 1)  R=identity   ->  T = identity
-    //     quad B  S=diag( 1,-1)  R=rot(-90)   ->  T = (x,y) -> (y,x)
-    //     quad C  S=diag(-1,-1)  R=rot(180)   ->  T = identity
-    //     quad D  S=diag(-1, 1)  R=rot(+90)   ->  T = (x,y) -> (y,x)
-    // i.e. a pure frame rotation with NO translation -- measured as exactly 0 in
-    // all 16 (quadrant, station) at sdt20211112.000001, and that is only true
-    // when both sides were built from the same survey tables. In hardcoded mode
-    // the two origins are 8-48 mm apart, so this REQUIRES geometryFromDb() and
-    // refuses otherwise rather than returning a quietly wrong point.
-    //
-    // The map is its own inverse, so the same call converts either way; the
-    // second name exists only so the calling code reads correctly.
-    // Units are whatever the caller uses -- this rotates, it does not rescale,
-    // so do not mix the cm of quadToGlobal() with the mm of getGloablOffset().
-    bool agmlQuadLocalToDbLocal( UChar_t plane, UChar_t quad, const double a[3], double d[3] ) const;
-    bool dbLocalToAgmlQuadLocal( UChar_t plane, UChar_t quad, const double d[3], double a[3] ) const
-        { return agmlQuadLocalToDbLocal( plane, quad, d, a ); }
     // ---- strip geometry: where a strip physically is, in quadrant-local mm ----
     // The four orientations are two strip layers on each of two foils, running at
     // 45 degrees to each other, so an X strip and a U strip either cross inside the
@@ -394,6 +486,23 @@ public:
                       int rowB, int stripB, UChar_t orientB,
                       double &crossX, double &crossY, double tolerance = 0.0 ) const;
 
+    /// Quadrant-local -> global STAR position, in cm: the whole transform, once.
+    ///
+    /// Prefer this to calling getGloablOffset() and doing the arithmetic. It is the
+    /// same expression the comment above prescribes, in the one place that owns the
+    /// geometry, so a caller cannot get the unit scaling or the order of the
+    /// reflection wrong -- and the order matters: dx,dy are already expressed in the
+    /// reflected (global) frame, so reflecting the SUM displaces the quadrant by
+    /// 2*|d|, which is up to 21 cm.
+    ///
+    /// \param point a point carrying its own plane, quadrant and local x,y in mm
+    /// \return global position in cm; (0,0,0) for a null point
+    StThreeVectorD getGlobal( const StFttPoint *point );
+
+    /// The same transform for a caller that has no StFttPoint.
+    /// \param xLocal,yLocal quadrant-local, in MILLIMETRES
+    /// \param zLocal in CENTIMETRES, normally 0 -- the global z comes from the geometry
+    StThreeVectorD getGlobal( UChar_t plane, UChar_t quad, double xLocal, double yLocal, double zLocal = 0.0 );
     // The inverse of hardwareMap(): which channel reads a given strip. Note that
     // (row,strip) is AMBIGUOUS on its own -- the same pair exists once per
     // orientation in the real map (H and V, or DiagonalH and DiagonalV on rows
@@ -425,23 +534,37 @@ public:
     // entry. Hence the RUN STAMP written by script/fttDataWindow_db.C into the spare
     // slot 384 (uuid -1, min = run/10000, max = run%10000), and anchors are used only
     // when StFttDbMaker has confirmed stamp == run being reconstructed.
+    /// Run number the loaded data-window entry was measured for, -1 if the entry
+    /// carries no stamp (the legacy global entry).
     int  dataWindowStampRun() const            { return mDwStampRun; }
+
+    /// Declare whether the loaded anchors may be used. Set by StFttDbMaker once it
+    /// has compared dataWindowStampRun() with the run being reconstructed; do not
+    /// call it from anywhere else.
     void setDataWindowAnchorsValid( bool v )   { mDwAnchorsValid = v; }
+
+    /// True if getAnchor() can return a stored anchor for this run.
     bool dataWindowAnchorsValid() const        { return mDwAnchorsValid; }
     // true, with the anchor, only if anchors are validated for this run AND this VMM
     // has one (anchor -1 in the table = no usable calibration for that VMM)
+    /// Stored dbcid anchor for a hit's VMM.
+    /// \param hit     the raw hit, used only for its VMM id
+    /// \param anchor  set to the stored anchor on success, untouched otherwise
+    /// \return true only if the anchors are valid for this run AND this VMM has one;
+    ///         false means the caller must derive the anchor itself.
     bool getAnchor( StFttRawHit * hit, Short_t &anchor );
     // Forget any previously loaded windows/anchors/stamp. Called before every load so a
     // run whose fetch fails cannot silently keep the previous run's entry.
+    /// Forget the loaded windows, anchors and stamp. Called before every load so a
+    /// failed one cannot leave the previous run's values in place.
     void clearDataWindows() { dwMap.clear(); mDwStampRun = -1; mDwAnchorsValid = false; mDwFallbackWarned = false; }
 
  private:
-  bool   mUseDbGeometry = true;          //! true = placeholder + DB survey tables (default)
-  bool   mGeoFromDb     = false;         //! set once a DB load has actually been applied
-  double mXShift[nQuadPerPlane][nPlane]; //! mm, effective per quadrant/plane
-  double mYShift[nQuadPerPlane][nPlane]; //! mm
-  double mZLoc  [nQuadPerPlane][nPlane];
-    TGeoHMatrix mQuadToGlobal[nQuadPerPlane][nPlane];   //! quadrant local -> global //! cm
+  bool   mUseDbGeometry = true;          //!< requested source, \sa setUseDbGeometry
+  bool   mGeoFromDb     = false;         //!< true once survey tables were applied
+  double mXShift[nQuadPerPlane][nPlane]; //!< effective x offset per [quad][plane], mm
+  double mYShift[nQuadPerPlane][nPlane]; //!< effective y offset per [quad][plane], mm
+  double mZLoc  [nQuadPerPlane][nPlane]; //!< effective z position per [quad][plane], cm
 
   int   mDbAccess=1;                     //! enable(1) or disabe(0) DB access
   int   mRun=0;                          //! run#
@@ -460,14 +583,14 @@ public:
   TimeCutMode mTimeCutMode = CalibratedBunchCrossingMode;
   int mTimeCutLow  = -65;
   int mTimeCutHigh = 100;
-  bool mDwFallbackWarned = false;  //! warn once per load, not once per hit
+  bool mDwFallbackWarned = false;  //!< getTimeCut() has already warned about a missing entry
 
   std :: map< uint16_t , uint16_t > mMap;
-  std :: map< uint16_t , std::vector<uint16_t> > rMap; // reverse map -- a given (row,strip) has one channel per orientation (H and V both exist at the same row/strip in the real hardware map), so this must hold all of them, not just the last one loaded
+  std :: map< uint16_t , std::vector<uint16_t> > rMap; // reverse map -- a given (row,strip) has one channel per orientation (H and V both exist at the same row/strip in the real hardware map, confirmed by scanning the forward map), so this must hold all of them, not just the last one loaded
   //  data windows map
   std :: map< uint16_t , FttDataWindow > dwMap;
-  int  mDwStampRun = -1;          //! run stamped into the loaded data-window entry, -1 = unstamped
-  bool mDwAnchorsValid = false;   //! set by StFttDbMaker only when the stamp matches the run
+  int  mDwStampRun = -1;          //!< run the loaded entry was measured for, -1 = unstamped
+  bool mDwAnchorsValid = false;   //!< anchors may be used, \sa setDataWindowAnchorsValid
   std :: map< int , Float_t > scMapXY; // strip center map 
   std :: map< int , Float_t > scMapDiag; // strip center map 
   std :: map< int , Float_t > slMapRow1; // strip length map Row1

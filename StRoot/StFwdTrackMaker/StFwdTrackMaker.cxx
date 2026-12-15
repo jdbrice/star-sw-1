@@ -54,6 +54,7 @@
 
 #include "StRoot/StEpdUtil/StEpdGeom.h"
 #include "StFcsDbMaker/StFcsDb.h"
+#include "StFstDbMaker/StFstDb.h"
 #include "StFstUtil/StFstCollection.h"
 
 #include "StEvent/StFwdTrack.h"
@@ -67,10 +68,21 @@
 
 #include <cstdlib>
 
-// #define LOG_DEBUG if(false) std::cerr
-// #define LOG_INFO if(false) std::cerr
-
 #include "StFwdTrackMaker/StFwdTrackMaker.h"
+#include "StFttDbMaker/StFttDb.h"
+
+bool StFwdTrackMaker::mDebug = false; // initialize static member variable
+// Per-file gating of STAR logging macros via mDebug. Bypasses a leak in the
+// log4cxx pipeline (~312 B per LOG_INFO call). When mDebug==false the entire
+// LOG expression is skipped at the AST level — no allocation, no leak.
+// Affects only this translation unit. The `if (!mDebug) {} else` form guards
+// against dangling-else attaching to a caller's `if`. LOG_WARN is left
+// ungated so warnings are always emitted.
+#undef  LOG_INFO
+#undef  LOG_DEBUG
+#define LOG_INFO  if (!StFwdTrackMaker::mDebug) {} else LOGGERMESSAGE(Info)
+#define LOG_DEBUG if (!StFwdTrackMaker::mDebug) {} else LOGGERMESSAGE(Debug)
+
 #include "StFwdTrackMaker/include/Tracker/FwdHit.h"
 #include "StFwdTrackMaker/include/Tracker/FwdTracker.h"
 #include "StFwdTrackMaker/include/Tracker/TrackFitter.h"
@@ -172,8 +184,7 @@ class ForwardTracker : public ForwardTrackMaker {
         }
         mTrackFitter = new TrackFitter(mConfig, geoCache);
         // Before setup(): setup() builds the FTT chamber planes and takes their
-        // origins from StFttDb. setFttDb() on the tracker has already run by
-        // here (StFwdTrackMaker::InitRun), so mFttDb is available.
+        // origins from StFttDb.
         mTrackFitter->setFttDb( mFttDb );
         mTrackFitter->setup();
 
@@ -294,20 +305,19 @@ int StFwdTrackMaker::Init() {
     mForwardTracker = std::shared_ptr<ForwardTracker>(new ForwardTracker( ));
     mForwardTracker->setConfig(mFwdConfig);
     // The chain's StFttDb, registered by StFttDbMaker as AddData(mFttDb,".const").
-    // Without it the tracker falls back to StFttDb's hardcoded statics, which are
-    // the wrong quadrant boundaries whenever the DB geometry is enabled.
+    // It owns the FTT chamber geometry the tracker builds its planes from; without
+    // it the plane build falls back to the TGeo cache and says so.
     //
     // dynamic_cast, not static_cast: the name is a string and a wrong one would
-    // otherwise be a silent bad pointer.  Same reasoning as
+    // otherwise be a silent bad pointer. Same reasoning as
     // StFttClusterPointMaker::Make().
     //
     // The OBJECT exists this early -- StFttDbMaker's constructor does
-    // AddData(new StFttDb("fttDb")) -- but its GEOMETRY does not.  That arrives
-    // in StFttDbMaker::InitRun(), which is why InitRun() below rebuilds the
-    // detector planes.
+    // AddData(new StFttDb("fttDb")) -- but its GEOMETRY does not. That arrives in
+    // StFttDbMaker::InitRun(), which is why InitRun() below exists.
     StFttDb *fttDb = dynamic_cast<StFttDb*>( GetDataSet("fttDb") );
-    if ( !fttDb ) LOG_WARN << "StFwdTrackMaker: no fttDb dataset; the FTT quadrant "
-                           << "split will use StFttDb's hardcoded offsets" << endm;
+    if ( !fttDb ) LOG_WARN << "StFwdTrackMaker: no fttDb dataset; the FTT chamber "
+                           << "planes will come from the TGeo cache" << endm;
     mForwardTracker->setFttDb( fttDb );
 
     // Off in production; setSaveCriteriaValues(true) turns it on for tuning.
@@ -323,36 +333,69 @@ int StFwdTrackMaker::Init() {
     // Setup the mFwdHitLoader
 
 
+    // FST disk z from StFstDb, which owns it. No geometry navigation and no
+    // fallback array: diskNominalZ is a constant of the detector, the same three
+    // numbers FstmGeoSM.xml carries, and it does not depend on which FST
+    // geometry variant happens to be loaded. The per-SENSOR z that a
+    // measurement needs is in the GenFit planes, from the survey matrices; this
+    // list is the per-disk one the seeding and projection use.
+    mFstZ.clear();
+    for ( int disk = 1; disk <= kFstNumDisk; disk++ )
+        mFstZ.push_back( StFstDb::diskNominalZ( disk ) );
+
     // geometry should be available from here (mForwardTracker will initialize cache if needed)
     if (gGeoManager) {
         FwdGeomUtils fwdGeoUtils( gGeoManager );
-        // get the z-locations from geometry model and fallback to the defaults
-        auto fstZ = fwdGeoUtils.fstZ( {151.750000, 165.248001, 178.781006} );
-        mFstZFromGeom.assign( fstZ.begin(), fstZ.end() );
+        // PRE-RUN PLACEHOLDER ONLY. StFttDbMaker::InitRun() has not run yet,
+        // so the DB geometry is not available here and the best we can do is
+        // the TGeo cache, or these literals if even that is missing. InitRun()
+        // below replaces both with the z the planes were actually built on.
+        //
+        // The literals are legacy nominal and are ~16-31 cm from where the
+        // chambers really are, so taking them silently is worth a line in the
+        // log: without a cache this is what the projections would have used
+        // for the whole job before InitRun() existed.
         auto fttZ = fwdGeoUtils.fttZ( {280.904999, 303.704987, 326.605011, 349.404999} );
         mFttZFromGeom.assign( fttZ.begin(), fttZ.end() );
+        if ( fwdGeoUtils.fttZ(0) <= 1.0 )
+            LOG_WARN << "StFwdTrackMaker::Init: the geometry has no sTGC chambers, so the "
+                     << "FTT projection z fall back to the hardcoded nominal "
+                     << "(280.9/303.7/326.6/349.4). InitRun() will replace them from the "
+                     << "DB-built planes; if you see projections at those values later, "
+                     << "InitRun did not run." << endm;
     }
     return kStOK;
 };
 
+/**
+ * Rebuild the detector planes now that this run's DB geometry is loaded.
+ *
+ * Init() above runs at chain init, and StMaker calls EVERY maker's Init()
+ * before ANY maker's InitRun(). So when TrackFitter::setup() built the planes:
+ *
+ *   StFstDb's survey matrices did not exist -- mgRotList is created by
+ *   StFstDbMaker::InitRun() -> StFstDb::setGeoHMatrices() -- so all 108 FST
+ *   sensor planes were built at the origin.
+ *
+ *   StFttDb still held resetGeometryToHardcoded()'s legacy constants, replaced
+ *   only by StFttDbMaker::InitRun() -> loadGeometryFromDb(), so the 16 FTT
+ *   chamber planes were pinned to those and the TGeo cross-check compared the
+ *   hardcoded table against a cache built from the same nominal numbers --
+ *   agreement by construction, and worthless.
+ *
+ * Rebuilding here fixes both, and because InitRun() is called again on a run
+ * change, the planes follow the DB instead of freezing on the first run.
+ *
+ * This REQUIRES StFttDbMaker and StFstDbMaker to sit ahead of StFwdTrackMaker
+ * in the chain, which is how bfc builds it. If they do not, the plane build
+ * says so rather than going quiet.
+ */
 int StFwdTrackMaker::InitRun( int runNumber ) {
     if ( !mForwardTracker ) {
         LOG_ERROR << "StFwdTrackMaker::InitRun: no tracker; Init() did not run" << endm;
         return kStErr;
     }
 
-    // Rebuild the detector planes now that this run's DB geometry is loaded.
-    // Init() above runs at chain init, and StMaker calls EVERY maker's Init()
-    // before ANY maker's InitRun(), so when TrackFitter::setup() built the FTT
-    // chamber planes StFttDb still held resetGeometryToHardcoded()'s legacy
-    // constants -- the planes were pinned to those, never followed the survey
-    // or an alignment iteration, and the TGeo cross-check compared the
-    // hardcoded table against a cache built from the same nominal numbers.
-    //
-    // This REQUIRES StFttDbMaker to sit ahead of StFwdTrackMaker in the chain,
-    // which is how bfc builds it.  If it does not, the plane build says so
-    // rather than going quiet.
-    //
     // Re-fetch rather than trusting the Init() pointer: the dataset is owned by
     // StFttDbMaker, and re-asking is free.
     StFttDb *fttDb = dynamic_cast<StFttDb*>( GetDataSet("fttDb") );
@@ -379,11 +422,40 @@ int StFwdTrackMaker::InitRun( int runNumber ) {
             LOG_WARN << "setUseBeamlineFromDB requested but StFcsDb not available in InitRun" << endm;
         }
     }
+    // THE PROJECTION SLOTS MUST USE THE PLANES' OWN z. makeStFwdTrack()
+    // projects each track to mFttZFromGeom, and Init() could only fill that
+    // from the TGeo cache or a hardcoded literal, because StFttDbMaker's
+    // InitRun() had not run yet. The planes have just been rebuilt from the
+    // database, so anything else here is a second opinion about the same
+    // chambers -- and a wrong one: with no cache the literals sit 31.4, 26.2,
+    // 21.0 and 16.0 cm from the DB z, with nothing in the log to say so.
+    // Taking them from the planes makes the two agree by construction rather
+    // than by coincidence.
+    const std::vector<double> zFttPlanes = mForwardTracker->fttStationZ();
+    if ( zFttPlanes.size() == 4 ) {
+        bool zMoved = ( mFttZFromGeom.size() != 4 );
+        for ( size_t iZ = 0; !zMoved && iZ < 4; iZ++ )
+            if ( fabs( mFttZFromGeom[iZ] - zFttPlanes[iZ] ) > 1e-4 ) zMoved = true;
+        if ( zMoved ) {
+            LOG_INFO << "StFwdTrackMaker::InitRun: FTT projection z now follow the planes:";
+            for ( size_t iZ = 0; iZ < 4; iZ++ )
+                LOG_INFO << " station " << iZ << " "
+                         << ( mFttZFromGeom.size() == 4 ? mFttZFromGeom[iZ] : 0.0 )
+                         << " -> " << zFttPlanes[iZ];
+            LOG_INFO << endm;
+        }
+        mFttZFromGeom.assign( zFttPlanes.begin(), zFttPlanes.end() );
+    } else {
+        LOG_WARN << "StFwdTrackMaker::InitRun: the FTT planes are not built (expected 4 "
+                 << "stations, got " << zFttPlanes.size() << "), so the projection z stay "
+                 << "as Init() left them and may not match the planes the fit uses" << endm;
+    }
+
     return StMaker::InitRun( runNumber );
 }
 
-EventStats StFwdTrackMaker::GetEventStats() {
-    return mForwardTracker->getEventStats();
+EventStats StFwdTrackMaker::GetEventStats() { 
+    return mForwardTracker->getEventStats(); 
 }
 
 /**
@@ -579,6 +651,19 @@ int StFwdTrackMaker::Make() {
         LOG_WARN << "No FCS DB found, cannot load FCS hits" << endm;
     }
 
+    // The measured beamline, for the beamline constraint and the BLC vertex.
+    // StFcsDb reads Calibrations/rhic/vertexSeed; without it the tracker keeps its
+    // nominal (0,0) line along z, which is also the MC convention. Set per event
+    // because that is where the DB pointer is available; the value changes per run.
+    if ( mFcsDb && mUseBeamlineFromDB ) {
+        mForwardTracker->setBeamline( mFcsDb->getBeamlineX(),    mFcsDb->getBeamlineY(),
+                                      mFcsDb->getBeamlineDxDz(), mFcsDb->getBeamlineDyDz() );
+        LOG_DEBUG << "DB beamline: x0=" << mFcsDb->getBeamlineX()
+                  << " y0=" << mFcsDb->getBeamlineY()
+                  << " dxdz=" << mFcsDb->getBeamlineDxDz()
+                  << " dydz=" << mFcsDb->getBeamlineDyDz() << endm;
+    }
+
     /**********************************************************************/
     // get the primary vertex for use with FWD tracking
     mFwdVertexSource = StFwdTrackMaker::kFwdVertexSourceUnknown;
@@ -692,12 +777,13 @@ int StFwdTrackMaker::Make() {
     /**********************************************************************/
     
     /**********************************************************************/
-    // Extract FCS ECAL clusters for FCSTRK (trkType=5) fitting
+    // ECAL clusters for the FCS-constrained track type, which is off by default.
+    // Positions come from StFcsDb so that the tracker never sees column/row.
     {
         std::vector<ForwardTrackMaker::FcsCluster> fcsClusters;
         StFcsCollection* fcsColl = stEvent->fcsCollection();
         if (fcsColl && mFcsDb) {
-            for (int det = 0; det <= 1; det++) {  // ECAL north=0, south=1
+            for (int det = 0; det <= 1; det++) {  // ECAL north = 0, south = 1
                 StSPtrVecFcsCluster& cls = fcsColl->clusters(det);
                 for (size_t ic = 0; ic < cls.size(); ic++) {
                     StFcsCluster* clu = cls[ic];
@@ -710,7 +796,7 @@ int StFwdTrackMaker::Make() {
                 }
             }
         }
-        LOG_INFO << "FCSTRK: loaded " << fcsClusters.size() << " ECAL clusters for trkType=5 fitting" << endm;
+        LOG_DEBUG << "Loaded " << fcsClusters.size() << " ECAL clusters for FCS-constrained fitting" << endm;
         mForwardTracker->setFcsClusters(fcsClusters);
     }
     /**********************************************************************/
@@ -825,7 +911,7 @@ StFwdTrack * StFwdTrackMaker::makeStFwdTrack( GenfitTrackResult &gtr, size_t ind
     // if the track did not converged, do not try to project it
     if ( !gtr.mIsFitConvergedFully ){
         gtr.Clear();
-        LOG_WARN << "Genfit track did not converge fully, skipping projections" << endm;
+        LOG_DEBUG << "Genfit track did not converge fully, skipping projections" << endm;
 
         return fwdTrack;
     }
@@ -833,26 +919,21 @@ StFwdTrack * StFwdTrackMaker::makeStFwdTrack( GenfitTrackResult &gtr, size_t ind
     /*******************************************************************************/
     // compute projections to z-planes of various detectors
     // TODO: update FCS to use correct z + angle
-    // Use vector<pair> instead of map to allow multiple entries per detector
-    std::vector<std::pair<int, float>> detectorZPlanes;
-
-    // Add TPC projection
-    detectorZPlanes.push_back({ kTpcId, 0.0 });
-
-    // Add FST projections (check vector size first)
-    for (size_t i = 0; i < mFstZFromGeom.size() && i < 3; i++) {
-        detectorZPlanes.push_back({ kFstId, mFstZFromGeom[i] });
-    }
-
-    // Add FTT projections (check vector size first)
-    for (size_t i = 0; i < mFttZFromGeom.size() && i < 4; i++) {
-        detectorZPlanes.push_back({ kFttId, mFttZFromGeom[i] });
-    }
-
-    // Add FCS projections
-    detectorZPlanes.push_back({ kFcsPresId, 375.0 });
-    detectorZPlanes.push_back({ kFcsWcalId, 715.0 });
-    detectorZPlanes.push_back({ kFcsHcalId, 807.0 });
+    // A VECTOR, NOT A MAP. This was a std::map<int,float> keyed on the
+    // detector id, and the FST and FTT each want SEVERAL z under one id -- so
+    // brace-initialising it silently discarded all but the first of each.
+    // Measured: 11 entries written, 6 survive, keeping FST disk 1 and FTT
+    // station 1 and dropping the other two disks and three stations. Nothing
+    // reported it; the projections simply were not there.
+    std::vector< std::pair<int, float> > detectorZPlanes;
+    detectorZPlanes.push_back( std::make_pair( kTpcId, 0.0f ) );
+    for ( size_t iFstZ = 0; iFstZ < mFstZ.size() && iFstZ < 3; iFstZ++ )
+        detectorZPlanes.push_back( std::make_pair( kFstId, (float)mFstZ[iFstZ] ) );
+    for ( size_t iFttZ = 0; iFttZ < mFttZFromGeom.size() && iFttZ < 4; iFttZ++ )
+        detectorZPlanes.push_back( std::make_pair( kFttId, (float)mFttZFromGeom[iFttZ] ) );
+    detectorZPlanes.push_back( std::make_pair( kFcsPresId, 375.0f ) );
+    detectorZPlanes.push_back( std::make_pair( kFcsWcalId, 715.0f ) );
+    detectorZPlanes.push_back( std::make_pair( kFcsHcalId, 807.0f ) );
 
     size_t zIndex = 0;
     TVector3 mom(0, 0, 0);
@@ -887,9 +968,17 @@ StFwdTrack * StFwdTrackMaker::makeStFwdTrack( GenfitTrackResult &gtr, size_t ind
                 LOG_ERROR << "FCS database not initialized, cannot project to FCS" << endm;
                 continue;
             }
-            //AAA fix: project to showermax depth so track position matches getStarXYZfromColumnRow
-            //         default (FcsZ=showerMaxZ).  Front-face projection (zdepth=0) caused ~2% slope
-            //         in (FcsX, dx=FcsX-trkX) because cluster z=front+15cm > track z=front.
+            // Project to SHOWER MAX, not to the front face.  An FCS cluster's
+            // position is reported at shower max -- getStarXYZfromColumnRow()
+            // defaults to FcsZ = getShowerMaxZ() -- so comparing it against a
+            // track projected to the front face compares two different planes,
+            // ~15 cm apart in z.  That z mismatch shows up as a slope in
+            // (FcsX, dx = FcsX - trkX) rather than as a constant offset, because
+            // the lever arm grows with |x|.
+            //
+            // getDetectorOffset() applies the depth along the detector normal
+            // itself, including the North/South angle sign, so the tilt is
+            // handled in the one place that owns the FCS geometry constants.
             float shwDepth = mFcsDb->getShowerMaxZ(det);
             StThreeVectorD xyzoff = mFcsDb->getDetectorOffset(det, shwDepth);
             StThreeVectorD planenormal = mFcsDb->getNormal(det);
@@ -944,15 +1033,45 @@ void StFwdTrackMaker::FillEvent() {
         LOG_INFO << "Creating the StFwdTrackCollection" << endm;
         ftc = new StFwdTrackCollection();
         stEvent->setFwdTrackCollection( ftc );
+    } else {
+        ftc->Clear();
     }
 
+    // A track's vertex index points into StEvent's primary vertex collection, and
+    // the forward vertices below are APPENDED to whatever that collection already
+    // holds -- the TPC vertices, in an afterburner chain. The tracker cannot know
+    // that offset, so it stores a position within its own vertex list and the
+    // translation happens here. Only the two vertex-constrained types carry a real
+    // index; kGlobal, kBeamlineConstrained and kPrimaryVertexConstrained use 0 by
+    // convention and must not be shifted.
+    const size_t nFwdVertices   = mForwardTracker->getVertices().size();
+    const size_t vtxIndexOffset = stEvent->numberOfPrimaryVertices();
+    const size_t blcVtxIndex    = vtxIndexOffset + nFwdVertices;
+
     size_t indexTrack = 0;
-    for ( auto &gtr : mForwardTracker->getTrackResults() ) {
+    for ( auto gtr : mForwardTracker->getTrackResults() ) {
             LOG_DEBUG << "Processing GenfitTrackResult(type=" << gtr.mTrackType << "): " << indexTrack << " mIsFitConverged=" << gtr.mIsFitConverged << ", mIsFitConvergedPartially=" << gtr.mIsFitConvergedPartially << ", mNumFitPoints=" << gtr.mNumFitPoints << endm;
             StFwdTrack* fwdTrack = makeStFwdTrack( gtr, indexTrack );
             indexTrack++;
             if (nullptr == fwdTrack)
                 continue;
+
+            // StFwdTrack packs the vertex index into 5 bits and masks silently, so
+            // anything past 31 would come back as a different, valid-looking vertex.
+            size_t stEventVtxIndex = fwdTrack->vertexIndex();
+            if ( gtr.mTrackType == StFwdTrack::kForwardVertexConstrained )
+                stEventVtxIndex = vtxIndexOffset + gtr.mVertexIndex;
+            else if ( gtr.mTrackType == StFwdTrack::kBLCVertexConstrained )
+                stEventVtxIndex = blcVtxIndex;
+
+            if ( stEventVtxIndex > 31 ) {
+                LOG_WARN << "FillEvent: vertex index " << stEventVtxIndex
+                         << " does not fit the 5-bit field on StFwdTrack (track type "
+                         << (int)gtr.mTrackType << "), storing 31" << endm;
+                stEventVtxIndex = 31;
+            }
+            fwdTrack->setVtxIndex( (UChar_t)stEventVtxIndex );
+
             ftc->addTrack( fwdTrack );
     }
 
@@ -965,27 +1084,45 @@ void StFwdTrackMaker::FillEvent() {
     for ( auto vert : fwdVertices ){
         StPrimaryVertex *pv = new StPrimaryVertex();
         pv->setPosition( StThreeVectorF( vert->getPos().X(), vert->getPos().Y(), vert->getPos().Z() ) );
-        pv->setCovariantMatrix( vert->getCov().GetMatrixArray() );
+        // StVertex wants six packed as (xx, xy, yy, xz, yz, zz); GetMatrixArray()
+        // on a 3x3 hands over nine in row-major order, whose first six are
+        // (xx, xy, xz, yx, yy, yz) -- a different packing.
+        const TMatrixDSym &vertCov = vert->getCov();
+        const double pvCov[6] = { vertCov(0,0), vertCov(0,1), vertCov(1,1),
+                                  vertCov(0,2), vertCov(1,2), vertCov(2,2) };
+        pv->setCovariantMatrix( pvCov );
         pv->setChiSquared( vert->getChi2() );
         pv->setNumTracksUsedInFinder( vert->getNTracks() );
         pv->setFwdVertex();
         stEvent->addPrimaryVertex( pv );
     }
 
-    // Add BLC vertex to StEvent (trkType=4 beam-line-constrained vertex)
+    // The beam-line-constrained vertex, appended after the forward ones so that it
+    // lands on blcVtxIndex, which the kBLCVertexConstrained tracks above point at.
+    // Without this, StPicoDstMaker's isBLCVertex() loop never matches and the
+    // picoDst BLC vertex fields stay empty however well the vertex was measured.
     if ( mForwardTracker->getBLCVtxNTracks() > 0 ) {
-        StPrimaryVertex *bpv = new StPrimaryVertex();
-        TVector3 bp = mForwardTracker->getBLCVtxPos();
-        bpv->setPosition( StThreeVectorF( bp.X(), bp.Y(), bp.Z() ) );
-        float sigZ = (float)mForwardTracker->getBLCVtxSigmaZ();
-        float cov[6] = { 0.01f, 0.f, 0.01f, 0.f, 0.f, sigZ*sigZ };  // sigmaXY=0.1cm
-        bpv->setCovariantMatrix( cov );
-        bpv->setNumTracksUsedInFinder( mForwardTracker->getBLCVtxNTracks() );
-        bpv->setBLCVertex();
-        stEvent->addPrimaryVertex( bpv );
-        LOG_DEBUG << "Added BLC vertex at z=" << bp.Z() << " sigmaZ=" << sigZ
-                  << " nTracks=" << mForwardTracker->getBLCVtxNTracks() << endm;
+        StPrimaryVertex *blcPv = new StPrimaryVertex();
+        const TVector3 blcPos = mForwardTracker->getBLCVtxPos();
+        blcPv->setPosition( StThreeVectorF( blcPos.X(), blcPos.Y(), blcPos.Z() ) );
+        // Only sigma_z is measured; x and y come from the beamline, so the
+        // transverse terms carry the beamline width rather than a fitted error.
+        // StVertex packs its six as (xx, xy, yy, xz, yz, zz) -- see
+        // StVertex::covariantMatrix(), and positionError() reads [0], [2], [5].
+        const double blcSigmaZ  = mForwardTracker->getBLCVtxSigmaZ();
+        const double blcSigmaXY = 0.1;   // cm
+        const double blcCov[6]  = { blcSigmaXY * blcSigmaXY, 0.0,
+                                    blcSigmaXY * blcSigmaXY, 0.0, 0.0,
+                                    blcSigmaZ * blcSigmaZ };
+        blcPv->setCovariantMatrix( blcCov );
+        blcPv->setNumTracksUsedInFinder( mForwardTracker->getBLCVtxNTracks() );
+        blcPv->setBLCVertex();
+        stEvent->addPrimaryVertex( blcPv );
+        LOG_INFO << "Added BLC vertex at z=" << blcPos.Z() << " sigmaZ=" << blcSigmaZ
+                 << " nTracks=" << mForwardTracker->getBLCVtxNTracks()
+                 << " as StEvent primary vertex " << blcVtxIndex << endm;
     }
+
 
     // Pico Dst requires a primary vertex,
     // if we have a PicoDst maker in the chain, we need to add a primary vertex
@@ -1023,8 +1160,8 @@ std::string StFwdTrackMaker::defaultConfig = R"(
             <SegmentBuilder>
                 <!-- <Criteria name="Crit2_RZRatio" min="0" max="1.20" /> -->
                 <!-- <Criteria name="Crit2_DeltaRho" min="-50" max="50.9"/> -->
-                <!-- AAA fix: Crit2_DeltaRho: require adjacent-disk r-strip change to be
-                     physical. deltaRho = rhoParent - rhoChild (parent=outer disk, child=inner).
+                <!-- Fix (Issue #22): require adjacent-disk r-strip change to be physical.
+                     deltaRho = rhoParent - rhoChild (parent=outer disk, child=inner).
                      Same strip (s,s): deltaRho~0; adjacent strip (s,s+1): deltaRho~2.875 cm.
                      Rejects looping/backward hits (deltaRho < -0.3) and multi-strip jumps
                      (deltaRho > 3.1). 0.3 cm buffer for floating-point + disk misalignment.
@@ -1035,22 +1172,18 @@ std::string StFwdTrackMaker::defaultConfig = R"(
             </SegmentBuilder>
 
             <ThreeHitSegments>
-                <!-- AAA fix: Crit3_3DAngle parameters are in DEGREES (not radians).
-                     max=1 means 1 degree, not 1 radian. For a seed with r-segments (s,s,s+1),
-                     seg1 points azimuthally (same-r disks) and seg2 jumps radially by 2.875 cm
-                     over 7.5 cm z → 3D kink angle ~21 deg, far above 1 deg.
-                     This cut incorrectly rejects valid seeds at eta~2.5-3 where one r-strip
-                     change between disks is geometrically expected.
-                     Replaced by Crit2_DeltaRho in SegmentBuilder. [Barak 2026-06-22] -->
+                <!-- Fix (Issue #22): Crit3_3DAngle/Crit3_2DAngle parameters are in
+                     DEGREES, not radians. max="1" means 1 degree, not 1 radian. For a
+                     seed with r-segments (s,s,s+1) -- one r-strip change between
+                     adjacent disks, geometrically expected at eta~2.5-3 -- the 3D kink
+                     angle is ~21 deg and the 2D angle is ~90 deg, both far above the 1
+                     deg cut, so every valid seed with any r-strip change was rejected.
+                     Removed both; replaced by Crit2_DeltaRho above.
+                     [Barak Schmookler 2026-06-22] -->
                 <!-- <Criteria name="Crit3_3DAngle" min="0" max="1" /> -->
-                <!-- AAA fix: Crit3_2DAngle is also in degrees. For (s,s,s+1) seeds:
-                     seg1_xy is azimuthal (both disk0,disk1 at same r-strip center) and
-                     seg2_xy is radial (disk2 jumps to r-strip s+1, delta-r=2.875 cm).
-                     The 2D angle between azimuthal and radial is ~90 deg >> 1 deg cut.
-                     Same root cause as Crit3_3DAngle; removed for the same reason. -->
-                <!-- <Criteria name="Crit3_2DAngle" min="0" max="1" /> -->
                 <!-- <Criteria name="Crit3_PT" min="0" max="100" /> -->
-                <!-- <Criteria name="Crit3_ChangeRZRatio" min="0.8" max="1.21" /> -->
+				<!-- <Criteria name="Crit3_ChangeRZRatio" min="0.8" max="1.21" /> -->
+                <!-- <Criteria name="Crit3_2DAngle" min="0" max="1" /> -->
             </ThreeHitSegments>
 
         </Iteration>

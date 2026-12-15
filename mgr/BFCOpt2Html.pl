@@ -1,4 +1,4 @@
-#!/star/nfs4/AFS/star/opt/star/sl73_x8664_gcc485/bin/perl -w
+#!/usr/bin/env perl
 
 #
 # Written J.Lauret sometime in January 2002

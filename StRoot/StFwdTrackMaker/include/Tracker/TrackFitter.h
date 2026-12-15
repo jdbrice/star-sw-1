@@ -388,15 +388,6 @@ class TrackFitter {
      * still referenced by an existing genfit::Track stay alive, and hits carry
      * an INDEX rather than a pointer.
      *
-     * NOTE ON THE FST HALF.  In this tree createAllFstPlanes() takes its sensor
-     * origins from the loaded TGeo geometry (FwdGeomUtils), which IS available
-     * at Init() time, and uses StFstDb only for the wedge-mounting cross-check.
-     * So it has no pre-run defect to fix here and is rebuilt only to keep the
-     * two plane sets in step.  The StFstDb-sourced version on the #39/#41
-     * branch line DOES have the defect -- getHMatrixSensorOnGlobal() returns 0
-     * until StFstDbMaker::InitRun creates mgRotList, putting all 108 sensor
-     * planes at the origin -- and that is what the atRunInit flag is for there.
-     *
      * @param atRunInit true when called after the DB makers' InitRun()
      */
     void rebuildDetectorPlanes( bool atRunInit ) {
@@ -406,7 +397,9 @@ class TrackFitter {
         // FwdGeomUtils looks into the loaded geometry and gets detector z locations if present
         FwdGeomUtils fwdGeoUtils( gGeoManager );
 
-        createAllFstPlanes( fwdGeoUtils );
+        // The FST sensor planes come from StFstDb, not the geometry;
+        // fwdGeoUtils is still the FTT's cross-check.
+        createAllFstPlanes( atRunInit );
         createAllFttPlanes( fwdGeoUtils, atRunInit );
     }
 
@@ -440,6 +433,26 @@ class TrackFitter {
             return nil;
         }
         return projectToPlane(mFttPlanes[iFttPlane], fitTrack);
+    }
+
+    /**
+     * @brief The four FTT station z the planes were actually built on.
+     *
+     * Handed out so that a caller projecting to "the FTT" cannot pick a
+     * different z from the one the fit was done on. The planes are the only
+     * authority: they come from StFttDb::chamberCentre() once
+     * rebuildDetectorPlanes() has run, and the four quadrants of one station
+     * share a z, so plane 4*station is representative.
+     *
+     * Empty if the planes are not the expected 16, so a caller can tell "not
+     * built yet" from a real answer rather than reading a zero.
+     */
+    std::vector<double> fttStationZ() const {
+        std::vector<double> zSt;
+        if ( mFttPlanes.size() != 16 ) return zSt;
+        for ( int iSt = 0; iSt < 4; iSt++ )
+            zSt.push_back( mFttPlanes[4 * iSt]->getO().Z() );
+        return zSt;
     }
 
     vector<genfit::Track*> pTracks;
@@ -534,7 +547,10 @@ class TrackFitter {
     }
 
     genfit::TrackPoint* createTrackPointFromPlanarMeasurement(std::shared_ptr<genfit::Track> fitTrack, FwdHit *fh, int &hitId){
-        assert( fh != nullptr && "FwdHit pointer is null, cannot create planar measurement" );
+        if (fh == nullptr) {
+            LOG_ERROR << "FwdHit pointer is null, cannot create planar measurement" << endm;
+            return nullptr;
+        }
 
         genfit::SharedPlanePtr plane = getPlaneFor( fh );
         if (!plane) {
@@ -614,9 +630,9 @@ class TrackFitter {
             // Undo AGML's phi mirror. The wedge flip is real and so is the z
             // change with it, but the strip-to-phi relation is NOT mirrored: a
             // given phi strip sits at the same global azimuth it always did,
-            // which is what the data says (FstWedgeAligner's 36 measured
-            // per-wedge corrections are 1-3 mrad, where a mirrored phi would be
-            // 15 deg). AGML has no way to express that split -- it implements
+            // which is what the data says (the 36 measured per-wedge
+            // corrections, script/computeWedgeCorrection.C, are 1-3 mrad, where
+            // a mirrored phi would be 15 deg). AGML has no way to express that split -- it implements
             // the flip as a 180 deg rotation about the wedge's local x axis,
             // which moves the silicon to the right face AND mirrors local phi --
             // so the shape limits above carry a mirror the detector does not
@@ -689,7 +705,10 @@ class TrackFitter {
 
 
     genfit::TrackPoint* createTrackSpacepointFromMeasurement( std::shared_ptr<genfit::Track> fitTrack, FwdHit *fh, int &hitId ) {
-        assert( fh != nullptr && "FwdHit pointer is null, cannot create space point" );
+        if (fh == nullptr) {
+            LOG_ERROR << "FwdHit pointer is null, cannot create space point" << endm;
+            return nullptr;
+        }
 
         if (!isCovMatPositiveDefinite(fh->_covmat)) {
             LOG_WARN << "createTrackSpacepointFromMeasurement: skipping hit with non-positive-definite covariance matrix "
@@ -957,55 +976,87 @@ class TrackFitter {
      *
      * @return std::vector<genfit::SharedPlanePtr>
      */
-    void createAllFstPlanes( FwdGeomUtils &fwdGeoUtils )
+    // One GenFit plane per FST sensor, from StFstDb.
+    //
+    // The sensor placement is StFstDb::sensorPlacement(), which is the matrix
+    // FstmGeoSM.xml builds for FTUS in FSTM -- Rz(wedgeAzimuth) * Rx(flip), at
+    // z = sensorZ() -- with the survey delta composed on top. It is built from
+    // the same tables StFstHitMaker puts the hit on, so plane and measurement
+    // come from one source and cannot drift apart.
+    //
+    // NOT getSurveyDeltaSensorOnGlobal(), which this used to call. That is the
+    // survey DELTA, not a placement: identity rotation and a few mm of
+    // translation, the same for every wedge of a half, carrying no azimuth, no
+    // disk z and no face offset. Taking its origin and columns as the plane put
+    // all 108 planes at (0.07, -0.30, 0.00) cm with u,v = global x and y.
+    // Measured against the simulation's own AGML local coordinates
+    // (script/checkFstTwoSource.C, PR #40 for the truth it needs),
+    // sensorPlacement reproduces the geometry to 0.25 um in z, with the only
+    // residual a single rigid 0.3503 cm translation that is exactly fstOnTpc --
+    // the one survey row the XML's <Misalign> chain omits and the database has.
+    //
+    // This used to ask FwdGeomUtils, which navigated to
+    // /HALL_1/CAVE_1/FSTM_1/FSTD_<4+d>/FSTW_<w>/FTUS_<s>. That path does not
+    // exist in FstmGeoM or FstmGeoSM (dev2022m, dev2022sm, dev2026): those drop
+    // the FSTD disk mother and lift the sensors straight into FSTM so that each
+    // of the 108 can carry its own <Misalign> matrix. The lookup failed there and
+    // every plane sat at the origin. The database has no such variant
+    // dependence, and unlike the geometry it is per run.
+    //
+    // Index convention: the GenFit plane index IS StFstDb's flat sensor index,
+    // so there is no conversion to do here -- sensorPlacementByIndex takes it
+    // directly, and StFstDb::decodeSensorIndex is the one place that knows it
+    // unpacks to wedge 1-36 and sensor 0-2.
+    //
+    // The plane origin lands ON THE BEAM AXIS, at (0,0,sensorZ) plus survey,
+    // because FTUS is a tube segment placed on that axis and its local origin is
+    // there rather than at the sensor centroid. That is correct for a DetPlane,
+    // whose origin only has to lie IN the plane; what distinguishes the sensors
+    // is u and v, the measurement basis, which is what a planar measurement
+    // needs.
+    //
+    // RECONCILED #41 x #49, integration bench 2026-12-07.  #49 added atRunInit
+    // to stop 108 LOG_ERRORs before InitRun, when StFstDb had no matrices yet.
+    // #41 removed that failure mode outright: sensorPlacement() builds the
+    // nominal placement from StFstConsts -- Rz(wedgeAzimuth) * Rx(flip) at
+    // sensorZ() -- and only the survey DELTA comes from the database. So before
+    // InitRun the planes are the NOMINAL geometry, not placeholders at the
+    // origin, and the only thing left to fail is an index that does not decode.
+    // atRunInit therefore survives as a reporting flag, and #49's "these are
+    // placeholders" wording had to change with it.
+    void createAllFstPlanes( bool atRunInit = true )
     {
-        // Does the geometry we just loaded actually have the mounting that
-        // StFstDb is configured for? Nothing used to check, and the two are
-        // read from different places: the per-wedge flip is applied physically
-        // by the FTUS node matrix out of fGeom.root, while StFstDb::fstmConfig()
-        // is a flag. Pair an as-installed flag with a pre-wedgeflip cache and
-        // the planar decode mirrors local phi that the geometry did not mirror
-        // -- silently, and wrong by up to half a wedge. That is exactly what
-        // was live between 2026-10-25 and 2026-10-29.
-        //
-        // The invariant, verified on all 108 sensors of both caches:
-        //     sign(rzz of the sensor's placement) == wedgeOrientation(disk, wedge)
-        // Measured: fGeom.root with config 2 gives 0/108 mismatches, the
-        // pre-wedgeflip cache with config 2 gives 108/108, and that same cache
-        // with config 1 gives 0/108. It is all-or-nothing, so it cannot
-        // half-fire on a numerical accident.
-        int nFlipChecked = 0, nFlipBad = 0, firstBadWedge = -1, firstBadDisk = -1;
-
-        // create FWD GeomUtils to get the plane locations
+        int nFstMissing = 0;
         for (int globalSensorIndex = 0; globalSensorIndex < kFstNumSensors; globalSensorIndex++)
         {
-            TVector3 u(1, 0, 0);
-            TVector3 v(0, 1, 0);
-            double sphi1 = 0, sphi2 = 0, srmin = 0, srmax = 0;
-            int    sflip = 0;
-            TVector3 o = fwdGeoUtils.getFstSensorOrigin(globalSensorIndex, u, v,
-                                                        &sphi1, &sphi2, &srmin, &srmax, &sflip);
+            const int wedge  = StFstDb::sensorIndexWedge( globalSensorIndex );
+            const int sensor = StFstDb::sensorIndexSensor( globalSensorIndex );
 
-            // index is disk*36 + wedgeInDisk*3 + sensor (FwdGeomUtils::walkFstSensors);
-            // wedgeOrientation takes the global wedge 1-36 and mods by 12 itself.
-            if ( sflip != 0 ) {
-                const int iDisk      = globalSensorIndex / (kFstNumWedgePerDisk * kFstNumSensorsPerWedge);
-                const int iWedge     = ( globalSensorIndex % (kFstNumWedgePerDisk * kFstNumSensorsPerWedge) )
-                                       / kFstNumSensorsPerWedge;
-                const int globalWedge = iDisk * kFstNumWedgePerDisk + iWedge + 1;
-                const int expect      = StFstDb::wedgeOrientation( iDisk + 1, globalWedge );
-                if ( expect != 0 ) {
-                    nFlipChecked++;
-                    if ( expect != sflip ) {
-                        nFlipBad++;
-                        if ( firstBadWedge < 0 ) { firstBadDisk = iDisk + 1; firstBadWedge = iWedge + 1; }
-                    }
-                }
+            if ( wedge < 1 || sensor < 0 ) {
+                // #49's counter, kept: one summary line beats 108 of them, and
+                // a plane left at the origin has to be said out loud once.
+                nFstMissing++;
+                if ( atRunInit )
+                    LOG_ERROR << "FST sensor index " << globalSensorIndex
+                              << " does not decode to a wedge and sensor" << endm;
+                mFstSensorPlanes.push_back(
+                    genfit::SharedPlanePtr(
+                        new genfit::DetPlane( TVector3(0, 0, 0), TVector3(1, 0, 0), TVector3(0, 1, 0) )));
+                continue;
             }
-            mFstSensorPhi1.push_back(sphi1);
-            mFstSensorPhi2.push_back(sphi2);
-            mFstSensorRmin.push_back(srmin);
-            mFstSensorRmax.push_back(srmax);
+
+            // No survey flag passed: StFstDb::applySurvey() is the one owner, and
+            // StFstHitMaker::SetApplySurvey() is what sets it. The plane and the
+            // hit therefore cannot disagree about whether the survey is on --
+            // which matters because that particular disagreement makes the fit
+            // self-consistent at the wrong geometry, so the residual goes flat
+            // instead of responding and alignment cannot converge through it.
+            const TGeoHMatrix m = StFstDb::sensorPlacementByIndex( globalSensorIndex );
+
+            const TVector3 o = StFstDb::matrixOrigin( m );
+            const TVector3 u = StFstDb::matrixLocalX( m );
+            const TVector3 v = StFstDb::matrixLocalY( m );
+
             if (kVerbose > 1) {
                 LOG_INFO << "Adding FST Sensor " << globalSensorIndex << " at " << o.X() << ", " << o.Y() << ", " << o.Z() << endm;
                 LOG_INFO << "\tSensor " << globalSensorIndex << " U = " << u.X() << ", " << u.Y() << ", " << u.Z() << endm;
@@ -1016,18 +1067,19 @@ class TrackFitter {
                     new genfit::DetPlane(o, u, v)));
         }
 
-        if ( nFlipBad > 0 ) {
-            LOG_ERROR << "FST geometry and StFstDb disagree about the wedge mounting: "
-                      << nFlipBad << " of " << nFlipChecked << " sensors, first at disk "
-                      << firstBadDisk << " wedge " << firstBadWedge
-                      << ". StFstDb::fstmConfig() is " << StFstDb::fstmConfig()
-                      << ", but the loaded geometry has the other mounting phase. "
-                      << "The planar decode will mirror local phi that the geometry did "
-                      << "not mirror, which is wrong by up to half a wedge. Either load "
-                      << "the matching fGeom cache or set the matching fstmConfig." << endm;
-        } else if ( nFlipChecked > 0 ) {
-            LOG_INFO << "FST wedge mounting: geometry agrees with StFstDb::fstmConfig() = "
-                     << StFstDb::fstmConfig() << " on all " << nFlipChecked << " sensors" << endm;
+        if ( !atRunInit ) {
+            LOG_INFO << "FST sensor planes: " << (kFstNumSensors - nFstMissing) << " of "
+                     << kFstNumSensors << " placed, before InitRun. These carry the NOMINAL "
+                     << "geometry from StFstConsts; StFwdTrackMaker::InitRun() rebuilds them "
+                     << "with the survey delta from StFstDb." << endm;
+        } else if ( nFstMissing ) {
+            LOG_ERROR << "FST sensor planes: " << nFstMissing << " of " << kFstNumSensors
+                      << " have an index that does not decode to a wedge and sensor, so they "
+                      << "sit at the origin. Every FST hit on one of them is fitted against "
+                      << "a plane through (0,0,0)." << endm;
+        } else {
+            LOG_INFO << "FST sensor planes: all " << kFstNumSensors
+                     << " placed from StFstDb" << endm;
         }
     }
 

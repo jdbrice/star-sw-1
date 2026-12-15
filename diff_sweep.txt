@@ -322,3 +322,105 @@ N-b  One deliberate BFC difference remains between fcstrk11 and the bench, and
      FttDat,FttHitCalib,FttClu,FttCluPoint, main's and fcstrk11's to
      ...,FttPoint.  That is #96's default swap (project_pr95_pr96_up_20261210),
      not a gap.  Everything else in the FTT block is now identical.
+
+
+============================================================================
+THE MERGE ITSELF -- bench/fwd-integration-20261207 -> akio202607   2026-12-15
+============================================================================
+
+Branch akio202607-bench-merge, off akio202607.  359 commits in, 80 conflicted
+files.  The merge also carries main catch-up, not only the bench's forward
+work: 142 of the 232 non-forward files are upstream's "Retire OnlTools (#793)"
+and the Jenkinsfiles that came with it.  81 forward-package files changed.
+
+HOW THE 80 WERE RESOLVED
+
+  7 DD   StarDb/Geometry/{fst,stgc}/*       both sides deleted -- git rm
+  7 AU   FstFttFlipTest/db/*                ours (fcstrk11's test copies)
+ 52      the whole "fcstrk11 is behind" list  THEIRS, whole file
+  5      BigFullChain.h, sim.C, StFwdClosureMaker.cxx, FwdTracker.h,
+         TrackFitter.h                       OURS, whole file
+  9      hand-merged per hunk (see below)
+
+PER-HUNK, AND WHY
+
+  StFwdHitLoader.cxx  9 hunks: bench everywhere except the FST covariance call
+                      site, where fcstrk11 passes the hit's own
+                      positionError() instead of makeFstCovMat's pitch
+                      defaults.  Then three repairs the hunk choices forced:
+                      x0/y0 had to be declared (the bench declares them in the
+                      hunk I did not take), the rasterize was duplicated, and
+                      the FwdGeomUtils fttGeo was declared twice.
+  StFwdTrackMaker.cxx 14 hunks: bench everywhere except hunk 5, which is BOTH
+                      -- fcstrk11's DB-beamline block and the bench's FTT
+                      projection-z sync are different concerns in the same
+                      function.  Tail deduplicated by hand.  Also restored
+                      setSaveCriteriaValues(mSaveCriteriaValues) over the
+                      bench's hardcoded false.
+  StFwdTrackMaker.h   theirs; then de-duplicated setUseBeamlineFromDB, which
+                      the merge left declared twice.
+  FitterUtils.h       theirs (named sentinels, the qc != 0.0 guard), then
+                      re-applied PR #105's seed-charge polarity flip, which
+                      the bench does not have.
+  StFwdTrack.h        theirs -- all four hunks were comment-only.
+  StFstConsts.h       ours -- same values, our comment records the 136.25 bug.
+  FwdHit.h,
+  STARField.h,
+  StFstFastSimMaker   theirs.
+
+WHAT TAKING OURS FOR THE TWO BIG FILES COST, MEASURED
+
+  Keeping fcstrk11's FwdTracker.h and TrackFitter.h keeps F1, F2, the warm
+  refit and every blind diagnostic, and leaves four bench functions out:
+  FwdTracker.h::appendAllowed, and TrackFitter.h::setupGeometry,
+  buildEmptyGeometry, replaceFcsMaterialWithAir.  NONE of the four is on
+  star/main, so this is the status quo and not a new gap -- but they are the
+  follow-up list if the bench's geometry setup is wanted here.
+
+  Two of the choices did NOT compile, and both were real:
+    - TrackFitter.h still called FwdGeomUtils::getFstSensorOrigin, which the
+      bench's FwdGeomUtils.h no longer has.  Fixed by taking the BENCH's
+      createAllFstPlanes wholesale -- it reads StFstDb::sensorPlacementByIndex
+      (#41), which is strictly better, and the stale paragraph above
+      rebuildDetectorPlanes claiming this tree has no pre-run defect went
+      with it.
+    - GenfitTrackResult::refreshFromTrack is fcstrk11-only and the warm refit
+      calls it; restored onto the bench's class, with a comment saying WHY
+      only the warm refit needs it.
+  A third, fttStationZ(), had to be added to both TrackFitter.h and
+  FwdTracker.h because the projection-z block merged from the bench calls it.
+  fcstrk11 also builds 16 chamber planes, so the bench's `!= 16` guard is
+  right as written.
+
+REGRESSIONS UNDONE IN THE SAME MERGE
+
+  F6  the two assert( fh != nullptr ) in TrackFitter.h are logged null guards
+      again, as on main and the bench.
+  F8  the per-event clear of the FTT cluster and point collections came back
+      with the bench's StFttClusterMaker.cxx.
+
+RETIRED ON AKIO'S CALL, 2026-12-15
+
+  FstWedgeAligner and its 36 per-wedge phi corrections -- a test, superseded
+  by Xihe's alignment.  Removed from StFwdHitLoader.h/.cxx, StFwdTrackMaker.h
+  and fwd_afterburner_db_debug.C (the applyFstWedgeAlignment argument too, so
+  an old command line fails loudly on arity rather than shifting silently).
+  script/computeWedgeCorrection.C stays as the record of the numbers, and the
+  three comments that cited the class now cite the script.
+  The mirror and outer-sensor gap-fix hooks were KEPT, rebuilt on the bench's
+  base: both opt-in, both default off.
+
+AND THE MERGE SPRANG THE SPARSE-CHECKOUT TRAP
+
+  The merge re-applied .git/info/sparse-checkout, which has no pattern for
+  files at the repo ROOT, so all 115 tracked top-level files were marked
+  skip-worktree and deleted from disk -- todo.txt, howto_akio202607.txt,
+  instruction_akio202607.txt, every PR_*.txt, and this file.  git status said
+  NOTHING, because skip-worktree is silent by design, and `git add` on such a
+  file is a no-op -- which is the only reason the 324 lines above survived: the
+  append went to a fresh 87-line file that `git add` then ignored.
+  Restored with update-index --no-skip-worktree + checkout-index -f over the
+  115 names, and a /* !/*/ pattern pair added at the TOP of the pattern file so
+  a refresh cannot do it again.  Same failure as the published-page directories
+  on 2026-11-11; the pattern file's own comment at line 27 warned about exactly
+  this and only covered the directories.

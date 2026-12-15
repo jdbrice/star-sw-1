@@ -33,10 +33,11 @@ StPicoEvent::StPicoEvent(): TObject(),
   mClosestVpdWHit(99999*1000), mLatestVpdEHit(-99999*1000), mLatestVpdWHit(-99999*1000),
   mZDCx(0), mBBCx(0), mBackgroundRate(0), mBbcBlueBackgroundRate(0), mBbcYellowBackgroundRate(0),
   mBbcEastRate(0), mBbcWestRate(0), mZdcEastRate(0), mZdcWestRate(0),
-  mZdcSumAdcEast(0), mZdcSumAdcWest(0),
+  mZdcSumAdcEast(0), mZdcSumAdcWest(0), 
   mZdcSmdEastHorizontal{}, mZdcSmdEastVertical{}, mZdcSmdWestHorizontal{}, mZdcSmdWestVertical{},
   mBbcAdcEast{}, mBbcAdcWest{}, mHighTowerThreshold{}, mJetPatchThreshold{},
   mETofHitMultiplicity(0), mETofDigiMultiplicity(0), mETofGoodEventFlag{}, mNumberOfPrimaryTracks(0), mZdcUnAttenuated{},
+  mPastCorruption(0),mFutureCorruption(0),
   mBLCVtxX(0), mBLCVtxY(0), mBLCVtxZ(0), mBLCVtxSigmaZ(0), mBLCVtxNTracks(0) {
 
   // Default constructor
@@ -141,6 +142,9 @@ StPicoEvent::StPicoEvent(const StPicoEvent &event) : TObject() {
     mBbcAdcEast[iIter] = event.mBbcAdcEast[iIter];
     mBbcAdcWest[iIter] = event.mBbcAdcWest[iIter];
   }
+  
+  mPastCorruption=event.mPastCorruption;
+  mFutureCorruption=event.mFutureCorruption;
 
   // Tower and patch info
   for(int iIter=0; iIter<4; iIter++) {
@@ -156,10 +160,10 @@ StPicoEvent::StPicoEvent(const StPicoEvent &event) : TObject() {
   }
 
   // BLC vertex
-  mBLCVtxX      = event.mBLCVtxX;
-  mBLCVtxY      = event.mBLCVtxY;
-  mBLCVtxZ      = event.mBLCVtxZ;
-  mBLCVtxSigmaZ = event.mBLCVtxSigmaZ;
+  mBLCVtxX       = event.mBLCVtxX;
+  mBLCVtxY       = event.mBLCVtxY;
+  mBLCVtxZ       = event.mBLCVtxZ;
+  mBLCVtxSigmaZ  = event.mBLCVtxSigmaZ;
   mBLCVtxNTracks = event.mBLCVtxNTracks;
 }
 

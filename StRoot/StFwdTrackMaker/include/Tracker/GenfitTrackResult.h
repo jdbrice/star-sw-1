@@ -6,12 +6,15 @@
 #include "GenFit/FitStatus.h"
 #include <map>
 #include <unordered_map>
+
+// mTrackType is compared against StFwdTrack's track-type enum in setDCA below.
 #include "StEvent/StFwdTrack.h"
+#include "StFwdTrackMaker/include/Tracker/FwdHit.h"   // FwdHit::isPV(), debug#15
 
 // Utility class for evaluating ID and QA truth
 struct MCTruthUtils {
 
-    static int dominantContribution(Seed_t hits, double &qa) {
+    static int dominantContribution(const Seed_t &hits, double &qa) {
         // track_id, hits on track
         std::unordered_map<int,int> truth;
         for ( auto hit : hits ) {
@@ -29,20 +32,19 @@ struct MCTruthUtils {
         using P = decltype(truth)::value_type;
         auto dom = max_element(begin(truth), end(truth), [](P a, P b){ return a.second < b.second; });
 
-        // QA represents the percentage of hits which vote the same way on the track.
-        //AAA fix: original used hits.size() as denominator, which includes PV/beamline hits
-        //         that are skipped (isPV) in the numerator — making qa < 1 even for a pure
-        //         single-track seed, and making qa=1.0 impossible when a vertex constraint
-        //         is in the seed.  Use the count of non-PV hits for the denominator.
+        // QA represents the percentage of hits which
+        // vote the same way on the track
+        // debug#15: the denominator was hits.size(), which counts the PV/beamline
+        // hits that the numerator skips (isPV), so qa < 1 even for a pure
+        // single-track seed and qa = 1.0 was impossible once a vertex constraint
+        // was in the seed. Count the hits the numerator can actually match.
         int nonPVHits = 0;
         for ( auto hit : hits ) {
-            FwdHit* fh = dynamic_cast<FwdHit*>(hit);
+            FwdHit *fh = dynamic_cast<FwdHit*>( hit );
             if ( fh && !fh->isPV() ) nonPVHits++;
         }
-        //if ( hits.size() > 0 )
-        //    qa = double(dom->second) / double(hits.size()) ;
         if ( nonPVHits > 0 )
-            qa = double(dom->second) / double(nonPVHits);
+            qa = double(dom->second) / double(nonPVHits) ;
         else
             qa = 0;
 
@@ -76,6 +78,12 @@ class EventStats {
         mFailedPrimaryRefits = 0;
         mGoodPrimaryRefits = 0;
 
+        mAttemptedBLCVtxFits = 0;
+        mGoodBLCVtxFits = 0;
+        mFailedBLCVtxFits = 0;
+        mFailedBLCVtxRefits = 0;
+        mGoodBLCVtxRefits = 0;
+
         mAttemptedBeamlineFits = 0;
         mGoodBeamlineFits = 0;
         mFailedBeamlineFits = 0;
@@ -88,18 +96,10 @@ class EventStats {
         mFailedSecondaryRefits = 0;
         mGoodSecondaryRefits = 0;
 
-        // BBB: BLCVertex counters
-        mAttemptedBLCVtxFits = 0;
-        mGoodBLCVtxFits = 0;
-        mFailedBLCVtxFits = 0;
-        mGoodBLCVtxRefits = 0;
-        mFailedBLCVtxRefits = 0;
-
         numGlobalFoundHits.clear();
         numBeamlineFoundHits.clear();
         numPrimaryFoundHits.clear();
         numSecondaryFoundHits.clear();
-        numBLCVtxFoundHits.clear(); // BBB
 
         mGlobalNumEpdFoundHits.clear();
         mBeamlineNumEpdFoundHits.clear();
@@ -113,9 +113,9 @@ class EventStats {
         mSeedFindingDuration.clear();
         mGlobalFitDuration.clear();
         mBeamlineFitDuration.clear();
+        mBLCVtxFitDuration.clear();
         mPrimaryFitDuration.clear();
         mSecondaryFitDuration.clear();
-        mBLCVtxFitDuration.clear(); // BBB
     }
     int mNumSeeds = 0;
     int mNumEpdHits = 0; // across all track types, did we find an EPD hit?
@@ -138,6 +138,12 @@ class EventStats {
     int mFailedPrimaryRefits = 0;
     int mGoodPrimaryRefits = 0;
 
+    int mAttemptedBLCVtxFits = 0;
+    int mGoodBLCVtxFits = 0;
+    int mFailedBLCVtxFits = 0;
+    int mFailedBLCVtxRefits = 0;
+    int mGoodBLCVtxRefits = 0;
+
     int mAttemptedBeamlineFits = 0;
     int mGoodBeamlineFits = 0;
     int mFailedBeamlineFits = 0;
@@ -150,18 +156,10 @@ class EventStats {
     int mFailedSecondaryRefits = 0;
     int mGoodSecondaryRefits = 0;
 
-    // BBB: BLCVertex fit counters
-    int mAttemptedBLCVtxFits = 0;
-    int mGoodBLCVtxFits = 0;
-    int mFailedBLCVtxFits = 0;
-    int mGoodBLCVtxRefits = 0;
-    int mFailedBLCVtxRefits = 0;
-
     vector<int> numGlobalFoundHits;
     vector<int> numBeamlineFoundHits;
     vector<int> numPrimaryFoundHits;
     vector<int> numSecondaryFoundHits;
-    vector<int> numBLCVtxFoundHits; // BBB
 
     vector<int> mGlobalNumEpdFoundHits;
     vector<int> mBeamlineNumEpdFoundHits;
@@ -175,9 +173,9 @@ class EventStats {
     vector<float> mStep4Duration;
     vector<float> mGlobalFitDuration;
     vector<float> mBeamlineFitDuration;
+    vector<float> mBLCVtxFitDuration;
     vector<float> mPrimaryFitDuration;
     vector<float> mSecondaryFitDuration;
-    vector<float> mBLCVtxFitDuration; // BBB
 };
 
 class GenfitTrackResult {
@@ -187,12 +185,14 @@ public:
         set( seed, track );
     }
     ~GenfitTrackResult(){
-        // Clear();
+        Clear();
     }
     void Clear() {
         if ( mTrack ){
-            mTrack->Clear();
-            mTrack.reset(); // inform the shared pointer to release the memory
+            // Only clear the genfit::Track internals if we are the sole owner
+            if ( mTrack.use_count() == 1 )
+                mTrack->Clear();
+            mTrack.reset();
         }
     }
     void set(   Seed_t &seeds, std::shared_ptr<genfit::Track> track ){
@@ -202,7 +202,6 @@ public:
     void setSeed( Seed_t &seed, TVector3 seedP = TVector3(0,0,0), double seedQ = 0 ) {
         mSeed = seed;
         mIdTruth = MCTruthUtils::dominantContribution( seed, mQaTruth );
-        LOG_DEBUG << "GenFitTrackResult::mIdTruth = " << mIdTruth << ", QaTruth = " << mQaTruth << endm;
 
         this->mIsFitConverged           = false;
         this->mIsFitConvergedFully      = false;
@@ -210,7 +209,6 @@ public:
         this->mNFailedPoints            = 99; 
         this->mNumFitPoints             = 0;
         this->mChi2                     = -1;
-        this->mNdf                      = 0;
         this->mDCA                      = TVector3(99, 99, 99); // default DCA
         this->mPV                       = TVector3(0, 0, 0); // default primary vertex
         this->mPval                     = 0.0; // default p-value
@@ -233,7 +231,6 @@ public:
             this->mNFailedPoints            = 99;
             this->mCharge                   = 0;
             this->mChi2                     = -1;
-            this->mNdf                      = 0;
             return;
         }
         try {
@@ -250,16 +247,10 @@ public:
             mNFailedPoints           = mTrack->getFitStatus()->getNFailedPoints();
             mCharge                  = mTrack->getFitStatus()->getCharge();
             mChi2                    = mTrack->getFitStatus()->getChi2();
-            // mNdf was declared but never assigned anywhere, so every forward track was
-            // written with NDF = 0 and any chi2/ndf cut silently never fired.
-            // Fix from privdonut123, jdbrice/star-sw-1 PR #22.
-            mNdf                     = mTrack->getFitStatus()->getNdf();
 
             if ( mIsFitConverged ){
-                LOG_DEBUG << "GTR Setting momentum from track" << endm;
                 mMomentum = mTrack->getCardinalRep()->getMom( mTrack->getFittedState(0, mTrack->getCardinalRep()) );
             }
-            LOG_DEBUG << "GenfitTrackResult::set Track successful" << endm;
         } catch ( genfit::Exception &e ) {
             LOG_ERROR << "Unable to set track -> GenfitException: " << e.what() << endm;
             this->mTrack                    = nullptr;
@@ -271,16 +262,37 @@ public:
             this->mNFailedPoints            = 99;
             this->mCharge                   = 0;
             this->mChi2                     = -1;
-            this->mNdf                      = 0;
+        } catch ( std::exception &e ) {
+            // getFitStatus() throws std::out_of_range, which is not a
+            // genfit::Exception and so is not caught above.
+            LOG_ERROR << "Unable to set track -> exception: " << e.what() << endm;
+            this->mTrack                    = nullptr;
+
+            this->mIsFitConverged           = false;
+            this->mIsFitConvergedFully      = false;
+            this->mIsFitConvergedPartially  = false;
+            this->mNFailedPoints            = 99;
+            this->mCharge                   = 0;
+            this->mChi2                     = -1;
         }
     }
 
     /** @brief Set the DCA and primary vertex for the event
      *
      */
-    // BBB: Re-read scalar fields (momentum, charge, convergence, chi2) from the current
-    // mTrack fitted state.  Call after in-place modification of mTrack (e.g. tight-phi
-    // warm fit) to propagate the updated state without replacing the shared_ptr.
+    /// Re-read every cached fit quantity from mTrack.
+    ///
+    /// Needed only by the warm refit in TrackFitter, which is the one place a
+    /// genfit::Track is fitted a SECOND time in place rather than replaced by a
+    /// fresh one. After that second processTrack() the track's own fit status
+    /// has moved on while this result still holds the first pass's numbers, so
+    /// anything read from here -- chi2, ndf, the convergence flags, the charge,
+    /// the momentum -- would describe a fit that no longer exists.
+    ///
+    /// Everything is read from the cardinal rep's fit status, so a rep swap is
+    /// picked up too. Silent on a missing status rather than throwing: a track
+    /// whose refit failed outright is handled by the caller, which restores the
+    /// pre-refit track.
     void refreshFromTrack() {
         if ( !mTrack ) return;
         try {
@@ -306,15 +318,19 @@ public:
         if ( mTrack ){
             try {
                 auto dcaState = mTrack->getFittedState( 0 );
-                //AAA fix: kPrimaryVertexConstrained uses 3D DCA
-                // BBB: kBLCVertexConstrained also uses 3D DCA (extrapolateToPoint) since it is constrained to a point
-                // CCC: kForwardVertexConstrained (RAVE vertex) and kFCSConstrained (BLC vertex) are
-                // likewise fit through a literal 3D point, not a line -- same reasoning as BBB.
+                // The extrapolation has to match how the track was CONSTRAINED.
+                // A vertex-constrained fit is pinned to a literal 3D point, so
+                // its DCA is the 3D distance to that point and extrapolateToPoint
+                // is the right operation. A track with no vertex in the fit is
+                // constrained only transversely, and for it the beam LINE is
+                // right. This used extrapolateToLine for everything, so a
+                // vertex-constrained track reported a transverse-only distance to
+                // its own vertex -- the z part of the offset silently dropped.
                 TVector3 beamDirection = TVector3(0,0,1);
-                if ( mTrackType == StFwdTrack::kPrimaryVertexConstrained ||
+                if ( mTrackType == StFwdTrack::kFCSConstrained ||
                      mTrackType == StFwdTrack::kBLCVertexConstrained ||
-                     mTrackType == StFwdTrack::kForwardVertexConstrained ||
-                     mTrackType == StFwdTrack::kFCSConstrained ) {
+                     mTrackType == StFwdTrack::kPrimaryVertexConstrained ||
+                     mTrackType == StFwdTrack::kForwardVertexConstrained ) {
                     mTrack->getCardinalRep()->extrapolateToPoint( dcaState, mPV );
                 } else {
                     mTrack->getCardinalRep()->extrapolateToLine( dcaState, mPV, beamDirection );

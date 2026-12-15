@@ -47,7 +47,7 @@ void StMuFwdTrack::set( StFwdTrack * evTrack) {
     mIdTruth = evTrack->idTruth();
     mQATruth = evTrack->qaTruth();
     mVtxIndex = evTrack->vertexIndex();
-    mTrackType = evTrack->trackType(); // BBB: preserve track type (Global/BLC/Primary/FwdVtx/BLCVtx)
+    mTrackType = evTrack->trackType();
 
 }
 

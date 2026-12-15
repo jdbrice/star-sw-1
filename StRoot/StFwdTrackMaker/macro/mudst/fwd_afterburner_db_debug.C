@@ -6,7 +6,7 @@
 // fcstrk11 ONLY -- this copy is NOT for upstream.
 //
 // It is fwd_afterburner_db.C plus the four setApply* debugging switches:
-// applyFstWedgeAlignment, applyFstGapFix, applyFstMirror (StFwdTrackMaker) and
+// applyFstGapFix, applyFstMirror (StFwdTrackMaker) and
 // applyFttXYMirror (StFttClusterPointMaker). Those four setters exist only in
 // this tree -- they are on no star/* branch and in no PR -- so the macro that
 // goes upstream cannot call them: CINT aborts the whole macro at the first
@@ -103,11 +103,6 @@ void loadLibs();
 // the expensive unbiased-residual ntuple for a specific production campaign
 // while the compile-time default (runFwdAlignment above) stays off for
 // routine/interactive use.
-// applyFstWedgeAlignment: turns on FstWedgeAligner's per-wedge FST phi
-// correction (StFwdHitLoader.h) for THIS invocation only -- see
-// bugreport_StFstHitMaker.txt. Off by default so existing production
-// behavior doesn't silently change; turn on to validate the correction or
-// once it's ready to use routinely.
 // magField: where the track fitter's magnetic field comes from. There is
 // nothing to set per dataset -- mode 1 reads it out of the file.
 //
@@ -135,11 +130,10 @@ void loadLibs();
 // is meaningless and the pT-based guards in FwdTracker.h (addFttHits /
 // addFstHits / addEpdHits, "blown-up state") reject nearly every track. That
 // is why modes 0 and -1 yield few or no FTT residuals.
-void fwd_afterburner_db_debug(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:1095//home/starlib/home/starreco/reco/production_pp500_2022/ReversedFullField/P24ia/2022/108/23108014/st_fwd_23108014_raw_2000026.MuDst.root",size_t nEvents = 100, int debug=0, int residualTrackType=0, const char* extraFileList="", bool enableAlignment=false, bool applyFstWedgeAlignment=false, bool applyFstGapFix=false, bool applyFstMirror=false, int magField=1, bool applyFttXYMirror=false, int fttTimeCutMode=0, bool fieldFstConstBz=true, double fieldZMax=450., int fttTimeCutLow=-40, int fttTimeCutHigh=100, int fttDiagType=-1, bool fttNoAdd=false, bool fttDiagMix=false, bool useDbGeometry=true, bool fstNoAdd=false, const char* seedSource="fst"){
+void fwd_afterburner_db_debug(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:1095//home/starlib/home/starreco/reco/production_pp500_2022/ReversedFullField/P24ia/2022/108/23108014/st_fwd_23108014_raw_2000026.MuDst.root",size_t nEvents = 100, int debug=0, int residualTrackType=0, const char* extraFileList="", bool enableAlignment=false, bool applyFstGapFix=false, bool applyFstMirror=false, int magField=1, bool applyFttXYMirror=false, int fttTimeCutMode=0, bool fieldFstConstBz=true, double fieldZMax=450., int fttTimeCutLow=-40, int fttTimeCutHigh=100, int fttDiagType=-1, bool fttNoAdd=false, bool fttDiagMix=false, bool useDbGeometry=true, bool fstNoAdd=false, const char* seedSource="fst"){
 	cout << "FileList: " << fileList << endl;
 	cout << "nEvents: " << nEvents << endl;
 	cout << "enableAlignment: " << enableAlignment << endl;
-	cout << "applyFstWedgeAlignment: " << applyFstWedgeAlignment << endl;
 	cout << "applyFstGapFix: " << applyFstGapFix << endl;
 	cout << "applyFstMirror: " << applyFstMirror << endl;
 	cout << "magField: " << magField
@@ -322,7 +316,6 @@ void fwd_afterburner_db_debug(const Char_t * fileList = "root://xrdstar.rcf.bnl.
 		// fwdTrack->setTrackFittingOff();
 		fwdTrack->setFstHitSource( 2 /* = MUDST */);
 		fwdTrack->setFttHitSource( 1 /* = STEVENT */);
-		fwdTrack->setApplyFstWedgeAlignment( applyFstWedgeAlignment ); // see bugreport_StFstHitMaker.txt
 		fwdTrack->setApplyFstGapFix( applyFstGapFix ); // outer-sensor kFstStripGapPhi sign, see StFwdHitLoader.h
 		fwdTrack->setApplyFstMirror( applyFstMirror ); // DIAGNOSTIC only, see StFwdHitLoader.h
 

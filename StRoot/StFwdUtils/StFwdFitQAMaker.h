@@ -1,3 +1,13 @@
+// StFwdFitQAMaker -- forward tracking QA against the simulation truth.
+//
+// Matches reconstructed forward tracks to g2t tracks and fills the efficiency
+// and resolution set: EffEta and EffPt (reconstructed-and-matched over
+// generated), RcQOverPt and RcQ, RcQMcQ for the charge confusion, and the
+// relative momentum residuals deltaRelPt and the 1/pt and curvature versions.
+// Needs the g2t tables, so it is for simulation only.
+//
+// ANALYSIS/QA maker: not part of BFC, added by hand from a macro.
+//
 #ifndef ST_FWD_FIT_QA_MAKER_H
 #define ST_FWD_FIT_QA_MAKER_H
 

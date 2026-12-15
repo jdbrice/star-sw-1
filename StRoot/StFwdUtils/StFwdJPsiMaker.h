@@ -1,3 +1,11 @@
+// StFwdJPsiMaker -- J/psi candidates from forward tracks.
+//
+// Walks the StMuFwdTrack collection and the FCS clusters matched to those
+// tracks, pairs the candidates and writes its histograms to
+// StFwdJPsiMaker.root (or the file given by setLocalOutputFile).
+//
+// ANALYSIS/QA maker: not part of BFC, added by hand from a macro.
+//
 #ifndef ST_FWD_JPSI_MAKER_H
 #define ST_FWD_JPSI_MAKER_H
 

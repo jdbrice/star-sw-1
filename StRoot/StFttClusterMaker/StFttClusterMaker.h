@@ -11,7 +11,6 @@
 
 
 class StFttDb;
-class StEvent;
 class StFttCollection;
 class StFttRawHit;
 class StFttCluster;
@@ -39,7 +38,7 @@ public:
 private:
     void ApplyHardwareMap();
     std::vector<StFttCluster*> FindClusters( std::vector<StFttRawHit * > );
-    StFttRawHit * FindMaxAdc( const std::vector<StFttRawHit *>&, size_t &pos );
+    StFttRawHit * FindMaxAdc( const std::vector<StFttRawHit *>& hits, size_t &pos );
 
     void InjectTestData();
     void SearchClusterEdges( const std::vector< StFttRawHit * >& hits,
@@ -51,9 +50,6 @@ private:
     float GetThresholdFor( StFttRawHit * hit ) { return 0.0;}
     bool PassTimeCut( StFttRawHit * hit );
 
-
-
-    StEvent*             mEvent;
     StFttCollection*     mFttCollection;
     int                  mRunYear;
     bool                 mDebug;

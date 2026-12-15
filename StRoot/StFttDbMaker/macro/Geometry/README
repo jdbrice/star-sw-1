@@ -5,6 +5,9 @@ StFttDbMaker/macro/Geometry -- FTT (sTGC) geometry (survey/alignment) tables
                           (table, beginTime) pair, in St_db_Maker's
                           <table>.<yyyymmdd>.<hhmmss>.C naming
   fttGeometry_db.C        reads those files and pushes them to the offline MySQL DB
+  fttGeometryCheck.C      reads a table back, which is how you find out it loaded
+  writeFttAlignment.C     turns an alignment fit into one of those files
+  HOWTO_alignment.txt     step by step for the person doing the alignment fit
 
 These three tables are chained by StFttDb::loadGeometry() to place every sTGC
 pentagon:
@@ -73,6 +76,28 @@ sdt20211016. Iterations start at 00:00:01.
 
 The baseline entries themselves sit ON the -15 date, one second apart, so that
 every baseline iteration for a run year is in one place.
+
+WRITING AN ENTRY ON THE ALIGNMENT LANE. Do not hand-write one; use
+
+      root4star -l -b -q 'StRoot/StFttDbMaker/macro/Geometry/writeFttAlignment.C("align.txt")'
+
+which takes six numbers per chamber in cm and rad and emits a loadable table
+with every convention enforced -- the quadrant-to-pentagon permutation above,
+the one-based Id column, the lane, and the iteration. HOWTO_alignment.txt is
+written for the person doing the fit. The emitter itself is
+StFttDb::writeSurveyTableRT(), so a fitter can link StFttDbMaker and skip the
+intermediate text file.
+
+Pushing one is a tag of its own:
+
+      align22 align23 align24 align25        iteration 1 of that run year
+      align22.2, align22.3, ...              later iterations
+
+and "all" does NOT include these -- it walks the ideal and baseline slots only,
+so refreshing the baselines can never push a local alignment iteration by
+accident. An alignment normally touches pentOnStation alone; fttGeometry_db.C
+skips a table with no file on that lane and says so, because the other two
+keeping their baseline is the right answer unless the fit moved them too.
 
 FTT HAS NO SURVEY, so every 00:00:0x entry here is a best guess, and the
 "Survey" rows are reserved against the day there is one. Where a run year has

@@ -107,15 +107,15 @@
         </Structure>
 
   
-        <!-- zplane MUST be float. It was declared int here since c1ee4ea52f (#447),
-             which silently truncated every station z toward zero: the survey values
+        <!-- zplane MUST be float. Declared int since c1ee4ea52f (#447), which
+             silently truncated every station z toward zero: the survey offsets
              -26.4965 / -8.8855 / +8.7985 / +26.5835 became -26 / -8 / +8 / +26, so the
-             stations were built at 312.8385/330.8385/346.8385/364.8385 instead of
-             312.342/329.953/347.637/365.422, up to 8.9 mm out, and it also destroyed
-             the 17.61/17.68/17.79 spacing. The survey z added in 8ec42e6cc9 and
-             7551fb9c4d (#707) therefore never reached the geometry. StFttDb carries the
-             same numbers at full precision, so this was also a 5-9 mm plane-vs-hit z
-             gap in planar FTT tracking. akio 2026-09-28, note_stgc_geometry_20260925.txt -->
+             stations were built at 312.8385 / 330.8385 / 346.8385 / 364.8385 instead of
+             312.342 / 329.953 / 347.637 / 365.422, up to 8.9 mm out, and the real
+             17.61 / 17.68 / 17.79 cm spacing came out uniform. The survey z added in
+             8ec42e6cc9 and 7551fb9c4d (#707) therefore never reached the geometry.
+             StFttDb carries the same numbers at full precision, so this was also a
+             5-9 mm plane-vs-hit z disagreement in forward tracking. -->
         <varlist type="int">
             ndisk/0/, idisk/0/, i, j, k, station
         </varlist>
@@ -225,6 +225,9 @@
 
         <Create    block="STGM" />
         <Placement block="STGM" in="CAVE" konly="ONLY" x="0" y="5.9" z="338.8385" >
+            <!-- DB namespace is Geometry/ftt, not Geometry/stgc: stgc is not a
+                 detector namespace in the offline DB. The table names are unchanged.
+                 StFttDbMaker reads the same paths and must stay in step. -->
             <Misalign table="Geometry/ftt/stgcOnTpc" row="0"/>
         </Placement>
 

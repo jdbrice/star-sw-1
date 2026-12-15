@@ -57,15 +57,19 @@ class StFwdTrackMaker : public StMaker {
     ClassDef(StFwdTrackMaker, 0);
 
   public:
+    static bool mDebug;
     StFwdTrackMaker();
     ~StFwdTrackMaker(){/* nada */};
 
     int Init();
+    /// Rebuilds the tracker's detector planes from this run's DB geometry.
+    /// Needed because Init() runs before every maker's InitRun(), so neither
+    /// StFttDb nor StFstDb has its geometry when the planes are first built.
     int InitRun( int runNumber );
     int Finish();
     int Make();
     void Clear(const Option_t *opts = "");
-
+    void setDebug(bool debug) { mDebug = debug; }
     enum { kInnerGeometry,
            kOuterGeometry };
 
@@ -92,13 +96,13 @@ class StFwdTrackMaker : public StMaker {
   #ifndef __CINT__
     // Get the FwdTracker object
     std::shared_ptr<ForwardTracker> GetForwardTracker() { return mForwardTracker; }
-    // Same underlying tracker as GetForwardTracker(), upcast to its publicly-
-    // includable base type: ForwardTracker itself is defined inline inside
-    // StFwdTrackMaker.cxx (not in any header), so external code -- e.g.
-    // StFwdAlignmentMaker -- can't name that type directly. getTrackResults(),
-    // getTrackFitter(), and fitTrack() all live on this base class
-    // (Tracker/FwdTracker.h), which is a normal includable header. Purely
-    // additive: does not change this maker's own behavior.
+
+    // The same pointer as the BASE type. ForwardTracker is defined inside
+    // StFwdTrackMaker.cxx, so it is an incomplete type in every other
+    // translation unit and the derived-to-base conversion cannot be done by the
+    // caller -- it has to be done here, where the definition is visible. An
+    // analysis maker that wants the tracker (StFwdUtils/StFwdAlignmentMaker)
+    // needs only the base interface, so this is what it asks for.
     std::shared_ptr<ForwardTrackMaker> GetForwardTrackerBase();
     EventStats GetEventStats();
     const std::vector<Seed_t> &getTrackSeeds() const;
@@ -111,7 +115,9 @@ class StFwdTrackMaker : public StMaker {
 
     StFwdHitLoader mFwdHitLoader; // loads hits from StEvent or GEANT
     StFcsDb* mFcsDb = 0; // Pointer to fcs db object
-    bool mUseBeamlineFromDB = false; // if true, pass DB beamline to tracker each event
+    /// Take the beamline from the DB (Calibrations/rhic/vertexSeed via StFcsDb)
+    /// rather than the nominal line along z. Set false for MC that assumes nominal.
+    bool mUseBeamlineFromDB = true;
 
     // for Wavefront OBJ export
     size_t eventIndex = 0; // counts up for processed events
@@ -128,7 +134,8 @@ class StFwdTrackMaker : public StMaker {
 
 
     std::vector< genfit::GFRaveVertex * > mRaveVertices;
-    vector<float> mFttZFromGeom, mFstZFromGeom;
+    vector<float> mFttZFromGeom;   // FTT: from the geometry model
+    vector<float> mFstZ;           // FST: from StFstDb::diskNominalZ
 
     void ProcessFwdTracks();
     void FillEvent();
@@ -181,11 +188,6 @@ class StFwdTrackMaker : public StMaker {
     */
     void setFstRasterRPhi( double r = 3.0 /*cm*/, double phi = 0.00409 /*2*pi/(12*128)*/ ){ mFwdHitLoader.mFstRasterizer.setRPhi( r, phi ); }
 
-    /** @brief Enable the per-wedge FST phi correction applied at MuDst-load time
-     * (FstWedgeAligner in StFwdHitLoader.h) -- see bugreport_StFstHitMaker.txt.
-     * Off by default.
-    */
-    void setApplyFstWedgeAlignment( bool apply = true ) { mFwdHitLoader.setApplyFstWedgeAlignment(apply); }
     // see StFwdHitLoader.h -- outer-sensor kFstStripGapPhi sign fix, MuDst path only
     void setApplyFstGapFix( bool apply = true ) { mFwdHitLoader.setApplyFstGapFix(apply); }
     // diagnostic only -- see StFwdHitLoader.h
@@ -261,12 +263,6 @@ class StFwdTrackMaker : public StMaker {
      * @params sZ : sigma in Z (cm)
     */
     void setPrimaryVertexSigmaZ(  double sZ ) { mFwdConfig.set<double>( "TrackFitter.Vertex:sigmaZ", sZ ); }
-    /** @brief Use measured beamline from DB for BLC track and vertex fitting.
-     * When enabled, StFcsDb beamline parameters (x0,y0,dxdz,dydz) are passed
-     * to the tracker each event. Default false (MC uses x=y=0 line).
-    */
-    void setUseBeamlineFromDB( bool use = true ) { mUseBeamlineFromDB = use; }
-
     /** @brief Set B-field to zero (for zero field running)
      * @param zeroB : if true, use Zero B field
     */
@@ -312,6 +308,14 @@ class StFwdTrackMaker : public StMaker {
      * @param pvs : if true, smear vertex
     */
     void setSmearMcPrimaryVertex( bool pvs = true ) { mFwdConfig.set<bool>( "TrackFitter.Vertex:smearMcVertex", pvs ); }
+
+    /** @brief Take the beamline from the DB for BLC track and vertex fitting.
+     * When enabled, StFcsDb's beamline parameters (x0, y0, dxdz, dydz) are
+     * handed to the tracker every event. Default true; set false for MC that
+     * assumes the nominal line along z.
+     * @param use : if true, read the beamline from the DB
+    */
+    void setUseBeamlineFromDB( bool use = true ) { mUseBeamlineFromDB = use; }
 
     /**
      * @brief Sets geometry cache filename

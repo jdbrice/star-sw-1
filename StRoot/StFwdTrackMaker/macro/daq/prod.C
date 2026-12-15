@@ -16,7 +16,7 @@ void prod( int n = 10000, const char *inFile = "input.daq" ) {
     bfc(-1, _chain, inFile, "OUTPUT.root");
 
     StFttHitCalibMaker *fttHitCalib = (StFttHitCalibMaker*) chain->GetMaker("fttHitCalib");
-    fttHitCalib->SetMode( StFttHitCalibMaker::CalibMode::Calibration );
+    fttHitCalib->SetCalibMode( StFttHitCalibMaker::CalibMode::Calibration );
 
 
     // Initialize the chain

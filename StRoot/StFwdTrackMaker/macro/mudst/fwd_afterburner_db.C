@@ -262,10 +262,7 @@ void fwd_afterburner_db(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:10
 	// 5 = FCSTRK added 2026-10-06: the charge-asymmetry study wants the evolution
 	// across the whole constraint ladder, and FCSTRK is the end of it.
 	int residualTypesToRun[kNResidualTypes] = {0, 1, 2, 4, 5}; // Global, BLC, Primary, BLCVtx, FCSTRK
-	// CINT will not parse an initialiser list on an array of class pointers, so
-	// declare and fill; see the matching note on fwdAlignments below.
-	StFwdResidualMaker *fwdResiduals[5];
-	for (int iResidInit = 0; iResidInit < kNResidualTypes; iResidInit++) fwdResiduals[iResidInit] = 0;
+	StFwdResidualMaker *fwdResiduals[kNResidualTypes] = {NULL, NULL, NULL, NULL, NULL};
 	if (runFwdChain){
 		// FwdTrackMaker
 		fwdTrack = new StFwdTrackMaker();
@@ -391,12 +388,7 @@ void fwd_afterburner_db(const Char_t * fileList = "root://xrdstar.rcf.bnl.gov:10
 		                                          // (Global) back to this array for a clean-baseline
 		                                          // comparison sample too, at ~2x the alignment
 		                                          // wall-time cost per job.
-		// CINT will not parse an initialiser list on an array of class pointers
-		// ("Syntax Error", and the macro then runs zero events), so declare and
-		// fill. The size is spelled out because the initialiser is what breaks,
-		// not kNAlignTypes, which is fine as a loop bound.
-		StFwdAlignmentMaker *fwdAlignments[2];
-		for (int iAlignInit = 0; iAlignInit < kNAlignTypes; iAlignInit++) fwdAlignments[iAlignInit] = 0;
+		StFwdAlignmentMaker *fwdAlignments[kNAlignTypes] = {NULL};
 		if (runFwdAlignment && runFwdChain){
 			// Unbiased (hit-removed) residuals -- see proposal_alignment_path.txt.
 			// Completely separate output/maker from runFwdResidual above; does not
@@ -639,13 +631,8 @@ void loadLibs(){
 	// its chain by hand and so has to ask.
 	gSystem->Load( "libStFstDbMaker.so" );
 	gSystem->Load( "StFwdTrackMaker.so" );
-	gSystem->Load( "StFwdResidualMaker.so" );
-	gSystem->Load( "StFwdAlignmentMaker.so" );
-	// StFwdResidualMaker and StFwdAlignmentMaker are their OWN packages and are
-	// loaded just above -- without them CINT does not know the types at the
-	// fwdResiduals[]/fwdAlignments[] declarations and the macro aborts before
-	// event 1. Only StFwdFitQAMaker and StFwdAnalysisMaker live in StFwdUtils,
-	// and it has to load LAST:
+	// StFwdResidualMaker, StFwdAlignmentMaker, StFwdFitQAMaker and
+	// StFwdAnalysisMaker all live in StFwdUtils, and it has to load LAST:
 	// libStFwdUtils.so carries genfit symbols now that the alignment maker
 	// refits tracks, and a .so is linked without resolving them, so a wrong
 	// order shows up only at dlopen() as

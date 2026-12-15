@@ -1,18 +1,19 @@
 #include <utility>
 #include <vector>
 #include <map>
-#include <array>
-#include <algorithm>
-
-#include "StEvent.h"
-#include "StEnumerations.h"
 
 #include "StFttClusterPointMaker.h"
 
+// Every StEvent header is PACKAGE-QUALIFIED on purpose. A bare "StEvent.h"
+// resolves through $STAR's flat include directory, and from there StEvent's own
+// siblings (StEnumerations.h in particular) resolve as $STAR's copies too, so a
+// local change to them is silently ignored in this translation unit and the
+// library fails at dlopen rather than at compile time. Upstream star-sw#706.
+#include "StEvent/StEvent.h"
+#include "StEvent/StEnumerations.h"
 #include "StEvent/StFttRawHit.h"
 #include "StEvent/StFttCluster.h"
 #include "StEvent/StFttPoint.h"
-#include "StEvent/StEvent.h"
 #include "StEvent/StFttCollection.h"
 
 #include "StFttDbMaker/StFttDb.h"
@@ -25,7 +26,6 @@ StFttClusterPointMaker::StFttClusterPointMaker( const char* name )
 : StMaker( name ),
   mEvent( 0 ),          /// pointer to StEvent
   mDebug( false ),       /// print out of all full messages for debugging
-  mUseTestData( false ),
   mUseGeantData( false ),
   mFttDb( nullptr )
 {
@@ -77,11 +77,27 @@ Int_t StFttClusterPointMaker::Make() {
         return kStOk;
     }
 
+    // GEANT MODE RETURNS BELOW, AND SKIPS TWO THINGS.
+    //
+    // (a) mFttDb is never looked up, so it stays nullptr for the whole job. That
+    //     is safe only because MakeGeantPoints() asks the DB nothing: it takes
+    //     the hit position straight from g2t in global cm and smears it with
+    //     hardcoded constants. Anything added there that needs real geometry --
+    //     a per-strip length, the pentagon offsets, the diagonal frame -- must
+    //     do the dynamic_cast<StFttDb*> below FIRST, or it will dereference null
+    //     on the first event.
+    // (b) the already-has-points guard further down. In data the collection
+    //     comes fresh from StEvent each event; in a sim chain another FTT point
+    //     maker (StFttFastSimMaker, StFttPointMaker) can have run first, and
+    //     this path would then append to its points instead of replacing them.
+    //     Deliberately left alone: the two sim makers are not run together
+    //     today, and changing what a sim chain does is not this PR's business.
+    //
     // if set to use as a fast sim, bypass real data mode
     if (mUseGeantData) {
 
         if ( mEvent->fttCollection() == nullptr ){
-            LOG_INFO << "Creating FttCollection" << endm;
+            if (mDebug) { LOG_INFO << "Creating FttCollection" << endm; }
             StFttCollection *fttcollection = new StFttCollection();
             mEvent->setFttCollection(fttcollection);
         }
@@ -89,7 +105,7 @@ Int_t StFttClusterPointMaker::Make() {
         mFttCollection=mEvent->fttCollection(); //get the ftt collection from the event and make sure it exists
 
         MakeGeantPoints(); // act as a slow-sim
-        printf( "Finished making geant points \n" );
+        if (mDebug) { LOG_INFO << "Finished making geant points" << endm; }
         return kStOk;
     }
 
@@ -109,6 +125,18 @@ Int_t StFttClusterPointMaker::Make() {
     if ( !mFttDb ) {
         LOG_ERROR << "StFttClusterPointMaker::Make() - fttDb dataset not found, cannot continue" << endm;
         return kStErr;
+    }
+
+    // This maker OWNS the point collection: it appends one point per cluster,
+    // so running on a collection that already holds points silently doubles
+    // them. Normally there is nothing to drop (StEvent is new each event); it
+    // happens when another point maker ran first, or in an afterburner that
+    // rebuilds StEvent from a MuDst. Say so rather than doing it quietly.
+    if ( mFttCollection->numberOfPoints() > 0 ) {
+        LOG_WARN << "StFttClusterPointMaker: the FTT collection already holds "
+                 << mFttCollection->numberOfPoints() << " point(s); dropping them. "
+                 << "Another FTT point maker in the same chain?" << endm;
+        mFttCollection->points().clear();
     }
 
     //clear cluster vector
@@ -152,19 +180,56 @@ Int_t StFttClusterPointMaker::Make() {
 
     //make the global points
     MakeGlobalPoints();
-    LOG_INFO << "StFttClusterPointMaker made " << mFttCollection->numberOfPoints() << " points this event" << endm;
+    if (mDebug) { LOG_INFO << "StFttClusterPointMaker made " << mFttCollection->numberOfPoints() << " points this event" << endm; }
 
     return kStOk;
 }
 
-void StFttClusterPointMaker::InjectTestData(){
-    mFttCollection->rawHits().clear();
-
-    // TODO: inject clean strip hits to test cluster finder
-    // StFttRawHit *hit = new StFttRawHit( sec, rdo, feb, vm, vmm[0].ch, vmm[0].adc, vmm[0].bcid, vmm[0].tb );
-    // hit->setMapping( plane, quadrant, row, strip )
+//_____________________________________________________________
+// The off-axis coordinate of a point built from ONE cluster.
+//
+// A strip measures a single coordinate. Along its own length the cluster
+// carries no information beyond "somewhere in this row's band", so the band
+// centre with sigma = length/sqrt(12) is the whole of what is known:
+//
+//     offAxis = YX_StripGroupEdge[row] + maxStripLength()/2
+//
+// The bands close exactly: row 0 strips are 160.8 mm long and
+// YX_StripGroupEdge[1]-YX_StripGroupEdge[0] = 172.29-11.49 = 160.8 mm. The two
+// diagonal loops use the same construct in their rotated frame, where the band
+// offset is y' = +-maxStripLength()/2, and StFttSlowSimMaker::computeRowStrip()
+// inverts this formula to get the row back from a local position.
+//
+// It is exact for the TAPERED strips too, not just the nominal ones. Where the
+// next row out has no coverage (row 0 runs to x = 547 mm, row 1 to 502, row 2 to
+// 314) the inner row's strips extend past the nominal band edge to the quadrant's
+// outer 45 degree cut, which is why they are LONGER, not shorter. Check it in
+// StFttDb's tables: for every off-nominal strip in a row,
+//
+//     YX_StripGroupEdge[row] + maxStripLength + stripCenter = const
+//     ( 722.44 mm for row 0, 721.84 for row 1, 720.64 for row 2 )
+//
+// constant to the digit across all 14 / 59 / 43 of them. That closes only if the
+// strip is anchored at its row's LOW edge and ends on the cut -- so edge + L/2 is
+// the strip's own centre everywhere, and L/sqrt(12) its true uniform sigma, which
+// correctly tightens to 13.6 mm for the shortest (47 mm) strips.
+//
+// NOT maxStripCenter(): that is the centre of the max-ADC strip along the
+// MEASURED axis -- a single-strip, unweighted version of cluster x(), out of the
+// same scMapXY table (StFttRawHit::mStripCenter, "centre of the strip along its
+// MEASURED coordinate"). Using it here sets the off-axis coordinate equal to the
+// on-axis one, which puts every point on the y = x diagonal and does not invert
+// to a row. The per-strip resolution it appears to offer is resolution in the
+// wrong direction.
+//
+// This needs StFttClusterMaker to fill maxStripLength() (PR #9); against plain
+// main the field is -999 and the band centre comes out far negative.
+double StFttClusterPointMaker::offAxis( int row, double maxStripLength ) const
+{
+    return mFttDb->YX_StripGroupEdge[row] + maxStripLength / 2.;
 }
 
+//_____________________________________________________________
 void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
     if (mDebug){
          LOG_INFO << "Making local points for ROB " << (int)Rob << endm;
@@ -174,23 +239,13 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
     StFttPoint* point;
     size_t nClusters_X = 0;size_t nClusters_Y = 0;size_t nClusters_DX = 0;size_t nClusters_DY = 0;
 
-    // Which strip orientation feeds the X coordinate and which feeds Y.
-    // Normally vertical strips measure X and horizontal strips measure Y (the
-    // NAME refers to the direction the strips RUN, so a "vertical" strip
-    // measures the horizontal coordinate). setApplyXYMirror(true) exchanges
-    // them, to test the hypothesis that the offline V/H -> x/y-sensitive-plane
-    // assignment is inverted with respect to the online/hardware convention.
-    //
-    // Doing it here rather than by relabelling in StFttDb::getOrientation()
-    // keeps the DB honest about what each board physically is: the clusters
-    // keep their true orientation (addCluster below records the collection
-    // they came from), only the coordinate they are assigned to changes.
-    // The covariance follows automatically, because each point's sigma /
-    // maxStripLength are taken from whichever cluster is fed to it.
-    const int oX  = mApplyXYMirror ? kFttHorizontal : kFttVertical;
-    const int oY  = mApplyXYMirror ? kFttVertical   : kFttHorizontal;
-    const int oDX = mApplyXYMirror ? kFttDiagonalH  : kFttDiagonalV;
-    const int oDY = mApplyXYMirror ? kFttDiagonalV  : kFttDiagonalH;
+    // Which strip orientation feeds which coordinate. The orientation NAME
+    // refers to the direction the strips RUN, not the coordinate they measure,
+    // so VERTICAL strips measure X and HORIZONTAL strips measure Y.
+    const int oX  = kFttVertical;
+    const int oY  = kFttHorizontal;
+    const int oDX = kFttDiagonalV;
+    const int oDY = kFttDiagonalH;
 
     //set nClusters
     nClusters_X = clustersPerRob[(UChar_t)Rob][oX].size();
@@ -205,8 +260,19 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
     }
 
     //loop over x clusters; clustersPerRob[Rob][kFttVertical][iClu_X]
-    for (int iClu_X=0; iClu_X < nClusters_X; iClu_X++) {
+    for (size_t iClu_X=0; iClu_X < nClusters_X; iClu_X++) {
         StFttCluster* clu_x = clustersPerRob[(UChar_t)Rob][oX][iClu_X];
+
+        // Off-axis (along-strip) coordinate: the ROW BAND CENTRE. See the note on
+        // offAxis() above -- the two diagonal loops below use the same construct in
+        // their rotated frame, y' = +-maxStripLength()/2.
+        const int rowX = clu_x->row();
+        if ( rowX < 0 || rowX > 2 ) {
+            LOG_WARN << "StFttClusterPointMaker: vertical cluster in row " << rowX
+                     << " -- only rows 0-2 carry H/V strips, skipping" << endm;
+            continue;
+        }
+        const double offAxisX = offAxis( rowX, clu_x->maxStripLength() );
 
         point = new StFttPoint();
 
@@ -216,14 +282,8 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
         covMatrix[0][1] = 0;
         covMatrix[1][0] = 0;
 
-        // Fix (2026-07-18): use the fired strip's OWN center (maxStripCenter(), now
-        // populated -- see StFttClusterMaker.cxx) instead of the row-averaged
-        // YX_StripGroupEdge[row]+maxStripLength/2 fallback, which collapsed the
-        // off-axis coordinate to one constant value for ~92% of same-row hits
-        // (identical maxStripLength), discarding real per-strip resolution
-        // (~3.2mm pitch, per StFttDb::stripPitch and Row1.txt).
         point->setX( clu_x->x() );
-        point->setY( clu_x->maxStripCenter() );
+        point->setY( offAxisX );
         point->setSigmaX(clu_x->sigma());
         point->setSigmaY(clu_x->maxStripLength()/sqrt(12));
         point->setSigmaXY(0);
@@ -237,8 +297,18 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
     }
 
     //loop over y clusters; clustersPerRob[Rob][kFttHorizontal][iClu_Y]
-    for (int iClu_Y=0; iClu_Y < nClusters_Y; iClu_Y++) {
+    for (size_t iClu_Y=0; iClu_Y < nClusters_Y; iClu_Y++) {
         StFttCluster* clu_y = clustersPerRob[(UChar_t)Rob][oY][iClu_Y];
+
+        // Off-axis coordinate: the row band centre, exactly as in the vertical loop
+        // above -- for HORIZONTAL strips the band axis is x, not y.
+        const int rowY = clu_y->row();
+        if ( rowY < 0 || rowY > 2 ) {
+            LOG_WARN << "StFttClusterPointMaker: horizontal cluster in row " << rowY
+                     << " -- only rows 0-2 carry H/V strips, skipping" << endm;
+            continue;
+        }
+        const double offAxisY = offAxis( rowY, clu_y->maxStripLength() );
 
         point = new StFttPoint();
 
@@ -248,8 +318,7 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
         covMatrix[0][1] = 0;
         covMatrix[1][0] = 0;
 
-        // Fix (2026-07-18): see matching comment in the vertical-cluster loop above.
-        point->setX( clu_y->maxStripCenter() );
+        point->setX( offAxisY );
         point->setY( clu_y->x() );
         point->setSigmaX(clu_y->maxStripLength()/sqrt(12.));
         point->setSigmaY(clu_y->sigma());
@@ -264,21 +333,27 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
     }
 
     //loop over dx clusters; clustersPerRob[Rob][kFttDiagonalV][iClu_DX]
-    for (int iClu_DX=0; iClu_DX<nClusters_DX; iClu_DX++){
+    for (size_t iClu_DX=0; iClu_DX<nClusters_DX; iClu_DX++){
         StFttCluster* clu_dx = clustersPerRob[(UChar_t)Rob][oDX][iClu_DX];
 
         point = new StFttPoint();
 
+        // Same band-centre construct as the H/V loops (see offAxis() above), in the
+        // rotated frame: x' is the measured coordinate, y' the band offset. Rows 3
+        // and 4 are the two bands either side of the 45 degree axis, so the sign of
+        // y' is the row. kFttDiagonalV negates on row 3; kFttDiagonalH (below)
+        // negates on row 4 -- the opposite convention, and
+        // StFttSlowSimMaker::computeRowStrip() inverts both that way.
         double x_prime = clu_dx->x();
-        double y_prime = clu_dx->maxStripLength()/2.; //needs to be + or - depending on row 3 or row 4
+        double y_prime = clu_dx->maxStripLength()/2.;
         if (clu_dx->row() == 3) {y_prime = -y_prime;}
         // row 4 keeps positive y_prime
 
         double xvar_prime = (clu_dx->sigma())*(clu_dx->sigma());
         double yvar_prime = clu_dx->maxStripLength()*clu_dx->maxStripLength()/12.;
 
-        double x = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime-y_prime);
-        double y = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime+y_prime);
+        double x = 0, y = 0;
+        StFttDb::diagonalToLocal( x_prime, y_prime, x, y );
 
         double C_diag = (xvar_prime + yvar_prime)/2;
         double C_off = (xvar_prime - yvar_prime)/2;
@@ -304,11 +379,13 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
     }
 
     //loop over dy clusters; clustersPerRob[Rob][kFttDiagonalH][iClu_DY]
-    for (int iClu_DY=0; iClu_DY<nClusters_DY; iClu_DY++){
+    for (size_t iClu_DY=0; iClu_DY<nClusters_DY; iClu_DY++){
         StFttCluster* clu_dy = clustersPerRob[(UChar_t)Rob][oDY][iClu_DY];
 
         point = new StFttPoint();
 
+        // Band centre again, with the sign convention opposite to kFttDiagonalV
+        // above -- see the note there.
         double x_prime = clu_dy->x();
         double y_prime = clu_dy->maxStripLength()/2.;
         // row 3 keeps positive y_prime
@@ -317,8 +394,8 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
         double xvar_prime = (clu_dy->sigma())*(clu_dy->sigma());
         double yvar_prime = clu_dy->maxStripLength()*clu_dy->maxStripLength()/12.;
 
-        double x = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime-y_prime);
-        double y = mFttDb->D_StripGroupEdge[0]+(sqrt(2)/2)*(x_prime+y_prime);
+        double x = 0, y = 0;
+        StFttDb::diagonalToLocal( x_prime, y_prime, x, y );
 
         double C_diag = (xvar_prime + yvar_prime)/2;
         double C_off = (xvar_prime - yvar_prime)/2;
@@ -345,7 +422,7 @@ void StFttClusterPointMaker::MakeLocalPoints(UChar_t Rob) {
 }
 
 void StFttClusterPointMaker::MakeGlobalPoints() {
-    LOG_INFO << "Making global points" << endm;
+    if (mDebug) { LOG_INFO << "Making global points" << endm; }
     for ( StFttPoint * p : mFttCollection->points() ){
         if (!p) {
             if (mDebug) {LOG_WARN << "StFttClusterPointMaker::MakeGlobalPoints - null point, skipping" << endm;}
@@ -355,19 +432,18 @@ void StFttClusterPointMaker::MakeGlobalPoints() {
         float dx = 0, dy = 0, dz = 0; //offset to global coordiantes
         float sx = 1, sy = 1, sz = 1; //reflection to global coordinates
 
-        // Which gas foil this point was measured on. Every point here comes from a
-        // SINGLE cluster (one per X cluster, one per Y cluster -- they are not
-        // combined), and addCluster() stores it at the slot named by its own
-        // orientation, so the occupied slot IS the orientation. The two foils are
-        // 1.1682 cm apart in z, so without this the point's z is 0.5841 cm from
-        // where the measurement was made.
+        // Which of the pentagon's two gas foils this point was measured on.
+        // Every point here comes from a single cluster -- one per X cluster and
+        // one per Y cluster, never combined -- and addCluster() files a cluster
+        // at the slot named by its own orientation, so the occupied slot IS the
+        // orientation.
         UChar_t pointOrientation = kFttUnknownOrientation;
         for ( int iOrient = 0; iOrient < 4; iOrient++ ) {
             if ( p->cluster( iOrient ) ) { pointOrientation = (UChar_t)iOrient; break; }
         }
         if ( kFttUnknownOrientation == pointOrientation && mDebug ) {
-            LOG_WARN << "StFttClusterPointMaker::MakeGlobalPoints - point carries no cluster, "
-                     << "so its foil is unknown and it keeps the pentagon-centre z" << endm;
+            LOG_WARN << "StFttClusterPointMaker::MakeGlobalPoints - point carries no "
+                     << "cluster, so its foil is unknown and it keeps the pentagon-centre z" << endm;
         }
 
         mFttDb->getGloablOffset_ClusterPoint( p->plane(), p->quadrant(), dx, sx, dy, sy, dz, sz,
@@ -394,11 +470,22 @@ void StFttClusterPointMaker::MakeGlobalPoints() {
         new_cov[1][1] = p->cov()[1][1] / 100.0;
         new_cov[0][1] = p->cov()[0][1] / 100.0;
         new_cov[1][0] = p->cov()[1][0] / 100.0;
+
+        // The SCALAR accessors have to follow too. Rescaling cov() alone left
+        // sigmaX()/sigmaY()/sigmaXY() in mm while cov() was already cm^2 -- the
+        // same factor of 10 the comment above describes, just moved to whoever
+        // reads the scalars instead of the matrix. sigmaX/sigmaY are lengths
+        // (/10); sigmaXY is set from the off-diagonal variance C_off in
+        // MakeLocalPoints, so it is a length^2 and takes /100 like the matrix.
+        float sigXY = p->sigmaXY() / 100.0;
         if (p->quadrant() == 1 || p->quadrant() == 3) {
-            p->setSigmaXY(-p->sigmaXY());
+            sigXY = -sigXY;
             new_cov[0][1] = -new_cov[0][1];
             new_cov[1][0] = -new_cov[1][0];
         }
+        p->setSigmaX( p->sigmaX() / 10.0 );
+        p->setSigmaY( p->sigmaY() / 10.0 );
+        p->setSigmaXY( sigXY );
         p->setCov(new_cov);
 
         if (mDebug) {
@@ -416,7 +503,7 @@ void StFttClusterPointMaker::MakeGlobalPoints() {
 
 
 void StFttClusterPointMaker::MakeGeantPoints() {
-    LOG_INFO << "Making Geant points" << endm;
+    if (mDebug) { LOG_INFO << "Making Geant points" << endm; }
 
     // Aug 1, 2025
     // Note: this function does not do exactly the same thing as in the data
@@ -433,7 +520,7 @@ void StFttClusterPointMaker::MakeGeantPoints() {
     std::map<std::pair<int, int>, int> track_vol_count;
     std::vector<std::vector<float>> covMatrix(2,std::vector<float>(2,0));
     for (int i = 0; i < geantFtt->GetNRows(); i++) {
-        printf( "Processing geant hit %d/%d \n", i, geantFtt->GetNRows() );
+        if (mDebug) { LOG_INFO << "Processing geant hit " << i << "/" << geantFtt->GetNRows() << endm; }
         g2t_fts_hit_st *git = (g2t_fts_hit_st *)geantFtt->At(i);
         if (!git)
             continue; // invalid geant hit
@@ -444,7 +531,7 @@ void StFttClusterPointMaker::MakeGeantPoints() {
         track_vol_count[ std::make_pair(track_id, volume_id) ] += 1;
 
         if ( track_vol_count[ std::make_pair(track_id, volume_id) ] > 1 ) {
-            printf( "Skipping hit on same track/vol \n" );
+            if (mDebug) { LOG_INFO << "Skipping hit on same track/vol" << endm; }
             continue; // skip hits from the same track on the same volume, since we are treating them as clusters and don't want to double count
         }
         int plane_id = (volume_id - 1) / 100;           // from 1 - 16. four chambers per station
@@ -462,11 +549,12 @@ void StFttClusterPointMaker::MakeGeantPoints() {
         float y = git->x[1];// + gRandom->Gaus(0, sigXY); // 100 micron blur according to approx sTGC reso
         float z = git->x[2];
 
-        LOG_INFO << "Geant hit: track_id=" << track_id << " volume_id=" << volume_id
-                 << " plane_id=" << plane_id << " quadrant_id=" << quadrant_id
-                 << " orientation=" << orientation
-                 << " x=" << x << " y=" << y << " z=" << z
-                 << endm;
+        if (mDebug) {
+            LOG_INFO << "Geant hit: track_id=" << track_id << " volume_id=" << volume_id
+                     << " plane_id=" << plane_id << " quadrant_id=" << quadrant_id
+                     << " orientation=" << orientation
+                     << " x=" << x << " y=" << y << " z=" << z << endm;
+        }
         auto point = new StFttPoint();
         point->setPlane(plane_id);
         point->setQuadrant(quadrant_id); // 0-3 for 4 quadrants
@@ -474,7 +562,7 @@ void StFttClusterPointMaker::MakeGeantPoints() {
         // point->setXYZ(StThreeVectorD(x, y, z));
         const double sigXY = 0.01; // 100 microns in cm, this is sigma in cluster measurement direction
         const double stripLength = 15.0; // cm, approximate length of the strip
-        LOG_INFO << "Simulated point before smearing: x=" << x << " y=" << y << endm;
+        if (mDebug) { LOG_INFO << "Simulated point before smearing: x=" << x << " y=" << y << endm; }
         if ( orientation == 0 ) { // vertical strips
             // 100 microns in cms = 0.01 cm
             covMatrix[0][0] = sigXY * sigXY; // sigma^2 for x
@@ -498,13 +586,26 @@ void StFttClusterPointMaker::MakeGeantPoints() {
         }
 
         point->setCov(covMatrix);
+        // The SCALAR accessors, to match MakeLocalPoints()/MakeGlobalPoints().
+        // Nothing in StRoot reads sigmaX()/sigmaY()/sigmaXY() today -- the only
+        // consumer of an FTT point's errors is StFwdHitLoader, which reads
+        // cov(), and StMuFttPoint carries no error fields at all -- but their
+        // default is -99, not 0, so a future reader would get a NEGATIVE sigma
+        // here and a NaN out of the first sqrt rather than an obviously wrong
+        // number. UNITS: unlike MakeLocalPoints these are already CENTIMETRES,
+        // because g2t positions are cm and this path returns before
+        // MakeGlobalPoints() does the mm->cm rescaling.
+        point->setSigmaX( sqrt(covMatrix[0][0]) );
+        point->setSigmaY( sqrt(covMatrix[1][1]) );
+        point->setSigmaXY( covMatrix[0][1] ); // a covariance, not a sigma: no sqrt
         point->setXYZ(StThreeVectorD(point->x(), point->y(), z));
 
         mFttCollection->addPoint(point);
 
     } // loop on hits
-    printf( "Total geant hits: %d, unique track/volume hits: %lu \n", geantFtt->GetNRows(), track_vol_count.size() );
-    LOG_INFO << "Total unique track/volume hits: " << track_vol_count.size() << endm;
+
+    if (mDebug) { LOG_INFO << "Geant points: " << geantFtt->GetNRows() << " hits, "
+                           << track_vol_count.size() << " unique track/volume" << endm; }
     // for ( auto kv : track_vol_count ){
     //     printf( "track=%d, vol=%d => count = %d\n", kv.first.first, kv.first.second, kv.second);
     // }

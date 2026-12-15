@@ -1,5 +1,9 @@
 #include "StFwdTrackMaker/StFwdTrackMaker.h"
+#include "StFstDbMaker/StFstDb.h"
 #include "StFwdTrackMaker/StFwdHitLoader.h"
+#include "TGeoManager.h"
+#include "StFwdTrackMaker/include/Tracker/FwdGeomUtils.h"
+#include "StFttDbMaker/StFttDb.h"
 
 // For StEvent
 #include "StEvent/StEvent.h"
@@ -7,6 +11,7 @@
 #include "StEvent/StFcsCollection.h"
 #include "StEvent/StFstHitCollection.h"
 #include "StEvent/StFstHit.h"
+#include "StEvent/StFstConsts.h"   // kFstStripPitchR, debug#5
 #include "StEvent/StFttPoint.h"
 #include "StEvent/StFcsHit.h"
 #include "StEpdUtil/StEpdGeom.h"
@@ -23,21 +28,44 @@
 #include "StMuDSTMaker/COMMON/StMuFstCollection.h"
 #include "StMuDSTMaker/COMMON/StMuFstHit.h"
 
-// See FstWedgeAligner in StFwdHitLoader.h for what this is and where the
-// numbers came from (script/computeWedgeCorrection.C). Recomputed 2026-07-07
-// after fixing a +15 deg wedge-phase bug in wedgePhiBin() -- these values
-// supersede the ones this array held before that fix.
-const double FstWedgeAligner::kWedgePhiCorrection[3][12] = {
-    {-0.007271, +0.001096, -0.001476, +0.002857, -0.001234, +0.006262, -0.005856, +0.001923, -0.004920, +0.000666, -0.004712, +0.002365}, // disk 0
-    {+0.002934, -0.005147, +0.004865, -0.002575, +0.003776, -0.002012, +0.002006, -0.002858, +0.001207, -0.001799, +0.001198, -0.003505}, // disk 1
-    {+0.001411, +0.004961, -0.003647, +0.002564, -0.003000, -0.001889, +0.001911, +0.004294, +0.001591, +0.001295, +0.000639, +0.002373}, // disk 2
-};
+// Per-file gating of STAR logging macros. Bypasses a per-call allocation leak
+// in the log4cxx pipeline. Hardcoded OFF here because this is a non-StMaker
+// helper class with no per-instance debug flag. The `if (true) {} else` form
+// guards against dangling-else attaching to a caller's `if`. Flip `true` to
+// `false` (or to a flag) to re-enable logging in this translation unit.
+// LOG_WARN is left ungated so warnings are always emitted.
+#undef  LOG_INFO
+#undef  LOG_DEBUG
+#define LOG_INFO  if (true) {} else LOGGERMESSAGE(Info)
+#define LOG_DEBUG if (true) {} else LOGGERMESSAGE(Debug)
 
-//#define LOG_DEBUG if(true) std::cerr
-//#define LOG_INFO if(true) std::cerr
+// Record the FST strip a hit was made from in the hit itself, in the SENSOR's
+// own frame, for the planar fit to use instead of un-rotating the global
+// position. See FwdHit::_localPosition.
+//
+// BOUNDS, AND WHY THE SENTINEL MATTERS MORE THAN THE CLAMP. On MC these come
+// back as -1, because StFstFastSimMaker builds its StFstHit with the StHit-style
+// constructor and never sets the strips. kFstrStart[-1] is an out-of-bounds read
+// and whatever it returns then feeds the strip decode, which tests
+// _localPosition[0] >= 0 and so cannot tell a plausible wrong number from a real
+// one. Leaving the sentinel in place makes the decode fall back to the hit's
+// global position, which is correct, just less precise. StFstDb::stripR() owns
+// the radius convention; it returns 0 out of range, which is why the range is
+// tested here rather than inferred from its return value.
+static void setFstStripNative(FwdHit &fh, double rStripIn, double phiStripIn)
+{
+    const int rStrip = (int)rStripIn;
+    if ( rStrip >= 0 && rStrip < kFstNumRStripsPerWedge && phiStripIn >= 0 ) {
+        fh._localPosition[0] = (float)StFstDb::stripR( rStrip );
+        fh._localPosition[1] = (float)( phiStripIn * kFstStripPitchPhi );
+    } else {
+        fh._localPosition[0] = -1.0f;
+        fh._localPosition[1] = -1.0f;
+    }
+}
 
-// Issue #5: default rSize was 3.0, not kFstStripPitchR (2.875 cm) -- the actual
-// FST strip pitch in r. phiSize stays numeric (= kFstStripPitchPhi).
+// debug#5: the default rSize was 3.0, not the actual FST r pitch. All three
+// call sites below use the default, so this was the sigma_r for every FST hit.
 TMatrixDSym makeFstCovMat(TVector3 hit, float rSize = kFstStripPitchR, float phiSize = 0.0040906154) {
     // we can calculate the CovMat since we know the det info, but in future we should probably keep this info in the hit itself
     // measurements on a plane only need 2x2
@@ -50,7 +78,6 @@ TMatrixDSym makeFstCovMat(TVector3 hit, float rSize = kFstStripPitchR, float phi
     const float R = sqrt(x * x + y * y);
     const float cosphi = x / R;
     const float sinphi = y / R;
-    const float sqrt12 = sqrt(12.);
 
     //AAA fix: σ_total = sqrt( (pitch/sqrt12)² + δ_align² )
     //         δ_align_r=1.5 cm, δ_align_phi=0.00409 rad absorb FST alignment offsets
@@ -217,12 +244,12 @@ int StFwdHitLoader::loadFttPointsFromStEvent( FwdDataSource::McTrackMap_t &mcTra
                 if ( kLogLevel >= kLogVerbose ) {LOG_DEBUG << "Adding McTrack to FTT hit: " << track_id << endm;}
             }
 
-            // Chamber (pentagon) plane this hit is measured on, 0-15.  Without
+            // Chamber (pentagon) plane this hit is measured on, 0-15. Without
             // it every FTT hit fell on mFttPlanes[0] = station 1 quadrant A, and
             // a PlanarMeasurement keeps only the in-plane components -- so in
-            // planar mode the hit silently moved to the station-1 z.  See
-            // FwdGeomUtils::fttChamberIndex for the pent <-> quadrant map.
-            int fttPlaneIdx = FwdGeomUtils::fttChamberIndex( (int)point->plane(), (int)point->quadrant() );
+            // planar mode the hit silently moved to the station-1 z, up to 52 cm
+            // away. StFttDb::surveyRow owns the pent <-> quadrant map.
+            int fttPlaneIdx = StFttDb::surveyRow( (int)point->plane(), (int)point->quadrant() );
             if ( fttPlaneIdx < 0 ) {
                 LOG_WARN << "Skipping FTT point with out-of-range plane/quadrant: "
                          << "plane=" << ((int)point->plane())
@@ -239,6 +266,7 @@ int StFwdHitLoader::loadFttPointsFromStEvent( FwdDataSource::McTrackMap_t &mcTra
                 nullptr, // StHit
                 (unsigned int)fttPlaneIdx) // genfit plane index
                 );
+            mFwdHitsFtt.back()._genfit_plane_index = fttPlaneIdx;
             mSpacepointsFtt.push_back( TVector3( xcm, ycm, zcm)  );
         } // end of loop over points
     } else {
@@ -269,6 +297,7 @@ int StFwdHitLoader::loadFttPointsFromGEANT( FwdDataSource::McTrackMap_t &mcTrack
     // STGC Hits
     // St_g2t_fts_hit *mGeantFtt = (St_g2t_fts_hit *)GetDataSet("geant/g2t_stg_hit");
     if ( kLogLevel >= kLogInfo ){LOG_INFO << "Loading FTT Hits from GEANT" << endm;}
+    FwdGeomUtils fttGeo( gGeoManager );
     size_t numFwdHitsPrior = mFwdHitsFtt.size();
     if (!mGeantFtt){
       if ( kLogLevel >= kLogVerbose ) LOG_WARN << "geant/g2t_stg_hit is empty" << endm;
@@ -281,8 +310,6 @@ int StFwdHitLoader::loadFttPointsFromGEANT( FwdDataSource::McTrackMap_t &mcTrack
     hitCov3(0, 0) = sigXY * sigXY;
     hitCov3(1, 1) = sigXY * sigXY;
     hitCov3(2, 2) = 0.1; // unused since they are loaded as points on plane
-
-    FwdGeomUtils fttGeo( gGeoManager );
 
     int nstg = mGeantFtt->GetNRows();
     if ( kLogLevel >= kLogVerbose ) {LOG_DEBUG << "This event has " << nstg << " stg hits in geant/g2t_stg_hit " << endm;}
@@ -336,6 +363,7 @@ int StFwdHitLoader::loadFttPointsFromGEANT( FwdDataSource::McTrackMap_t &mcTrack
                 (unsigned int)fttPlaneIdx // genfit plane index
                 )
             );
+        mFwdHitsFtt.back()._genfit_plane_index = fttPlaneIdx;
         mSpacepointsFtt.push_back( TVector3( x, y, z )  );
     } // loop on hits
 
@@ -423,65 +451,65 @@ int StFwdHitLoader::loadFstHitsFromMuDst( FwdDataSource::McTrackMap_t &mcTrackMa
     for ( unsigned int index = 0; index < fst->numberOfHits(); index++){
         StMuFstHit * muFstHit = fst->getHit( index );
 
-        // Take the stored GLOBAL position; do not rebuild it from localPosition.
-        // Since 9e70bfd0a9 localPosition is sensor-local CARTESIAN, so treating
-        // [0],[1] as (r,phi) is wrong. xyz() is correct for files written both
-        // before and after that change.
+        // Take the stored GLOBAL position; do NOT rebuild it from localPosition.
+        // Since 9e70bfd0a9 localPosition holds sensor-local CARTESIAN coordinates,
+        // so reading [0] and [1] as (r, phi) applies the polar-to-cartesian
+        // transform a SECOND time. Verified equal to the old reconstruction to
+        // 1.3e-6 cm over 19942 hits of run 23081008, i.e. correct for files
+        // written under either convention.
         const TVector3 &gpos = muFstHit->xyz();
-        float x0 = gpos.X();
-        float y0 = gpos.Y();
         float vZ = gpos.Z();
 
-        int diskIndex   = muFstHit->getDisk() - 1;                                    // getDisk() is 1-indexed; convert to 0-indexed
-        int wedgeIndex  = (muFstHit->getWedge() - 1) % kFstNumWedgePerDisk;           // getWedge() is global 1-indexed (1-36); convert to per-disk 0-indexed (0-11)
-        int sensorIndex = muFstHit->getSensor();                                       // getSensor() is already 0-indexed
-        int globalIndex = FwdHit::fstGlobalSensorIndex( diskIndex, wedgeIndex, sensorIndex );
-        if ( kLogLevel >= kLogVerbose ) {LOG_INFO << "wedgeIndex: " << wedgeIndex << ", sensorIndex: " << sensorIndex << ", diskIndex: " << diskIndex << ", globalIndex: " << globalIndex << endm;}
+        int wedgeIndex  = muFstHit->getWedge();    // 1-36, global across the disks
+        int sensorIndex = muFstHit->getSensor();   // 0-2
+        int diskIndex   = muFstHit->getDisk() - 1; // getDisk() is 1-3; FwdHit's vid wants 0-2
+        // StFstDb packs (wedge, sensor) the one way everything else unpacks it.
+        // The helper this replaced wanted a 0-based disk and a per-disk 0-11
+        // wedge, and was being handed StMuFstHit's 1-3 and 1-36, so the index
+        // ran past the 108 planes it keys.
+        int globalIndex = StFstDb::sensorIndex( wedgeIndex, sensorIndex );
 
-        // The three optional hooks below are all expressed in polar. Derive r,phi
-        // from the global position and convert back afterwards, rather than
-        // reading localPosition (cartesian since 9e70bfd0a9).
-        double vR   = sqrt( x0*x0 + y0*y0 );
-        double vPhi = atan2( y0, x0 );
+        float x0 = gpos.X();
+        float y0 = gpos.Y();
 
-        // See bugreport_StFstHitMaker.txt / FstWedgeAligner (StFwdHitLoader.h):
-        // the official reconstruction never applies the real per-sensor DB
-        // alignment, leaving a measured ~30-degree-periodic (per-wedge) phi
-        // offset in every FST hit. Corrected here, at MuDst-load time, rather
-        // than at the source (raw DAQ reprocessing is expensive and this is
-        // downstream of production anyway) -- off by default.
-        if ( mApplyFstWedgeAlignment ) {
-            vPhi = FstWedgeAligner::correctPhi( diskIndex, vPhi );
-        }
+        // Two opt-in diagnostic corrections, both OFF by default and both no-ops
+        // when off. They are expressed in polar, so derive r,phi from the global
+        // position and convert back -- never from localPosition, which is
+        // cartesian (see above).
+        if ( mApplyFstMirror || ( mApplyFstGapFix && sensorIndex > 0 ) ) {
+            double vR   = sqrt( (double)x0*x0 + (double)y0*y0 );
+            double vPhi = atan2( (double)y0, (double)x0 );
 
-        // DIAGNOSTIC mirror about the wedge centreline -- see
-        // setApplyFstMirror() in StFwdHitLoader.h. Applied before the gap fix
-        // so the two are independent. The sector is taken from the hit's own
-        // global phi; sectors are [0,30), [30,60), ... with centres at 15, 45,
-        // ... deg, which is the AGML tiling on every disk.
-        if ( mApplyFstMirror ) {
-            double p360 = vPhi * 180.0 / TMath::Pi();
-            while ( p360 <   0.0 ) p360 += 360.0;
-            while ( p360 >= 360.0 ) p360 -= 360.0;
-            int    isec = (int)( p360 / 30.0 );
-            if ( isec > 11 ) isec = 11;
-            double pcen = isec * 30.0 + 15.0;
-            vPhi = ( 2.0 * pcen - p360 ) * TMath::Pi() / 180.0;
-        }
+            // DIAGNOSTIC mirror about the wedge centreline -- see
+            // setApplyFstMirror() in StFwdHitLoader.h. Applied before the gap fix
+            // so the two stay independent. The sector comes from the hit's own
+            // global phi; sectors are [0,30), [30,60), ... with centres at 15, 45,
+            // ... deg, which is the AGML tiling on every disk.
+            if ( mApplyFstMirror ) {
+                double p360 = vPhi * 180.0 / TMath::Pi();
+                while ( p360 <   0.0 ) p360 += 360.0;
+                while ( p360 >= 360.0 ) p360 -= 360.0;
+                int    isec = (int)( p360 / 30.0 );
+                if ( isec > 11 ) isec = 11;
+                double pcen = isec * 30.0 + 15.0;
+                vPhi = ( 2.0 * pcen - p360 ) * TMath::Pi() / 180.0;
+            }
 
-        // Outer-sensor gap-offset sign fix -- see setApplyFstGapFix() in
-        // StFwdHitLoader.h for why and for the sign derivation. Inner sensor
-        // (sensorIndex 0) carries no gap term, so it is left alone.
-        if ( mApplyFstGapFix && sensorIndex > 0 ) {
-            const double sgnAsIs = ( sensorIndex == 1 ) ? -1.0 : +1.0;
-            vPhi -= sgnAsIs * kFstzFilp[diskIndex] * kFstzDirct[wedgeIndex] * kFstStripGapPhi;
-        }
+            // Outer-sensor gap-offset sign fix -- see setApplyFstGapFix() in
+            // StFwdHitLoader.h for the sign derivation. The inner sensor
+            // (sensorIndex 0) carries no gap term, so it is left alone. The
+            // per-disk/per-wedge flip arrays are indexed 0-based, while
+            // wedgeIndex here is StFstDb's 1-36.
+            if ( mApplyFstGapFix && sensorIndex > 0 ) {
+                const double sgnAsIs = ( sensorIndex == 1 ) ? -1.0 : +1.0;
+                const int    wedge0  = ( wedgeIndex - 1 ) % kFstNumWedgePerDisk;
+                vPhi -= sgnAsIs * kFstzFilp[diskIndex] * kFstzDirct[wedge0] * kFstStripGapPhi;
+            }
 
-        if ( mApplyFstWedgeAlignment || mApplyFstMirror ||
-             ( mApplyFstGapFix && sensorIndex > 0 ) ) {
             x0 = vR * cos( vPhi );
             y0 = vR * sin( vPhi );
         }
+
         hitCov3 = makeFstCovMat( TVector3( x0, y0, vZ ) );
         mSpacepointsFst.push_back( TVector3( x0, y0, vZ)  );
         if ( kLogLevel >= kLogVerbose ) {LOG_INFO << TString::Format("FST global position: %f %f %f", x0, y0, vZ) << endm;}
@@ -499,26 +527,8 @@ int StFwdHitLoader::loadFstHitsFromMuDst( FwdDataSource::McTrackMap_t &mcTrackMa
             )
         );
         mFwdHitsFst.back()._genfit_plane_index = globalIndex;
-        // Store strip-native local position (no global azimuthal rotation).
-        {
-            // Bounds guard: on MC these come back as -1, because
-            // StFstFastSimMaker builds its StFstHit with the StHit-style
-            // constructor and never sets them (see proposal_StFstSimMaker.txt).
-            // kFstrStart[-1] is an out-of-bounds read, and whatever it returns
-            // then feeds the strip-native planar decode, which is gated on
-            // _localPosition[0] >= 0 and so cannot detect the garbage. Leave
-            // the sentinel in place instead, so downstream sees "no strip
-            // information" rather than a plausible-looking wrong number.
-            int rStrip   = (int)muFstHit->getMeanRStrip();
-            float phiStr = muFstHit->getMeanPhiStrip();
-            if ( rStrip >= 0 && rStrip < kFstNumRStripsPerWedge && phiStr >= 0 ) {
-                mFwdHitsFst.back()._localPosition[0] = kFstrStart[rStrip] + 0.5f * kFstStripPitchR;
-                mFwdHitsFst.back()._localPosition[1] = phiStr * kFstStripPitchPhi;
-            } else {
-                mFwdHitsFst.back()._localPosition[0] = -1.0f;
-                mFwdHitsFst.back()._localPosition[1] = -1.0f;
-            }
-        }
+        setFstStripNative( mFwdHitsFst.back(),
+                           muFstHit->getMeanRStrip(), muFstHit->getMeanPhiStrip() );
     } // index
 
     // this has to be done AFTER because the vector reallocates mem when expanding, changing addresses
@@ -565,60 +575,36 @@ int StFwdHitLoader::loadFstHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
                 StSPtrVecFstHit fsthits = sc->hits();
                 for ( unsigned int ih = 0; ih < fsthits.size(); ih++ ){
                     // Global position, not localPosition -- see loadFstHitsFromMuDst.
-                    //
-                    // WHAT THIS IS WORTH, MEASURED 2026-12-08 on a 100-event
-                    // single-electron closure sample (phi 43 deg, eta 2.65-3.85,
-                    // pt 1.5, y2022c): this tree 100.0% efficiency, star/main and
-                    // the merged bench 27.0%, same sample, same geometry cache,
-                    // same chain, FST-only or with the FTT alike.
-                    //
-                    // Without this, the tracker applies r*cos(phi)/r*sin(phi) to
-                    // coordinates that are ALREADY cartesian, so a hit at
-                    // (x,y) = (8.98, 8.24) cm, r 12.19 phi 42.5 deg, is handed to
-                    // seeding at (-3.38, 8.32), r 8.98 phi 112.1 deg -- radius
-                    // becomes |x| and azimuth becomes y in radians. Two hits
-                    // differing in r land in different quadrants (measured
-                    // |dPhi| = 108.9 deg between disks 1 and 2 of one event),
-                    // while two hits at the SAME x,y garble identically and give
-                    // dPhi = 0. That is why main only reconstructs tracks whose
-                    // three FST hits are coincident in xy -- 22 of 27 found
-                    // events, 0 of 73 lost ones -- and why its efficiency falls
-                    // with radius to exactly 0% on the outer sensor, where r must
-                    // step by more than the 2.875 cm strip pitch.
-                    //
-                    // NOT a criteria-tuning problem. Opening Crit2_DeltaPhi's
-                    // max from 2.0 to 2.5 also takes the bench to 100%, but it
-                    // does so by letting the garbled pairs through, so the tracks
-                    // are fitted from wrong positions. With the position right,
-                    // the true-pair |dPhi| median is 0.06 deg at pt 1.5 and q95
-                    // 0.45 deg, so 2 deg is loose, not tight -- which is what
-                    // Barak reported independently (Barak_092926.pdf: "current
-                    // 2-degree parameter may be too broad").
                     const StThreeVectorF &gpos = fsthits[ih]->position();
                     float x0   = gpos.x();
                     float y0   = gpos.y();
                     float vZ   = gpos.z();
-                    if ( kLogLevel >= kLogInfo ){LOG_INFO << TString::Format("FST global position: %f %f %f", x0, y0, vZ) << endm;}
+                    if ( kLogLevel >= kLogVerbose ){LOG_DEBUG << TString::Format("FST global position: %f %f %f", x0, y0, vZ) << endm;}
                     
                     int wedgeIndex  = iw % kFstNumWedgePerDisk;
                     int sensorIndex = is % kFstNumSensorsPerWedge;
                     int diskIndex   = iw / kFstNumWedgePerDisk;
-                    int globalIndex = FwdHit::fstGlobalSensorIndex( diskIndex, wedgeIndex, sensorIndex );
+                    // iw is the 0-based global wedge, so iw+1 is StFstDb's 1-36
+                    int globalIndex = StFstDb::sensorIndex( iw + 1, sensorIndex );
 
                     if ( kLogLevel >= kLogVerbose ) {LOG_INFO << "diskIndex = " << diskIndex << ", wedgeIndex = " << wedgeIndex << ", sensorIndex = " << sensorIndex << ", globalIndex = " << globalIndex << endm;}
-                    //AAA: use positionError() from StFstFastSimMaker (= dr/sqrt12 = 0.830 cm)
-                    //     instead of makeFstCovMat which used full pitch (2.875 cm) as sigma,
-                    //     down-weighting FST hits 12x and degrading momentum resolution.
+                    // Pass the hit's OWN position errors rather than letting
+                    // makeFstCovMat fall back to its defaults: the defaults are the
+                    // strip pitch itself (rSize = kFstStripPitchR), not the pitch over
+                    // sqrt(12), so every FST variance comes out 12x too large and the
+                    // fit down-weights the FST accordingly. StFstSlowSimMaker and
+                    // StFstFastSimMaker both set positionError() to pitch/sqrt(12);
+                    // the fallback below is for a hit that carries none.
+                    // The two call sites that still use the defaults are tracked
+                    // separately -- fixing makeFstCovMat itself collides with the
+                    // covariance work on the FST side.
                     StThreeVectorF pe = fsthits[ih]->positionError();
-                    float er   = pe.x(); // r error [cm]   (set by StFstFastSimMaker: dr/sqrt12)
-                    float ephi = pe.y(); // phi error [rad] (set by StFstFastSimMaker: dphi/sqrt12)
+                    float er   = pe.x(); // r error   [cm]
+                    float ephi = pe.y(); // phi error [rad]
                     if ( er <= 0 || ephi <= 0 ) {
-                        // fallback: correct formula if positionError not set
                         er   = kFstStripPitchR   / sqrt(12.f);
                         ephi = kFstStripPitchPhi / sqrt(12.f);
                     }
-                    //printf("AAA STEVENT FST disk=%d wedge=%d r=%.4f phi=%.5f z=%.2f er=%.4f ephi=%.6f\n",
-                    //       diskIndex, wedgeIndex, sqrt(x0*x0+y0*y0), vPhi, vZ, er, ephi);
                     hitCov3 = makeFstCovMat( TVector3( x0, y0, vZ ), er, ephi );
 
                        
@@ -648,14 +634,9 @@ int StFwdHitLoader::loadFstHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
                     // store a pointer to the original StFstHit
                     mFwdHitsFst.back()._hit = fsthits[ih];
                     mFwdHitsFst.back()._genfit_plane_index = globalIndex;
-                    // Store strip-native local position (no global azimuthal rotation).
-                    // kFstrStart[] gives the inner edge of each r-strip in cm; the half-pitch
-                    // centers the position within the strip.
-                    {
-                        int rStrip = (int)fsthits[ih]->getMeanRStrip();
-                        mFwdHitsFst.back()._localPosition[0] = kFstrStart[rStrip] + 0.5f * kFstStripPitchR;
-                        mFwdHitsFst.back()._localPosition[1] = fsthits[ih]->getMeanPhiStrip() * kFstStripPitchPhi;
-                    }
+                    setFstStripNative( mFwdHitsFst.back(),
+                                       fsthits[ih]->getMeanRStrip(),
+                                       fsthits[ih]->getMeanPhiStrip() );
                 }
             } // loop is
         } // loop iw
@@ -708,23 +689,39 @@ int StFwdHitLoader::loadFstHitsFromGEANT( FwdDataSource::McTrackMap_t &mcTrackMa
         int volume_id = git->volume_id;  // 4, 5, 6
         int d = volume_id / 1000;        // disk id
 
-        int plane_id = d - 4;
         float x = git->x[0];
         float y = git->x[1];
         float z = git->x[2];
 
-        if (plane_id > 3 || plane_id < 0) {
+        TVector3 rastered = mFstRasterizer.raster(TVector3(git->x[0], git->x[1], git->x[2]));
+        if ( kLogLevel >= kLogVerbose ){LOG_DEBUG << TString::Format("Rastered: %f %f %f -> %f %f %f", git->x[0], git->x[1], git->x[2], rastered.X(), rastered.Y(), rastered.Z()) << endm;}
+        x = rastered.X();
+        y = rastered.Y();
+
+        // Which GenFit plane this hit gets fitted on. The plane array is
+        // TrackFitter::mFstSensorPlanes, one entry per sensor, indexed by
+        // StFstDb's flat sensor index (createAllFstPlanes builds it that way),
+        // and the hit carries the index in FwdHit::_genfit_plane_index.
+        //
+        // StFstDb owns both halves -- the volume_id decode and the flat index --
+        // so ask it for both rather than re-derive either here. The decode also
+        // IS the FST test: g2t_fts_hit is shared by seven subsystems (g2t_fts.F
+        // routes FTSA/FSIA/FSIB/FSIC from the retired FTSD geometries and
+        // FTOS/FTIS/FTUS from FSTM into this one table), so a volume_id that
+        // does not decode to an FSTM sensor is not an FST hit at all.
+        const int fstSensorIndex = StFstDb::sensorIndex( StFstDb::getWedgeFromG2TVolumeId ( volume_id ),
+                                                         StFstDb::getSensorFromG2TVolumeId( volume_id ) );
+        if ( fstSensorIndex < 0 ) {
+            LOG_WARN << "loadFstHitsFromGEANT: g2t volume_id " << volume_id
+                     << " is not an FSTM sensor, skipping the hit" << endm;
             continue;
         }
 
-        //AAA NOTE: investigated correct strip-center snapping (kFstrStart[], 1536-strip phi)
-        //  with both full-pitch and pitch/sqrt12 sigma — ALL variants gave worse results
-        //  than the 3.0 cm rasterizer + full pitch sigma (REVERT A baseline).
-        //  The tracking seeding/search is tuned to 3.0 cm r-positions; correct geometry
-        //  disrupts it. Keep FstRasterizer for GEANT path until seeding is retuned.
-        TVector3 rastered = mFstRasterizer.raster(TVector3(git->x[0], git->x[1], git->x[2]));
-        x = rastered.X();
-        y = rastered.Y();
+        // NOTE: snapping to the true strip centre (kFstrStart[], 1536-strip phi),
+        // with either full-pitch or pitch/sqrt12 sigma, measured WORSE than the
+        // 3.0 cm rasterizer above -- the seeding and search are tuned to 3.0 cm
+        // r-positions, so correct geometry disrupts them. Keep the rasterizer on
+        // the GEANT path until the seeding is retuned.
         hitCov3 = makeFstCovMat( TVector3( x, y, z ) );
         std::shared_ptr<McTrack> mcTrack = nullptr;
         if ( mcTrackMap.count(track_id) ) {
@@ -739,7 +736,9 @@ int StFwdHitLoader::loadFstHitsFromGEANT( FwdDataSource::McTrackMap_t &mcTrackMa
                 kFstId, // detid
                 track_id, // mc track id
                 hitCov3, // covariance matrix
-                mcTrack // mcTrack
+                mcTrack, // mcTrack
+                nullptr, // StHit
+                fstSensorIndex // genfit plane index
             )
         );
         mSpacepointsFst.push_back( TVector3( x, y, z )  );
@@ -819,21 +818,53 @@ int StFwdHitLoader::loadEpdHitsFromStEvent( FwdDataSource::McTrackMap_t &mcTrack
             double y0 = (y[0] + y[1] + y[2] + y[3]) / 4.0;
             mSpacepointsEpd.push_back( TVector3( x0, y0, zepd ) );
 
-            // Covariance from tile corners: for a uniform distribution over a
-            // quadrilateral, C = (1/3) * mean(corner outer-products) = sum/12.
-            // This naturally gives the anisotropic, correlated (x,y) uncertainty
-            // from the actual tile shape without any hardcoded approximation.
-            TMatrixDSym hitCov3(3);
-            double cxx=0, cyy=0, cxy=0;
-            for(int k=0;k<4;k++){
-                double dx=x[k]-x0, dy=y[k]-y0;
-                cxx+=dx*dx; cyy+=dy*dy; cxy+=dx*dy;
+            // Covariance from the tile's own corners, which is what the comment
+            // here always asked for: sigXY was a hardcoded 4 cm with a "TODO: get
+            // good" next to it, isotropic and the same for every tile, although
+            // the four corners are already in hand above (they are what x0,y0 is
+            // the mean of). EPD tiles are neither square nor all the same size,
+            // so one number cannot describe them.
+            //
+            // A hit is uniform over the tile, so the variance of a uniform
+            // distribution of full width w is w^2/12, taken separately in x and y
+            // from the corner extent. Floored at 0.5 cm so that a degenerate or
+            // missing corner set cannot produce a zero-width -- i.e. infinitely
+            // weighted -- measurement.
+            // debug#23: a bounding box is the tile's extent only for a tile whose
+            // edges happen to lie along x and y. EPD tiles do not: they are
+            // trapezoids at arbitrary phi, so the box overstates the extent AND
+            // drops the (x,y) correlation entirely. Use the second central moments
+            // of the corners instead -- for a uniform distribution over a
+            // quadrilateral, C = (1/3)*mean(corner outer products) = sum/12, which
+            // reproduces a/sqrt(12) for an axis-aligned square of side a and gives
+            // the correct anisotropic, CORRELATED matrix for everything else.
+            double cxx = 0, cyy = 0, cxy = 0;
+            for ( int ic = 0; ic < 4; ic++ ){
+                const double dxc = x[ic] - x0, dyc = y[ic] - y0;
+                cxx += dxc * dxc;
+                cyy += dyc * dyc;
+                cxy += dxc * dyc;
             }
-            hitCov3(0, 0) = cxx / 12.0;
-            hitCov3(1, 1) = cyy / 12.0;
-            hitCov3(0, 1) = cxy / 12.0;
-            hitCov3(1, 0) = cxy / 12.0;
-            hitCov3(2, 2) = 1.0; // σ_z² = 1 cm² (tile thickness ≈ 2 cm / √12 ≈ 0.58 cm; conservative)
+            cxx /= 12.0;  cyy /= 12.0;  cxy /= 12.0;
+
+            // Keep the floor: a degenerate or missing corner set must not produce a
+            // zero-width -- i.e. infinitely weighted -- measurement. Raising the
+            // diagonals only increases cxx*cyy - cxy^2, so the matrix stays
+            // positive definite.
+            const double kMinEpdSigma = 0.5; // cm
+            if ( cxx < kMinEpdSigma * kMinEpdSigma ) cxx = kMinEpdSigma * kMinEpdSigma;
+            if ( cyy < kMinEpdSigma * kMinEpdSigma ) cyy = kMinEpdSigma * kMinEpdSigma;
+
+            TMatrixDSym hitCov3(3);
+            hitCov3(0, 0) = cxx;
+            hitCov3(1, 1) = cyy;
+            hitCov3(0, 1) = cxy;
+            hitCov3(1, 0) = cxy;
+            hitCov3(2, 2) = 1; //cm // unused if they are loaded as points on plane
+            if ( kLogLevel >= kLogVerbose ){
+                LOG_DEBUG << TString::Format("EPD tile sigma %.2f x %.2f cm, corr %.3f",
+                                             sqrt(cxx), sqrt(cyy), cxy/sqrt(cxx*cyy)) << endm;
+            }
 
             const vector<pair<unsigned int, float>> gt = hit->getGeantTracks();
             int track_id = -1;

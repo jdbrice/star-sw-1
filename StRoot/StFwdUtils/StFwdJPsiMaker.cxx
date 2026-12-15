@@ -58,7 +58,6 @@
 #include "TROOT.h"
 #include "TLorentzVector.h"
 #include "StEvent/StFwdTrack.h"
-#include "StFcsDbMaker/StFcsDb.h"
 
 //________________________________________________________________________
 StFwdJPsiMaker::StFwdJPsiMaker() : StMaker("fwdJPsi"){};
@@ -214,9 +213,6 @@ void StFwdJPsiMaker::ProcessFwdTracks(  ){
     StFcsCollection *fcs = stEvent->fcsCollection();
     if (!fcs) return;
 
-    StFcsDb *mFcsDb = static_cast<StFcsDb *>(GetDataSet("fcsDb"));
-
-
     LOG_INFO << "FwdTrackCollection has: " << ftc->tracks().size() << " tracks" << endm;
     TLorentzVector lv, lv1, lv2;
     double muonMass = 0.1056583755;
@@ -267,12 +263,6 @@ void StFwdJPsiMaker::ProcessFwdMuTracks(  ){
     if (!fcs) return;
 
     LOG_INFO << "Number of StMuFwdTracks: " << ftc->numberOfFwdTracks() << endl;
-
-    StFcsDb *mFcsDb = static_cast<StFcsDb *>(GetDataSet("fcsDb"));
-
-    size_t fwdMultFST = 0;
-    size_t fwdMultEcalMatch = 0;
-    size_t fwdMultHcalMatch = 0;
 
     for ( size_t iTrack = 0; iTrack < ftc->numberOfFwdTracks(); iTrack++ ){
         StMuFwdTrack * muFwdTrack = ftc->getFwdTrack( iTrack );

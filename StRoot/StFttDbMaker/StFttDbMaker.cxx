@@ -42,15 +42,9 @@ int StFttDbMaker::Make(){
 int StFttDbMaker::InitRun(int runNumber) {
   LOG_INFO << "StFttDbMaker::InitRun - run = " << runNumber << endm;
 
-    // mFttDb->loadHardwareMapFromFile( "StRoot/StFttDbMaker/vmm_map.dat" );
-    mFttDb->loadStripCenterFromFile( "StRoot/StFttDbMaker/Row1.txt" );
-    mFttDb->loadStripEdgeFromFile(   "StRoot/StFttDbMaker/Row4_edge.txt" );
-    mFttDb->loadStripCenterFromFile( "StRoot/StFttDbMaker/Row4.txt" );
-    mFttDb->loadStripLengthFromFile( "StRoot/StFttDbMaker/Row1_StripLength.txt" );
-    mFttDb->loadStripLengthFromFile( "StRoot/StFttDbMaker/Row2_StripLength.txt" );
-    mFttDb->loadStripLengthFromFile( "StRoot/StFttDbMaker/Row3_StripLength.txt" );
-    mFttDb->loadStripLengthFromFile( "StRoot/StFttDbMaker/Row4_StripLength.txt" );
-    mFttDb->loadStripLengthFromFile( "StRoot/StFttDbMaker/Row5_StripLength.txt" );
+    // Strip geometry (centers / edges / lengths) for the retired FTT hardware
+    // is compiled into StFttDb and loaded in its constructor — no external
+    // text files are required.
 
     std::ifstream file("vmm_map.dat");
     if(file.is_open()){ // debugging / calibration only
@@ -83,12 +77,8 @@ int StFttDbMaker::InitRun(int runNumber) {
 //
 // Namespace is Geometry/ftt, matching the <Misalign> paths in StgmGeo1.xml and the
 // fttHardwareMap lookup above. Dmitry: stgc is not a DB namespace. Table names are
-// unchanged -- only the namespace moved. Landed upstream as PR #20 (the XML paths)
-// plus #23 (this code); followed here 2026-11-11 so the branch reads what production
-// reads. Content is unchanged: the ftt tables carry the same 16 rows as the stgc ones
-// they replace, re-stamped onto Gene's -15 lane (20211015.* for 20211112.*), verified
-// row by row before the switch.
-void StFttDbMaker::setUseDbGeometry( bool v ){ if ( mFttDb ) mFttDb->setUseDbGeometry( v ); }
+// unchanged -- only the namespace moved.
+void StFttDbMaker::setUseDbGeometry( bool v ){ mFttDb->setUseDbGeometry( v ); }
 
 void StFttDbMaker::loadGeometry(){
   const char *nm[3] = { "Geometry/ftt/stgcOnTpc",
@@ -96,6 +86,12 @@ void StFttDbMaker::loadGeometry(){
                         "Geometry/ftt/pentOnStation" };
   St_Survey *t[3] = { 0, 0, 0 };
   for ( int i = 0; i < 3; i++ ) {
+    // A null table is passed on deliberately rather than aborting here: the
+    // three are not equally important, and loadGeometryFromDb() is the one that
+    // knows which. pentOnStation carries the per-quadrant position and its
+    // absence triggers a wholesale fallback to the hardcoded survey; the other
+    // two are additive and degrade to identity, each with its own warning. A
+    // short or empty table is caught per row by fttSurveyRow().
     TDataSet *ds = GetDataBase( nm[i] );
     if ( !ds ) { LOG_WARN << "Cannot access " << nm[i] << endm; continue; }
     const char *leaf = strrchr( nm[i], '/' ) + 1;

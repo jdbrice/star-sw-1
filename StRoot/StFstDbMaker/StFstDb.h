@@ -6,6 +6,7 @@
 #include "StObject.h"
 #include "THashList.h"
 #include "TGeoMatrix.h"
+#include "TVector3.h"
 #include "StEvent/StFstConsts.h"
 
 class Survey_st;
@@ -48,24 +49,58 @@ public:
    const TGeoHMatrix *getGeoHMatrixFstOnTpc() const                               {return &mGeoHMatrixFstOnTpc; }
    /// hssOnFst is per half (halfId(wedge)) and fstWedgeOnHss per wedge, so both
    /// take an index now; the old no-argument form silently returned row 0.
-   const TGeoHMatrix *getGeoHMatrixHssOnFst(Int_t half) const                     {return &mGeoHMatrixHssOnFst[half]; }
-   const TGeoHMatrix *getGeoHMatrixWedgeOnHss(Int_t wedge) const                   {return &mGeoHMatrixWedgeOnHss[wedge - 1]; }
-   const TGeoHMatrix *getGeoHMatrixSensorOnWedge(Int_t wedge, Int_t sensor) const {return &mGeoHMatrixSensorOnWedge[wedge - 1][sensor]; }
+   const TGeoHMatrix *getGeoHMatrixHssOnFst(int half) const                     {return &mGeoHMatrixHssOnFst[half]; }
+   const TGeoHMatrix *getGeoHMatrixWedgeOnHss(int wedge) const                   {return &mGeoHMatrixWedgeOnHss[wedge - 1]; }
+   const TGeoHMatrix *getGeoHMatrixSensorOnWedge(int wedge, int sensor) const {return &mGeoHMatrixSensorOnWedge[wedge - 1][sensor]; }
 
    /// GEANT g2t volume_id -> reco numbering. One place, so simulation and
    /// reconstruction cannot drift. All four return -1 if the id is not FST.
    /// The wedge digit is the PHI SECTOR plus one, normalised for both FSTM
    /// layouts by g2t_fst_volume_id itself; see StFstDb.cxx for the two layouts
    /// and for the measurement behind the map.
-   Int_t getModuleFromG2TVolumeId(Int_t volumeId) const;   ///< module 1-12 within the disk
-   Int_t getWedgeFromG2TVolumeId(Int_t volumeId) const;    ///< reco wedge 1-36
-   Int_t getSensorFromG2TVolumeId(Int_t volumeId) const;   ///< 0 inner, 1/2 outer halves
-   Int_t getDiskFromG2TVolumeId(Int_t volumeId) const;     ///< disk 1-3 (the id digit is 4-6)
+   ///
+   /// static: the decode is pure arithmetic over kFstphiStart/kFstphiStop and
+   /// reads no member, so a caller that only has a volume_id -- the GEANT hit
+   /// loader -- does not need an StFstDb instance, and therefore does not need
+   /// StFstDbMaker in its chain just to turn an id into a wedge.
+   static int getModuleFromG2TVolumeId(int volumeId);   ///< module 1-12 within the disk
+   static int getWedgeFromG2TVolumeId(int volumeId);    ///< reco wedge 1-36
+   static int getSensorFromG2TVolumeId(int volumeId);   ///< 0 inner, 1/2 outer halves
+   static int getDiskFromG2TVolumeId(int volumeId);     ///< disk 1-3 (the id digit is 4-6)
    /// The survey DELTA for a sensor, in the global frame -- NOT a placement,
    /// despite what its old name (getHMatrixSensorOnGlobal, to 2026-10-30) said.
    /// Identity rotation plus a few mm, the same for every wedge of a half. For
    /// where a sensor IS, see sensorPlacement() below.
    static const TGeoHMatrix *getSurveyDeltaSensorOnGlobal(int wedge, int sensor);
+
+   // ---- the flat sensor index, 0..kFstNumSensors-1 ---------------------------
+   // One number per sensor, (wedge-1)*kFstNumSensorsPerWedge + sensor. It is
+   // the same flattening sensorSurveyId() already uses, without the +1000 tag,
+   // and it is what StMuFstHit carries as mHardwarePosition-1 and what the
+   // forward tracker uses as its GenFit plane index. Keeping the pack/unpack
+   // here means callers never re-derive it, which is where the disk-1-vs-0 and
+   // wedge-1-36-vs-0-11 mix-ups come from.
+   static int  sensorIndex(int wedge, int sensor);              ///< 0..107, -1 if out of range
+   static bool decodeSensorIndex(int index, int &wedge, int &sensor);
+   static int  sensorIndexWedge (int index);                    ///< 1..36, 0 if out of range
+   static int  sensorIndexSensor(int index);                    ///< 0..2,  -1 if out of range
+   static const TGeoHMatrix *getSurveyDeltaSensorOnGlobal(int index);   ///< by flat index
+
+   // ---- reading a placement matrix -------------------------------------------
+   // TGeoHMatrix::GetTranslation() and GetRotationMatrix() hand back bare
+   // double arrays, and the rotation one is ROW-major: a node's local axes
+   // expressed in global coordinates are its COLUMNS, elements [0],[3],[6] for
+   // local x and [1],[4],[7] for local y. Reading rows instead gives the
+   // transpose, i.e. the inverse rotation, which is a mirrored plane and a bug
+   // that is invisible on a sensor at phi = 0. These do it once, here.
+   //
+   // The matrix is taken by const reference (TGeoHMatrix is a TObject, too
+   // heavy to copy) and the vector is returned BY VALUE -- returning TVector3&
+   // would either dangle or need a static.
+   static TVector3 matrixOrigin(const TGeoHMatrix &m);   ///< translation, cm
+   static TVector3 matrixLocalX(const TGeoHMatrix &m);   ///< local x axis in global, unit
+   static TVector3 matrixLocalY(const TGeoHMatrix &m);   ///< local y axis in global, unit
+   static TVector3 matrixLocalZ(const TGeoHMatrix &m);   ///< local z axis in global, unit
 
    // ---- writing a Geometry/fst Survey table as a StarDb .C file -------------
    //
@@ -73,7 +108,7 @@ public:
    // WITHOUT hand-editing a .C file, and without anyone having to rediscover
    // the three conventions that silently scramble a table if guessed wrong.
    // See StRoot/StFstDbMaker/macro/writeFstAlignment.C for a worked call and
-   // fst_alignment_input_spec.txt for the spec handed to the person producing
+   // macro/HOWTO_alignment.txt for the how-to handed to the person producing
    // the numbers.
    //
    // THE INPUT, per element, is the six small misalignment parameters in the
@@ -125,12 +160,36 @@ public:
                                    const Int_t *ids = 0,
                                    const Char_t *provenance = "");
 
-   /// STAR StarDb file name: <dir>/<table>.<yyyymmdd>.<hhmmss>.C
-   /// The timestamp IS the table's beginTime, so it selects the run year AND
-   /// the lane. Per Gene's rule the seconds field is the lane: -15 baseline,
-   /// -16 the ALIGNMENT lane, -20 spare. Pass beginTime = 0 to get -16.
+   /// The same writer, entered with a ROTATION MATRIX instead of six
+   /// parameters, for a table that is a COMPOSITION rather than a fresh fit.
+   /// The entries in this lane are ABSOLUTE, not cumulative: StFstDb uses the
+   /// table once, as the wedgeOnHss factor of
+   ///     fstOnTpc * hssOnFst * wedgeOnHss * sensorOnWedge
+   /// so iteration N's row REPLACES iteration N-1's outright. If a fit was
+   /// made on geometry that already had iteration N-1 loaded, its result is a
+   /// DELTA and the row to write is the composition, not the delta.
+   /// rot : FLAT, 9*nRows, ROW-major per row (r00 r01 r02 r10 ... r22)
+   /// tr  : FLAT, 3*nRows (t0 t1 t2) in CENTIMETRES
+   /// parForComment : optional 6*nRows, only to print the angles in a trailing
+   ///                 comment; pass 0 when the row did not come from angles.
+   static Bool_t writeSurveyTableRT(const Char_t *fileName,
+                                    const Char_t *tableName,
+                                    Int_t nRows,
+                                    const Double_t *rot,
+                                    const Double_t *tr,
+                                    const Double_t *sig = 0,
+                                    const Int_t *ids = 0,
+                                    const Char_t *provenance = "",
+                                    const Double_t *parForComment = 0);
+
+   /// StarDb file name: <dir>/<table>.<yyyymmdd>.<hhmmss>.C, where the stamp
+   /// IS the table's beginTime. The DAY is the lane and the SECONDS field is
+   /// the iteration number: <yyyy><mm>15 is the survey baseline, <yyyy><mm>16
+   /// the alignment lane, so a first Run 22 alignment is 20211016 / 000001 and
+   /// a second 000002. iteration <= 0 becomes 1, because the alignment day's
+   /// 00:00:00 must stay empty. Warns if the day is outside 15-20.
    static TString surveyFileName(const Char_t *dir, const Char_t *tableName,
-                                 Int_t beginDate, Int_t beginTime = 0);
+                                 Int_t beginDate, Int_t iteration = 1);
 
    /// Sanity-check parameters before writing: finite, angles small enough for
    /// the first-order picture to mean anything, translations not absurd.
@@ -187,8 +246,8 @@ public:
    // of its disk. The default is deliberately the real detector and not the
    // old samples, exactly as Flemming set the module default in the XML.
    enum EFstmConfig { kFstmPreMirror = 1, kFstmAsInstalled = 2 };
-   static void   setFstmConfig(Int_t config);   ///< kFstmPreMirror or kFstmAsInstalled
-   static Int_t  fstmConfig();                  ///< default kFstmAsInstalled
+   static void   setFstmConfig(int config);   ///< kFstmPreMirror or kFstmAsInstalled
+   static int  fstmConfig();                  ///< default kFstmAsInstalled
 
    // ---- the flip changes z, and must NOT change phi ------------------------
    // Confirmed on the detector with Flemming, 2026-10-29: the mirrored mounting
@@ -273,8 +332,61 @@ public:
    // geometry, not a bug here; it is kept because the hit maker applies it, and
    // a plane that dropped it would sit in a different frame from its own hits.
    static double      wedgeAzimuth(int wedge);   ///< deg; FstmGeoSM wedge_zrot
+   // ---- ONE owner of "is the survey applied?" ------------------------------
+   // The hit and the fit plane must agree about this. If the hit maker leaves
+   // the hit at its nominal position while the plane carries the survey, the
+   // fit is self-consistent at the wrong geometry: the residual goes FLAT
+   // instead of responding, which is what cancellation looks like and is the
+   // one failure mode that alignment cannot converge through. Keeping the
+   // answer here, rather than once in StFstHitMaker and once in TrackFitter,
+   // removes the possibility by construction. StFstHitMaker::SetApplySurvey()
+   // sets it; default false, matching that maker's own default.
+   //
+   // SET IT AS A MAKER OPTION, never late.  The fit planes read this flag once,
+   // when they are built, so a steering macro that calls SetApplySurvey() after
+   // the planes exist moves the hits and leaves the planes where they were --
+   // exactly the hit-vs-plane disagreement the paragraph above is here to
+   // prevent.  Normal bfc usage is safe, because maker options are set first.
+   //
+   // AND BE AWARE THAT v = true IS NOT YET USABLE FOR ALIGNMENT.  Setting the
+   // flag early is necessary but not sufficient, and this is NOT a flag-timing
+   // problem, so no steering macro can work around it:
+   //
+   //   the planes are built from StFwdTrackMaker::Init() ->
+   //   ForwardTracker::initialize() -> TrackFitter::setup() ->
+   //   createAllFstPlanes(), and StMaker runs every maker's Init() before any
+   //   maker's InitRun().  The survey matrices arrive in
+   //   StFstDbMaker::InitRun() -> setGeoHMatrices().  So at plane-build time
+   //   getSurveyDeltaSensorOnGlobal() is still null and sensorPlacement()
+   //   takes its "no survey matrix ... returning the nominal placement"
+   //   branch for all 108 sensors -- 108 warnings, nominal planes, and
+   //   surveyed hits, since StFstHitMaker runs per event and does see the
+   //   matrices.
+   //
+   // That is the flat-residual failure described above, arriving by accident.
+   // With v = false (the default) nothing is wrong: the nominal placement is
+   // computed from constants and needs no database, so the Init()-time build is
+   // already correct.  The fix is to build the planes in InitRun instead, which
+   // is what the FTT/FST plane-rebuild change does (PR #49,
+   // TrackFitter::rebuildDetectorPlanes); delete this paragraph when that lands.
+   static void setApplySurvey(bool v);
+   static bool applySurvey();
+
    static TGeoHMatrix sensorPlacement(int disk, int wedge, int sensor,
-                                      bool applySurvey = true);
+                                      bool applySurvey);
+   /// Survey state from applySurvey(), so a caller cannot pick a different one
+   /// by accident. Pass the flag explicitly only to compare the two on purpose,
+   /// as script/checkFstTwoSource.C does.
+   static TGeoHMatrix sensorPlacement(int disk, int wedge, int sensor)
+      { return sensorPlacement(disk, wedge, sensor, applySurvey()); }
+   /// By the flat sensor index, the convention sensorIndex() defines and the one
+   /// the GenFit plane list is ordered by, so a caller never unpacks it itself.
+   /// Deliberately NOT an overload of sensorPlacement: (int, bool) and
+   /// (int, int, int, bool) would make sensorPlacement(disk, wedge) compile, with
+   /// wedge silently converted to the applySurvey flag.
+   static TGeoHMatrix sensorPlacementByIndex(int index, bool applySurvey);
+   static TGeoHMatrix sensorPlacementByIndex(int index)
+      { return sensorPlacementByIndex(index, applySurvey()); }
 
    // ---- strip -> position, the ONE implementation ---------------------------
    // Moved here verbatim from StFstHitMaker so that the producer, the slow
@@ -283,10 +395,10 @@ public:
    // StFstSlowSimMaker held the same algebra inverted, and StFwdHitLoader
    // patched its output -- three copies of kFstzFilp x kFstzDirct and two of
    // kFstStripGapPhi, which is why a change to one of them could not be made
-   // safely. TrackFitter.h keeps its own GEOMETRY-driven version on purpose
-   // (the fit must work from the AGML shape, and that one follows the wedge
-   // mirror automatically); script/checkStripMap.C is what keeps the two models
-   // from drifting apart.
+   // safely. TrackFitter.h used to keep its own GEOMETRY-driven version, reading
+   // each sensor's TGeoTubeSeg out of the AGML cache; it now takes the same
+   // limits from sensorShape() below, so there is no second model left to drift.
+   // script/checkStripMap.C still compares the two formulations.
    //
    // phiStrip is a double on purpose: clustering makes it a charge-weighted
    // mean, and truncating it to int costs a third of a pitch.
@@ -299,6 +411,39 @@ public:
    /// is already a coordinate in the frame the survey matrices call "local".
    static bool   stripPosition(int disk, int wedge, int sensor,
                                int rStrip, double phiStrip, double xyz[3]);
+
+   /// The ACTIVE AREA of one FST sensor, in the sensor's OWN local frame:
+   /// radial limits in cm and azimuthal limits in DEGREES. sensor 0 is the
+   /// inner, 1 and 2 are the two outer halves. Returns false and leaves every
+   /// output untouched for a sensor index out of range.
+   ///
+   /// This is the one thing a planar fit needs that a placement matrix cannot
+   /// carry, and it used to be read out of the geometry cache, per sensor, as a
+   /// TGeoTubeSeg. MEASURED 2026-12-04 by walking all 108 FTUS* nodes of
+   /// fGeom.root: they are 108 distinct shape OBJECTS carrying exactly THREE
+   /// distinct value sets, 36 nodes each, and all three are reproduced from
+   /// StFstConsts to the last digit:
+   ///
+   ///     sensor 0   rmin  5.0000  rmax 16.5000   phi 345.0 .. 375.0  (30 deg)
+   ///     sensor 1   rmin 16.5000  rmax 28.0000   phi 344.5 .. 359.5  (15 deg)
+   ///     sensor 2   rmin 16.5000  rmax 28.0000   phi   0.5 ..  15.5  (15 deg)
+   ///
+   /// so twelve numbers replace a 379 KB geometry file for this purpose. The
+   /// phi are returned in the AGML convention, centred on 360 rather than 0 for
+   /// the inner sensor and the first outer half, because that is the frame the
+   /// strip decode counts in and wrapping it to (-180,180] would put a branch
+   /// cut through the middle of sensor 0.
+   ///
+   /// NOTE THE GAP IS INSERTED, NOT SUBTRACTED, which is the one thing about
+   /// this that is easy to get backwards and was got backwards in review. Each
+   /// outer half is a FULL half-wedge of strips (64 x kFstStripPitchPhi =
+   /// 15.000 deg); kFstStripGapPhi is opened at the wedge centre and the two
+   /// halves move OUTWARD by half of it, so the pair spans 31 deg and reaches
+   /// 0.5 deg BEYOND the inner sensor on each side. The outer sensors are not
+   /// trimmed, and a decode written as "half the wedge minus the gap" is wrong
+   /// by the full gap, as a step at the wedge centre.
+   static bool   sensorShape(int sensor, double &phi1Deg, double &phi2Deg,
+                             double &rmin, double &rmax);
 
    // ---- survey-table index convention ------------------------------------
    // fstSensorOnWedge rows are addressed by the Id COLUMN, not by their
@@ -334,8 +479,8 @@ public:
    // wedge azimuth, no disk z and no mounting flip in it, and tpcOnGlobal is
    // not in the product either. Feed one a sensor-local point and it silently
    // returns a wrong answer, which is exactly the trap the old name set. For
-   // local <-> global use sensorPlacement() with TGeo's own
-   // LocalToMaster()/MasterToLocal().
+   // local <-> global use sensorPlacement() or sensorPlacementByIndex() with
+   // TGeo's own LocalToMaster()/MasterToLocal().
    //
    // wedge 1..36, sensor 0..2. Units are cm, as TGeo uses. False means the
    // index was out of range or the geometry has not been loaded.
@@ -350,7 +495,7 @@ public:
       
    /// nRows, when given, is the row count of each of the four survey tables in
    /// the same order, so a short table is caught instead of read past the end.
-   Int_t setGeoHMatrices(Survey_st **tables, const Int_t *nRows = 0);
+   int setGeoHMatrices(Survey_st **tables, const int *nRows = 0);
    void setPedNoise(fstPedNoise_st *pedNoise) 	    { mFstPedNoise   = pedNoise;   }
    void setGain(fstGain_st *gain)		    { mFstGain       = gain;       }
    void setMapping(fstMapping_st *mapping)    	    { mFstMapping    = mapping;    }
@@ -360,12 +505,13 @@ public:
    virtual void Print(Option_t *opt = "") const;
 
 private:
-   Int_t moduleFromSector(Int_t sector) const;  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
+   static int moduleFromSector(int sector);  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
 
    enum { kFstNumHss = 2 };     ///< halves of the support structure = rows of hssOnFst
 
    static THashList 	*mgRotList; ///< A list of TGeoHMatrix transormations for each FST sensor
-   static Int_t          mgFstmConfig; ///< see setFstmConfig(); default kFstmAsInstalled
+   static int            mgFstmConfig; ///< see setFstmConfig(); default kFstmAsInstalled
+   static bool           mgApplySurvey;  ///< see setApplySurvey(); default false
    TGeoHMatrix *mGeoHMatrixTpcOnGlobal;
    TGeoHMatrix mGeoHMatrixFstOnTpc;
    /// hssOnFst has one row per HALF and fstWedgeOnHss one row per WEDGE, so both

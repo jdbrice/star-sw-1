@@ -81,9 +81,10 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
                           };
    // hssOnFst is one row per half and fstWedgeOnHss one per wedge, so the row
    // counts go with the tables -- StFstDb indexes them instead of taking row 0.
-   const Int_t nRows[4] = {st_fstOnTpc->GetNRows(), st_fstHssOnFst->GetNRows(),
-                           st_fstWedgeOnHss->GetNRows(), st_fstSensorOnWedge->GetNRows()
-                          };
+   // GetNRows() returns Long_t; these counts are 1..36, so narrow explicitly
+   const int nRows[4] = {(int) st_fstOnTpc->GetNRows(),      (int) st_fstHssOnFst->GetNRows(),
+                         (int) st_fstWedgeOnHss->GetNRows(), (int) st_fstSensorOnWedge->GetNRows()
+                        };
    mFstDb->setGeoHMatrices(tables, nRows);
 
    // Now access FST pedestal and noise tables

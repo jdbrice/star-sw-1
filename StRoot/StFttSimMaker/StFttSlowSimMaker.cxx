@@ -119,25 +119,40 @@ Int_t StFttSlowSimMaker::Make()
         int track_id  = crossing.trackId;
         int volume_id = crossing.volumeId;
 
-        // volume_id -> StFttDb numbering. One decode, owned by StFttDb, so the
-        // slow sim and reconstruction cannot drift; see StFttDb.cxx for the
-        // layout and the measured AGML-pentagon -> quadrant permutation.
-        int station_id  = mFttDb->getStationFromG2TVolumeId( volume_id );
-        int quadrant_id = mFttDb->getQuadFromG2TVolumeId( volume_id );
-        UChar_t intendedOrientation = (UChar_t)mFttDb->getOrientationFromG2TVolumeId( volume_id );
+        // The volume_id format and the station/layer/orientation names live on
+        // StFttDb now; see its get*FromG2TVolumeId() group.
+        const int station_id    = StFttDb::getStationFromG2TVolumeId( volume_id );
+        const int orientationId = StFttDb::getOrientationFromG2TVolumeId( volume_id );
+        const int agmlQuad      = ( volume_id / 10 ) % 10;
 
-        if ( station_id < 0 || quadrant_id < 0 ) {
-            // The sTGC geometry cannot produce such a volume_id, so the geometry
-            // and StFttDb's decoding have gone out of step -- say so rather than
-            // dropping it quietly.
+        if ( station_id < 0 || orientationId < 0 ||
+             agmlQuad < 0 || agmlQuad >= (int)StFttDb::nQuadPerPlane ) {
+            // Not a position we can place: the sTGC geometry cannot produce
+            // such a volume_id, so this means the geometry and this decoding
+            // have gone out of step -- say so rather than dropping it quietly.
+            // Printed from the raw digits, since the decode refused them.
             if ( nBadVolumeId < 10 ) {
                 LOG_WARN << "StFttSlowSimMaker::Make() - g2t_stg_hit volume_id " << volume_id
-                         << " is outside the sTGC geometry; is StgmGeo's volume numbering still "
+                         << " is outside the sTGC geometry (raw station " << volume_id / 100
+                         << ", pentagon " << ( volume_id / 10 ) % 10
+                         << ", layer " << volume_id % 10
+                         << "); is StgmGeo's volume numbering still "
                          << "100*station + 10*pentagon + layer?" << endm;
             }
             nBadVolumeId++;
             continue;
         }
+
+        UChar_t intendedOrientation = (UChar_t)orientationId;
+
+        // The pentagon -> quadrant permutation stays here for now:
+        // fwd-fttdb-tracker-geometry adds StFttDb::pentToQuad() for it, and this
+        // should become that call rather than a second copy of the table.
+        // Measured on a particle-gun sample: of the truth hits whose local
+        // position lands on strips, 100% agree with this table and none
+        // contradict it (see status_ftt_sim_maker.txt).
+        static const int kAgmlToDbQuadrant[4] = { 0, 3, 2, 1 };
+        int quadrant_id = kAgmlToDbQuadrant[ agmlQuad ];
 
         // GEANT truth global position, cm: the dE-weighted centroid of this
         // crossing's steps. deSum > 0 for every crossing we built, but guard
@@ -291,26 +306,23 @@ double StFttSlowSimMaker::gainFluctuation( double relWidth )
 // (row, strip) address, self-consistently with whatever the real code
 // computes forward:
 //   - kFttVertical/kFttHorizontal (rows 0-2): StFttClusterMaker::
-//     CalculateClusterInfo() takes the measured axis straight from StFttDb's
-//     strip-centre map, so the inverse here is StFttDb::stripFromLocal(), the
-//     same map read backwards; StFttDb::YX_StripGroupEdge bands the row axis
-//     into rows 0/1/2.
-//   - kFttDiagonalV/kFttDiagonalH (rows 3-4): StFttClusterPointMaker::
-//     MakeLocalPoints()'s rotation x=a+(root2/2)(x'-y'), y=a+(root2/2)(x'+y')
-//     (a = StFttDb::D_StripGroupEdge[0]) inverts to x'=(x+y-2a)/root2,
-//     y'=(y-x)/root2; row 3 vs 4 is just the sign of y' (MakeLocalPoints
-//     negates y' for row==3, both DiagonalV and DiagonalH); x' feeds the same
-//     stripFromLocal() inversion as X/Y, on the diagonal map.
-// Returns false if the position falls outside this orientation's coverage: the
-// row 0-2 band test, or stripFromLocal() finding no strip at that coordinate.
+//     CalculateClusterInfo()'s x = strip*stripPitch - stripPitch/2 gives the
+//     measured axis; StFttDb::YX_StripGroupEdge bands the row axis into rows
+//     0/1/2.
+//   - kFttDiagonalV/kFttDiagonalH (rows 3-4): StFttDb::localToDiagonal() is the
+//     inverse of StFttClusterPointMaker::MakeLocalPoints()'s rotation; both now
+//     come from the one definition in StFttDb rather than being written out
+//     twice. x' then feeds the same strip*pitch-pitch/2 inversion as X/Y.
 //
-// Both branches used to invert the analytic strip*pitch - pitch/2 by hand. That
-// is the STRIP-local coordinate, and reco was inverting the same formula, so the
-// round trip closed on a frame 17.55 mm (26.74 for diagonals) away from the
-// quadrant-local one the strip maps are in. Reco now reads the map; this reads
-// the same map backwards, so the two cannot disagree by construction -- which is
-// also why the two changes had to land together. Fixing reco alone would have
-// put every simulated hit 17.55 mm from its own truth position.
+//     Row 3 vs 4 is the SIGN of y', and the two orientations use OPPOSITE
+//     conventions -- kFttDiagonalV negates on row 3, kFttDiagonalH on row 4
+//     (MakeLocalPoints, the two loops). An earlier version of this comment said
+//     both negated on row 3, which is wrong for kFttDiagonalH; the code below
+//     always had it right. Getting it backwards is silent -- see the note at
+//     the row assignment.
+// Returns false if the position falls outside this orientation's coverage
+// (row 0-2 case) -- strip-range validity for either case is enforced later
+// by reverseHardwareMap() itself.
 bool StFttSlowSimMaker::computeRowStrip( const StFttDb *db, UChar_t orientation, double local_x, double local_y, int &row, int &centerStrip, double &subStripOffset )
 {
     if ( !db ) return false;
@@ -332,9 +344,8 @@ bool StFttSlowSimMaker::computeRowStrip( const StFttDb *db, UChar_t orientation,
     }
 
     if ( kFttDiagonalV == orientation || kFttDiagonalH == orientation ) {
-        double a = StFttDb::D_StripGroupEdge[0];
-        double x_prime = (local_x + local_y - 2.0 * a) / std::sqrt(2.0);
-        double y_prime = (local_y - local_x) / std::sqrt(2.0);
+        double x_prime = 0, y_prime = 0;
+        StFttDb::localToDiagonal( local_x, local_y, x_prime, y_prime );
 
         // MakeLocalPoints() uses OPPOSITE row<->sign conventions for the two
         // diagonal orientations: kFttDiagonalV negates y_prime on row==3 (so

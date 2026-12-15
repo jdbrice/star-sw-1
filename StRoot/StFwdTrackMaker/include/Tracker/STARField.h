@@ -64,6 +64,16 @@ class StarFieldAdaptor : public genfit::AbsBField {
   private:
     bool           mFstConstBz;
     double         mZMaxField;
+
+    // Memoization, not state: get() is logically const and the cache changes no
+    // result, only how often the map is asked for Bz(0,0,0). Not filled at init
+    // (setup() runs from Init(); the factor arrives at InitRun() and can change
+    // per run) and deliberately lazy, so the adaptor is correct whenever the
+    // field appears -- the afterburner builds its own StarMagField, late.
+    // Worth it: 150 events of Run22 fwd_stream -- 269 s cached, 395 s re-reading
+    // Bz(0,0,0) per query, 437 s with no box; Field(0,0,0) costs a full
+    // interpolation and rotation, exactly like Field(x,y,z). Keyed on GetFactor()
+    // alone: a new map, or fRescale at the same factor, would go unnoticed.
     mutable double mCachedFactor;
     mutable double mBz0;
 };

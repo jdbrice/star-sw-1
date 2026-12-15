@@ -494,9 +494,9 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 			int iDisk = hits[i]->layer() - 4;
 			if (fHit->getMeanPhiStrip() < 0)
 				fHit->setDiskWedgeSensor(iDisk, iDisk * kFstNumWedgePerDisk + hits[i]->ladder(), hits[i]->wafer());
-			LOG_INFO << Form("Adding hit to StFstHitCollection: %d %d %d %f %f %f", fHit->getDisk(), fHit->getWedge(), fHit->getSensor(), hits[i]->position().x(), hits[i]->position().y(), hits[i]->position().z()) << endm;
+			LOG_DEBUG << Form("Adding hit to StFstHitCollection: %d %d %d %f %f %f", fHit->getDisk(), fHit->getWedge(), fHit->getSensor(), hits[i]->position().x(), hits[i]->position().y(), hits[i]->position().z()) << endm;
 			bool added = event->fstHitCollection()->addHit(fHit);
-			LOG_INFO << "ST hit added? " << added << endm;
+			LOG_DEBUG << "ST hit added? " << added << endm;
 		} else {
 		}
 	}

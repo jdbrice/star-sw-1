@@ -10,16 +10,20 @@
  *
  ***************************************************************************/
 #include <vector>
-#include <set>
 #include <map>
 #include <array>
-#include <algorithm>    // std::is_sorted
+#include <algorithm>
 #include <climits>
 
 #include "StEvent.h"
 #include "StEnumerations.h"
 
 #include "StFttClusterMaker.h"
+
+// Value written to a cluster's x / sigma when no charge was accumulated, so the
+// divide-by-zero never happens and downstream consumers have one value to test
+// against instead of a bare -999 appearing twice.
+static const float kNoChargeSentinel = -999.0f;
 
 
 #include "StEvent/StFttRawHit.h"
@@ -29,11 +33,21 @@
 
 #include "StFttDbMaker/StFttDb.h"
 
+// Per-file gating of STAR logging macros via mDebug. Bypasses a leak in the
+// log4cxx pipeline (~312 B per LOG_INFO call). When mDebug==false the entire
+// LOG expression is skipped at the AST level — no allocation, no leak.
+// Affects only this translation unit. The `if (!mDebug) {} else` form guards
+// against dangling-else attaching to a caller's `if`. LOG_WARN is left
+// ungated so warnings are always emitted.
+#undef  LOG_INFO
+#undef  LOG_DEBUG
+#define LOG_INFO  if (!mDebug) {} else LOGGERMESSAGE(Info)
+#define LOG_DEBUG if (!mDebug) {} else LOGGERMESSAGE(Debug)
+
 
 //_____________________________________________________________
 StFttClusterMaker::StFttClusterMaker( const char* name )
 : StMaker( name ),
-  mEvent( 0 ),          /// pointer to StEvent
   mRunYear( 0 ),        /// year in which the data was taken (switch at 1st Oct)
   mDebug( false ),       /// print out of all full messages for debugging
   mFttDb( nullptr )
@@ -67,22 +81,6 @@ StFttClusterMaker::InitRun( Int_t runnumber )
     return kStOk;
 }
 
-// Per-file gating of the STAR logging macros on mDebug, back-ported from PR #9
-// (#815). When mDebug==false the whole LOG expression is skipped at the AST level, so
-// nothing is streamed or allocated -- the PR reports a ~312 B leak per LOG_INFO call in
-// the log4cxx pipeline, which a suppressed log level does not avoid because the message
-// is built before the level is tested. Affects only this translation unit. The
-// `if (!mDebug) {} else` form stops a dangling else from attaching to a caller's `if`.
-// LOG_WARN is deliberately left alone so warnings always come out.
-//
-// Placed here, after Init/InitRun, rather than at the top of the file as in the PR: the
-// two messages above are once per run and are what tells us which year's code path ran,
-// so they stay ungated. Everything below is per event or per cluster.
-#undef  LOG_INFO
-#undef  LOG_DEBUG
-#define LOG_INFO  if (!mDebug) {} else LOGGERMESSAGE(Info)
-#define LOG_DEBUG if (!mDebug) {} else LOGGERMESSAGE(Debug)
-
 //_____________________________________________________________
 Int_t
 StFttClusterMaker::FinishRun( Int_t runnumber )
@@ -102,17 +100,30 @@ StFttClusterMaker::Finish()
 Int_t
 StFttClusterMaker::Make()
 { 
-    mEvent = (StEvent*)GetInputDS("StEvent");
-    if(mEvent) {
-    } else {
+    StEvent *event = (StEvent*)GetInputDS("StEvent");
+    if(!event) {
         LOG_WARN<<"No StEvent!"<<endm;
         return kStWarn;
     }
-    mFttCollection=mEvent->fttCollection();
+    mFttCollection=event->fttCollection();
     if(!mFttCollection) {
         LOG_WARN << "No StFttCollection" << endm;
         return kStOk;
     }
+    // Clear any clusters from a previous event so the collection doesn't
+    // accumulate across events when it survives event boundaries.
+    //
+    // Points MUST go first. StFttCollection::clusters() is an StSPtrVec, i.e. an
+    // owning container whose clear() deletes the elements (StStrArray::clear), while
+    // StFttPoint keeps its parents as raw StFttCluster* (StFttPoint::mClusters[4]).
+    // Clearing clusters alone therefore leaves every surviving point pointing at freed
+    // memory, and point->cluster(i) reads it. That is exactly the case this clear()
+    // exists for -- a collection that survived the event boundary, or an StEvent
+    // rebuilt from a MuDst that already carries production points -- so the two must
+    // be cleared together. Downstream point makers rebuild points from the new
+    // clusters in the same event.
+    mFttCollection->points().clear();
+    mFttCollection->clusters().clear();
 
     mFttDb = static_cast<StFttDb*>(GetDataSet("fttDb"));
     assert( mFttDb );
@@ -145,16 +156,13 @@ StFttClusterMaker::Make()
         if ( kFttHorizontal == so ){
             hStripsPerRob[ rob ].push_back(hit);
             nStripsHit++;
-        }
-        if ( kFttVertical   == so ){
+        } else if ( kFttVertical   == so ){
             vStripsPerRob[ rob ].push_back(hit);
             nStripsHit++;
-        }
-        if ( kFttDiagonalH   == so ){
+        } else if ( kFttDiagonalH  == so ){
             dhStripsPerRob[ rob ].push_back(hit);
             nStripsHit++;
-        }
-        if ( kFttDiagonalV   == so ){
+        } else if ( kFttDiagonalV  == so ){
             dvStripsPerRob[ rob ].push_back(hit);
             nStripsHit++;
         }
@@ -163,8 +171,13 @@ StFttClusterMaker::Make()
     size_t nClusters = 0;
     LOG_DEBUG << "StFttClusterMaker::Make{ nStripsHit = " << nStripsHit << " }" << endm;
 
+    // Look up per-ROB hits without mutating the maps. std::map::operator[] would
+    // default-construct an empty vector for every missing ROB key, growing the map
+    // while merely reading it. The maps are local to Make(), so nothing escapes the
+    // call; the benefit is avoiding the needless insertions and allowing the lookup
+    // to take the map by const reference.
     static const std::vector<StFttRawHit*> emptyHits;
-    auto getHits = [&]( const std::map<UChar_t, std::vector<StFttRawHit*>>& m, UChar_t key ) -> const std::vector<StFttRawHit*>& {
+    auto getHits = []( const std::map<UChar_t, std::vector<StFttRawHit*>>& m, UChar_t key ) -> const std::vector<StFttRawHit*>& {
         auto it = m.find( key );
         return it != m.end() ? it->second : emptyHits;
     };
@@ -290,7 +303,7 @@ StFttRawHit * StFttClusterMaker::FindMaxAdc( const std::vector<StFttRawHit *>& h
     return *itMax;
 }
 
-void StFttClusterMaker::SearchClusterEdges( const std::vector< StFttRawHit * >& hits, 
+void StFttClusterMaker::SearchClusterEdges( const std::vector< StFttRawHit * >& hits,
                                             size_t start, // start index at MaxADC
                                             size_t &left, size_t &right ){
     // set initial values
@@ -356,24 +369,38 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
 
     // Compute the sumAdc, strip gravity center, and variance.
     //
-    // The position weight is accumulated separately from sumAdc: a strip whose
-    // centre is missing from the DB map has no position and must stay out of the
-    // centroid, but its charge is real and sumAdc has to remain the full cluster
-    // charge -- StFttChargeSharingMaker's X-U ratios are built on it. In
-    // practice the two sums are equal; no production log has ever shown
-    // StFttDb's "Cannot find StripCenter".
-    //
     // Accumulated in DOUBLE, and the variance taken in TWO passes rather than
-    // one. x is an ABSOLUTE strip centre in quadrant-local mm, up to ~722, so
-    // SUM q*x*x and (SUM q*x)^2 / SUM q are two large and nearly equal numbers
-    // and the one-pass variance ( m2 - m1*m1/w0 ) / w0 is their difference. In
-    // float that difference loses most of its significance: measured on 334k
-    // clusters from a Run 22 production MuDst (script/fttClusterSigma.C), a
-    // SINGLE-strip cluster, whose variance is exactly zero, came out NEGATIVE
-    // 46% of the time and wrong by up to 0.042 mm^2. Subtracting the centroid
-    // strip by strip keeps every term small and non-negative, so no
-    // cancellation happens and the clamp below becomes belt and braces instead
-    // of load-bearing.
+    // one. x is an ABSOLUTE strip position, up to ~530 mm from the quadrant
+    // origin, so SUM q*x*x and (SUM q*x)^2 / SUM q are two large and nearly
+    // equal numbers and the one-pass variance ( m2 - m1*m1/m0 ) / m0 is their
+    // difference. In float that difference loses most of its significance:
+    // measured on 334k clusters from a Run 22 production MuDst
+    // (script/fttClusterSigma.C, fcstrk11), a SINGLE-strip cluster, whose
+    // variance is exactly zero, came out NEGATIVE 46% of the time and wrong by
+    // up to 0.042 mm^2. Subtracting the centroid strip by strip keeps every
+    // term small and non-negative, so no cancellation happens and the clamp
+    // below becomes belt and braces instead of load-bearing.
+    //
+    // The position comes from the strip MAP, h->stripCenter(), not from the
+    // analytic ( strip*3.2 - 1.6 ) this used to compute. The two differ by a
+    // constant 17.5500 mm for XY strips and 26.7400 mm for diagonals: the
+    // analytic form puts strip 0 at -1.6 mm while the map puts it at +15.95,
+    // and the gap is the real distance from the quadrant-local origin -- the
+    // pentagon corner, which StFttDb's origin sits on to 0.000 mm
+    // (script/fttOriginProbe.C) -- out to the first strip's leading edge.
+    // StFttDb::hardwareMap() already puts that value on every raw hit, and
+    // THIS maker already uses it for setMaxStripCenter() a few lines below, so
+    // until now one cluster carried a correct maxStripCenter and an x() that
+    // was 17.55 mm short, from the same hits. The offset is not a constant that
+    // can be added once downstream, because XY and diagonal strips need
+    // different ones -- it has to be the lookup.
+    //
+    // The position weight is accumulated separately from sumAdc: a strip whose
+    // centre is missing from the map has no position and must stay out of the
+    // centroid, but its charge is real and sumAdc has to remain the full
+    // cluster charge, because StFttChargeSharingMaker's X-U ratios are built on
+    // it. In practice the two sums are equal; no production log has shown
+    // StFttDb's "Cannot find StripCenter".
     double m0Sum = 0;   // sumAdc, every strip
     double w0Sum = 0;   // weight of the strips that have a position
     double m1Sum = 0;
@@ -382,19 +409,6 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     std::for_each (clu->rawHits().begin(), clu->rawHits().end(), [&](const StFttRawHit *h) {
         m0Sum += h->adc();
 
-        // Strip centre in QUADRANT-local mm, from StFttDb's strip map, put on the
-        // raw hit by ApplyHardwareMap() above (so simulated hits get it too).
-        //
-        // This was the analytic ( strip*3.2 - 1.6 ), which is the STRIP-local
-        // coordinate: it places strip 0 at -1.6 mm while the map places it at
-        // +15.95 mm. The 17.55 mm between them is the real gap from the
-        // quadrant-local origin -- the pentagon corner, which StFttDb's origin
-        // sits on to 0.000 mm (script/fttOriginProbe.C) -- out to the first
-        // strip's leading edge, and nothing downstream ever added it. Every
-        // reconstructed FTT point was short by that much in its precision
-        // coordinate, and the sTGC alignment absorbed it as a per-quadrant
-        // translation. Diagonal strips carry 26.74 mm instead, which is why this
-        // has to be a lookup and not a constant. See StFttDb::stripCenter().
         const double x = h->stripCenter();
         if ( x < 0 ) { nNoCenter++; return; }   // unmapped strip: charge but no position
 
@@ -408,8 +422,8 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     }
 
     if ( mDebug ) {
-        LOG_INFO << "m0Sum = " << m0Sum << endm;
-        LOG_INFO << "m1Sum = " << m1Sum << endm;
+        LOG_DEBUG << "m0Sum = " << m0Sum << endm;
+        LOG_DEBUG << "m1Sum = " << m1Sum << endm;
     }
 
     // m0Sum = sumAdc
@@ -421,8 +435,9 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
         clu->setX( xBar );
 
         // Second pass for the 2nd moment: SUM q*(x-xBar)^2, so every term is
-        // small and non-negative and the cancellation described above never
-        // happens.
+        // small and non-negative. The clamp at zero below is kept because a
+        // variance that is zero to the last bit is still possible, but it no
+        // longer has rounding to catch.
         double s2Sum = 0;
         std::for_each (clu->rawHits().begin(), clu->rawHits().end(), [&](const StFttRawHit *h) {
             const double x = h->stripCenter();
@@ -430,26 +445,28 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
             const double dx = x - xBar;
             s2Sum += h->adc() * dx * dx;
         });
-        const double var = s2Sum / w0Sum;
-
-        //AAA fix: for single-strip clusters var==0 (all the charge sits in one
-        // strip, so there is nothing for the 2nd moment to measure). A zero
-        // sigma gives GenFit infinite weight in the precise direction, forcing
-        // the track through the strip centre exactly and causing numerical
-        // instability. Clamp to pitch/sqrt(12) = 0.924 mm.
-        // x is a strip centre in quadrant-local mm, so units here are mm
-        // (pitch = 3.2 mm). The 17.55 mm frame fix above is a constant added to
-        // every x in the cluster, so it leaves this variance unchanged.
+        double var = s2Sum / w0Sum;
+        // The variance is still zero EXACTLY for every SINGLE-STRIP cluster --
+        // all the charge sits in one strip, so there is nothing for a 2nd moment
+        // to measure, and that is 18% of the clusters in Run 22 data, not an edge
+        // case. A zero sigma gives GenFit an infinite weight in the precise
+        // direction, forcing the track through the strip centre exactly and
+        // making the fit unstable.
+        // Floor it at the resolution one strip actually carries, pitch/sqrt(12).
+        // StFttDb::stripPitch is mm, which is the unit setX()/setSigma() use here.
         //
         // NOTE this sigma is the cluster's CHARGE WIDTH, not the uncertainty on
-        // its centroid, and StFttClusterPointMaker uses it as the latter. See
-        // script/fttClusterSigma.C: the two differ by an order of magnitude and
-        // which number belongs in the covariance is a separate, open question.
-        const double kSigmaMin = 3.2 / sqrt(12.0); // 0.924 mm = pitch/sqrt12
-        clu->setSigma( std::max( sqrt( std::max( var, 0.0 ) ), kSigmaMin ) );
+        // its centroid, and StFttClusterPointMaker uses it as the latter. The
+        // two differ by an order of magnitude; which number belongs in the
+        // covariance is a separate, open question (script/fttClusterSigma.C).
+        const double kSigmaMin = StFttDb::stripPitch / sqrt( 12.0 ); // 0.924 mm
+        const double sig = sqrt( var < 0 ? 0 : var );
+        clu->setSigma( sig < kSigmaMin ? kSigmaMin : sig );
     } else {
-        clu->setX( -999 );
-        clu->setSigma( -999 );
+        // No positioned charge; assign a sentinel rather than NaN from
+        // divide-by-zero. sumAdc above is still the full cluster charge.
+        clu->setX( kNoChargeSentinel );
+        clu->setSigma( kNoChargeSentinel );
     }
 }
 
@@ -458,29 +475,8 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
 std::vector<StFttCluster*> StFttClusterMaker::FindClusters( std::vector< StFttRawHit * > hits ){
     std::vector<StFttCluster*> clusters;
 
-    /* early data (i.e. cosmic data pre dec 10 2021)
-     * had duplicates where the hits are identical except 
-     * a different tb. Tonko fixed at some point
-     * So this could be wrapped in a run range block, but
-     * does no harm.
-     */
-    const bool dedup = false;
-    if ( dedup ){
-        auto cmp = [](StFttRawHit* a, StFttRawHit* b) { 
-            
-            return  a->plane() < b->plane() ||
-                    a->quadrant() < b->quadrant() ||
-                    a->row() < b->row() ||
-                    a->strip() < b->strip() ||
-                    a->orientation() < b->orientation(); 
-        };
-    
-        // NOTE according to SO this is faster than using ctor
-        set<StFttRawHit*, decltype(cmp)> s(cmp);
-        unsigned size = hits.size();
-        for( auto h : hits ) s.insert( h );
-        hits.assign( s.begin(), s.end() );
-    }
+    // No de-duplication here: early cosmic data (pre 2021-12-10) had hits that were
+    // identical except for the timebin, but Tonko fixed that in the DAQ reader.
 
     // Sort the hits by row and strip
     sort(hits.begin(), hits.end(), [](const StFttRawHit * a, const StFttRawHit * b) -> bool { 
@@ -490,7 +486,7 @@ std::vector<StFttCluster*> StFttClusterMaker::FindClusters( std::vector< StFttRa
         });
 
     if ( mDebug ) {
-        LOG_INFO << "We have " << hits.size() << " hits after removing duplicates" << endm;
+        LOG_DEBUG << "We have " << hits.size() << " hits after removing duplicates" << endm;
     }
 
 
@@ -516,33 +512,51 @@ std::vector<StFttCluster*> StFttClusterMaker::FindClusters( std::vector< StFttRa
         clu->setQuadrant    ( maxAdcHit->quadrant    ( ) );
         clu->setRow         ( maxAdcHit->row         ( ) );
         clu->setOrientation ( maxAdcHit->orientation ( ) );
-        // Fix (2026-07-17): this was the only max-ADC-hit field never copied onto the
-        // cluster, so StFttCluster::maxStripLength() stayed at its -999 default forever.
-        // That -999 flows into StFttClusterPointMaker's row-position formula
-        // (YX_StripGroupEdge[row] + maxStripLength()/2), producing a huge negative local
-        // value that -- combined with the per-quadrant sign flips -- swaps which end of
-        // each row lands near vs. far from y=0. See fttgeom/index.html for the
-        // derivation (this single line explains the top/bottom+north/south swap and the
-        // bowtie shape both).
-        clu->setMaxStripLength( maxAdcHit->stripLength( ) );
-        // Fix (2026-07-18): same bug shape as maxStripLength above -- setMaxStripCenter
-        // was also never called, so StFttCluster::maxStripCenter() stayed at its -999
-        // default forever. StFttClusterPointMaker used a row-averaged fallback
-        // (YX_StripGroupEdge[row]+maxStripLength/2) for the off-axis coordinate instead,
-        // which collapses ~92% of same-row hits (identical maxStripLength) to one
-        // constant position, discarding real per-strip resolution.
+
+        // StFttCluster carries six fields describing the max-ADC strip, and until
+        // now only these two were filled; the other four are set just below.
         //
-        // Correction (2026-10-24): that comment claimed stripCenter() "comes from the
-        // same scMapXY table already used for the precision coordinate via cluster
-        // x()/y()". It did not -- x() used the bare analytic form and was 17.55 mm
-        // away from this value. As of the frame fix in CalculateClusterInfo() the
-        // claim is finally true. Note it also makes x() and maxStripCenter() nearly
-        // EQUAL, so StFttClusterPointMaker's point x,y now sit on y=x rather than
-        // y=x+17.55: still the same 45 degree line, because the off-axis coordinate
-        // is a placeholder either way. See project_ftt_hitxy_placeholder -- a
-        // precision coordinate is the wrong KIND of quantity for the along-strip
-        // slot, which should be the row band's centre; that is a separate fix.
+        // maxStripLength is the LENGTH of the max-ADC strip, i.e. the extent of the
+        // row band along the coordinate the strip does NOT measure. A point maker
+        // places the off-axis coordinate at the band centre,
+        // StFttDb::YX_StripGroupEdge[row] + maxStripLength()/2 (and the diagonal
+        // equivalent in the rotated frame), with an uncertainty of
+        // maxStripLength()/sqrt(12). With -999 that formula produced a large
+        // negative local value, which combined with the per-quadrant sign flips to
+        // swap which end of each row lands near versus far from y=0 -- the
+        // top/bottom plus north/south swap and the bowtie shape in the FTT hit maps
+        // both come from this one missing line. This is the fix the July 2026 FTT
+        // reprocessing was run with.
+        clu->setMaxStripLength( maxAdcHit->stripLength( ) );
+
+        // maxStripCenter is the centre of the max-ADC strip along the coordinate the
+        // strip DOES measure -- the same axis as cluster x(), from the same scMapXY
+        // table (see StFttRawHit::mStripCenter). It is a single-strip, unweighted
+        // version of x(), useful for diagnostics and alignment; it is NOT a position
+        // along the strip, so it must not be used for the off-axis coordinate.
         clu->setMaxStripCenter( maxAdcHit->stripCenter( ) );
+
+        // The remaining four. StFttCluster.h documented each of them as "NEVER SET:
+        // always -999" and told readers not to use them, which was accurate: no
+        // setter call existed anywhere in StRoot, so every cluster ever written
+        // carried four -999 fields. Nothing read them either, so this changes no
+        // result -- it fills what the class already promises, from the max-ADC hit
+        // that is already in hand for the six lines above.
+        clu->setMaxADC          ( maxAdcHit->adc           ( ) );
+        clu->setMaxStripLeftEdge ( maxAdcHit->stripLeftEdge ( ) );
+        clu->setMaxStripRightEdge( maxAdcHit->stripRightEdge( ) );
+
+        // indexMaxStrip is the max-ADC strip's own number within its row, the same
+        // quantity as StFttRawHit::strip() -- not an index into this cluster's hit
+        // vector. That reading is what makes the field consistent with its five
+        // siblings, which all describe that one strip.
+        //
+        // strip() marks an unmapped strip with 255, while the three float fields
+        // above use -1 and the cluster's own unset value is -999. Since
+        // mIndexMaxStrip is a signed Int_t, 255 would be stored as a plausible
+        // strip number; -1 keeps it in the same "unmapped" convention as
+        // maxStripCenter() and maxStripLength() report.
+        clu->setIndexMaxStrip( maxAdcHit->strip( ) == 255 ? -1 : (Int_t)maxAdcHit->strip( ) );
 
         // Now find the cluster edges
         size_t left = anchor, right = anchor;
@@ -560,7 +574,7 @@ std::vector<StFttCluster*> StFttClusterMaker::FindClusters( std::vector< StFttRa
         CalculateClusterInfo( clu );
 
         if (mDebug){
-            LOG_INFO << *clu << endm;;
+            LOG_DEBUG << *clu << endm;;
         }
         clusters.push_back( clu );
 

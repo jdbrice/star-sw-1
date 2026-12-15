@@ -696,7 +696,7 @@ void StFwdFitQAMaker::ProcessFwdTracks(  ){
         g2t_fts_hit_st *git = (g2t_fts_hit_st *)g2t_fsi_hits->At(i);
         if (0 == git) continue; // geant hit
         int track_id = git->track_p - 1;
-        if ( track_id >= 0 && track_id < mcTracks.size() ){
+        if ( track_id >= 0 && track_id < (int)mcTracks.size() ){
             mcTracks[track_id].numFST++;
         }
     } // Get FST hits on MC tracks
@@ -717,7 +717,7 @@ void StFwdFitQAMaker::ProcessFwdTracks(  ){
         // only use the hits on the front modules
         if ( volume_id % 2 ==0 )
             continue;
-        if ( track_id >= 0 && track_id < mcTracks.size() ){
+        if ( track_id >= 0 && track_id < (int)mcTracks.size() ){
             mcTracks[track_id].numFTT++;
         }
     }
@@ -803,7 +803,7 @@ void StFwdFitQAMaker::ProcessFwdTracks(  ){
         getHist( "RcPhi" )->Fill( fwdTrack->momentum().phi() );
 
         LOG_INFO << "idx = " << idx << endm;
-        if ( idx < 0 || idx >= mcTracks.size() ) continue;
+        if ( idx < 0 || idx >= (int)mcTracks.size() ) continue;
         McFwdTrack mct = mcTracks[idx];
         
 
@@ -838,10 +838,6 @@ void StFwdFitQAMaker::ProcessFwdTracks(  ){
         getHist( "RcQOverPt" )           ->Fill( qop );
         getHist( "RcQ" )                ->Fill( fwdTrack->charge() );
 
-        double dEta  = fwdTrack->momentum().pseudoRapidity() - mct.p.Eta();
-        // double dPhi  = fwdTrack->momentum().DeltaPhi( mct.p );
-        // double dR    = fwdTrack->momentum().DeltaR( mct.p );
-        double dPt   = fwdTrack->momentum().perp() - mct.p.Pt();
         double dRPt  = (fwdTrack->momentum().perp() - mct.p.Pt()) / mct.p.Pt();
         double iPt   = 1.0 / fwdTrack->momentum().perp();
         double curve   = 1.0 / fwdTrack->momentum().perp();

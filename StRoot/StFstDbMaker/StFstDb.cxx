@@ -18,7 +18,8 @@
 #include "tables/St_fstChipConfig_Table.h"
 
 THashList *StFstDb::mgRotList = 0;
-Int_t      StFstDb::mgFstmConfig = StFstDb::kFstmAsInstalled;
+int      StFstDb::mgFstmConfig = StFstDb::kFstmAsInstalled;
+bool     StFstDb::mgApplySurvey = false;
 
 ClassImp(StFstDb)
 
@@ -72,10 +73,13 @@ StFstDb::StFstDb() : StObject()
 // kFstphiStart/kFstphiStop then map the sector to a module, and that half is
 // geometry INDEPENDENT -- it is a property of the reco numbering, not of the
 // XML -- which is why it stays here rather than moving into g2t with the rest.
-Int_t StFstDb::getModuleFromG2TVolumeId(Int_t volumeId) const
+//
+// static: pure arithmetic over kFstphiStart/kFstphiStop, no member read, so the
+// GEANT hit loader can decode a volume_id without an StFstDb instance.
+int StFstDb::getModuleFromG2TVolumeId(int volumeId)
 {
-   const Int_t diskDigit   = volumeId / 1000;
-   const Int_t sectorDigit = (volumeId % 1000) / 10;
+   const int diskDigit   = volumeId / 1000;
+   const int sectorDigit = (volumeId % 1000) / 10;
 
    if (diskDigit < 4 || diskDigit > 6)                       return -1;
    if (sectorDigit < 1 || sectorDigit > kFstNumWedgePerDisk) return -1;
@@ -83,9 +87,9 @@ Int_t StFstDb::getModuleFromG2TVolumeId(Int_t volumeId) const
    return moduleFromSector(sectorDigit - 1);
 }
 //_____________________________________________________________________________
-Int_t StFstDb::getDiskFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getDiskFromG2TVolumeId(int volumeId)
 {
-   const Int_t diskDigit = volumeId / 1000;
+   const int diskDigit = volumeId / 1000;
 
    if (diskDigit < 4 || diskDigit > 6) return -1;
 
@@ -105,7 +109,7 @@ double StFstDb::diskNominalZ(int disk)
    return kZDisk[disk - 1];
 }
 //_____________________________________________________________________________
-void StFstDb::setFstmConfig(Int_t config)
+void StFstDb::setFstmConfig(int config)
 {
    if (kFstmPreMirror != config && kFstmAsInstalled != config) {
       LOG_WARN << "StFstDb::setFstmConfig(" << config << "): only "
@@ -120,7 +124,7 @@ void StFstDb::setFstmConfig(Int_t config)
                                            : "PRE-MIRROR (AGML wholewedge 1.0)") << endm;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::fstmConfig()
+int StFstDb::fstmConfig()
 {
    return mgFstmConfig;
 }
@@ -160,7 +164,8 @@ int StFstDb::wedgeOrientation(int disk, int wedge)
    // CAREFUL: fstmConfig() flips the Z sense only, NOT the phi sense. That is
    // deliberate. Physically, turning a wedge over reverses both -- but our phi
    // convention is already the one the INSTALLED detector has, because it was
-   // judged on data: FstWedgeAligner's 36 measured per-wedge corrections are
+   // judged on data: the 36 measured per-wedge corrections are
+   // (script/computeWedgeCorrection.C)
    // 1-3 mrad, where a reversed strip direction would be hundreds (half a wedge
    // is ~300 mrad). MC cannot judge it at all, since the slow sim and the hit
    // maker apply the same sign and the error cancels. So before 2026-10-25 the
@@ -220,6 +225,16 @@ double StFstDb::sensorZ(int disk, int wedge, int sensor)
    if (0.0 == z0) return 0.0;
 
    return z0 + sensorZOffset(disk, wedge, sensor);
+}
+//_____________________________________________________________________________
+void StFstDb::setApplySurvey(bool v)
+{
+   mgApplySurvey = v;
+}
+//_____________________________________________________________________________
+bool StFstDb::applySurvey()
+{
+   return mgApplySurvey;
 }
 //_____________________________________________________________________________
 double StFstDb::wedgeAzimuth(int wedge)
@@ -287,11 +302,62 @@ TGeoHMatrix StFstDb::sensorPlacement(int disk, int wedge, int sensor, bool apply
    return placed;
 }
 //_____________________________________________________________________________
+TGeoHMatrix StFstDb::sensorPlacementByIndex(int index, bool applySurvey)
+{
+   int wedge = 0, sensor = 0;
+
+   if (!decodeSensorIndex(index, wedge, sensor)) {
+      TGeoHMatrix identity;
+      return identity;
+   }
+
+   const int disk = 1 + (wedge - 1) / kFstNumWedgePerDisk;
+
+   return sensorPlacement(disk, wedge, sensor, applySurvey);
+}
+//_____________________________________________________________________________
 double StFstDb::stripR(int rStrip)
 {
    if (rStrip < 0 || rStrip >= kFstNumRStripsPerWedge) return 0.0;
 
    return kFstrStart[rStrip] + 0.5 * kFstStripPitchR;
+}
+//_____________________________________________________________________________
+bool StFstDb::sensorShape(int sensor, double &phi1Deg, double &phi2Deg,
+                          double &rmin, double &rmax)
+{
+   if (sensor < 0 || sensor >= kFstNumSensorsPerWedge) return false;
+
+   // Everything below is DERIVED, so that a change to StFstConsts moves the fit
+   // with it instead of leaving a literal behind. The measured AGML values the
+   // expressions reproduce are in the header.
+   const double kPitchDeg = kFstStripPitchPhi * TMath::RadToDeg(); // 30/128 deg
+   const double kGapDeg   = kFstStripGapPhi   * TMath::RadToDeg(); // 1 deg
+   const int    kNInner   = kFstNumPhiSegPerSensor;                // 128
+   const int    kNOuter   = kFstNumPhiSegPerSensor / 2;            // 64, per half
+
+   if (sensor == 0) {                        // inner, one full wedge of strips
+      rmin = kFstrStart[0];
+      rmax = kFstrStop[kFstNumRStripsPerSensor - 1];
+      const double half = 0.5 * kNInner * kPitchDeg;               // 15 deg
+      phi1Deg = 360.0 - half;
+      phi2Deg = 360.0 + half;
+      return true;
+   }
+
+   // Both outer halves span the sensor's OWN 64 strips, starting half a gap off
+   // the wedge centre and running outward -- not inward from the wedge edge.
+   rmin = kFstrStart[kFstNumRStripsPerSensor];
+   rmax = kFstrStop[kFstNumRStripsPerWedge - 1];
+   const double span = kNOuter * kPitchDeg;                        // 15 deg
+   if (sensor == 1) {                        // the half at phi < the bisector
+      phi2Deg = 360.0 - 0.5 * kGapDeg;
+      phi1Deg = phi2Deg - span;
+   } else {                                  // the half at phi > the bisector
+      phi1Deg = 0.5 * kGapDeg;
+      phi2Deg = phi1Deg + span;
+   }
+   return true;
 }
 //_____________________________________________________________________________
 double StFstDb::stripPhi(int disk, int wedge, int sensor, int rStrip, double phiStrip)
@@ -329,33 +395,7 @@ double StFstDb::stripPhi(int disk, int wedge, int sensor, int rStrip, double phi
 
    // Outer: the two halves sit either side of the 1 degree gap on the wedge
    // centreline, sensor 1 before it and sensor 2 after it.
-   //
-   // THE SIGN WAS WRONG HERE UNTIL 2026-10-29, and the error was a full
-   // kFstStripGapPhi -- 1 degree, 3.9 mm at r = 22 cm -- on every outer hit,
-   // i.e. on half of all FST hits. It was suspected from data long before
-   // (fstgap/index.html, four ways on ~58M rows) but could not be settled that
-   // way. It is settled geometrically now: AGML carries this gap in the sensor
-   // shapes themselves -- the two outer FTUS span 344.5-359.5 and 0.5-15.5 in
-   // the wedge frame and the 1 degree they do not cover IS the gap -- so the two
-   // models can be compared strip by strip. script/checkStripMap.C over all
-   // 36864 strips of all 108 sensors, on an ideal cache so no survey can
-   // contaminate it:
-   //
-   //     with the old sign : inner 0.00000, outer 0.38833 cm (= 0.999 deg at
-   //                         r = 22.25 cm, i.e. exactly one gap width)
-   //     with this sign    : 0.00000 cm on all three sensor classes, 0 strips
-   //                         above 0.1 mm
-   //
-   // and it is a sign error, not a double count: for wedge 1, outer sensor 1,
-   // strip 0 the geometry gives 90.3828 deg, this sign gives 90.3828, the old
-   // sign 89.3828 (off by 1.0) and dropping the term entirely 89.8828 (off by
-   // 0.5). Only the flip lands on zero.
-   //
-   // Unconditional, deliberately: the discrepancy is identical in the pre-mirror
-   // and as-installed geometries (checkStripMap gives byte-identical numbers for
-   // the pre-mirror cache under kFstmPreMirror and the mirrored cache under
-   // kFstmAsInstalled), so this is not part of the wedge flip and must not hang
-   // off fstmConfig. There is no configuration in which the old sign is right.
+   // BENCH EXPERIMENT 2026-12-10, NOT A FIX: Xihe's gap sign, flipped.
    const double gap = (1 == sensor) ?  sgn * 0.5 * kFstStripGapPhi
                                     : (2 == sensor ? -sgn * 0.5 * kFstStripGapPhi : 0.0);
 
@@ -397,10 +437,10 @@ bool StFstDb::stripPosition(int disk, int wedge, int sensor, int rStrip,
    return true;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::getWedgeFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getWedgeFromG2TVolumeId(int volumeId)
 {
-   const Int_t disk   = getDiskFromG2TVolumeId(volumeId);
-   const Int_t module = getModuleFromG2TVolumeId(volumeId);
+   const int disk   = getDiskFromG2TVolumeId(volumeId);
+   const int module = getModuleFromG2TVolumeId(volumeId);
 
    if (disk < 1 || module < 1) return -1;
 
@@ -409,28 +449,28 @@ Int_t StFstDb::getWedgeFromG2TVolumeId(Int_t volumeId) const
 //_____________________________________________________________________________
 // The sensor digit is 1 for the inner sensor and 2, 3 for the two halves of the
 // outer one, which StFstConsts counts as 0, 1, 2.
-Int_t StFstDb::getSensorFromG2TVolumeId(Int_t volumeId) const
+int StFstDb::getSensorFromG2TVolumeId(int volumeId)
 {
-   const Int_t diskDigit = volumeId / 1000;
+   const int diskDigit = volumeId / 1000;
 
    if (diskDigit < 4 || diskDigit > 6) return -1;
 
-   const Int_t sensorDigit = volumeId % 10;
+   const int sensorDigit = volumeId % 10;
 
    if (sensorDigit < 1 || sensorDigit > kFstNumSensorsPerWedge) return -1;
 
    return sensorDigit - 1;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::moduleFromSector(Int_t sector) const
+int StFstDb::moduleFromSector(int sector)
 {
    if (sector < 0 || sector >= kFstNumWedgePerDisk) return -1;
 
    // kFstphiStart/kFstphiStop are in units of pi/6, one entry per module, and a
    // module spans the sector given by the lower of the two.
-   for (Int_t m = 0; m < kFstNumWedgePerDisk; m++) {
-      const Int_t a = (Int_t) kFstphiStart[m];
-      const Int_t b = (Int_t) kFstphiStop[m];
+   for (int m = 0; m < kFstNumWedgePerDisk; m++) {
+      const int a = (int) kFstphiStart[m];
+      const int b = (int) kFstphiStop[m];
 
       if (((a < b) ? a : b) % kFstNumWedgePerDisk == sector) return m + 1;
    }
@@ -438,7 +478,7 @@ Int_t StFstDb::moduleFromSector(Int_t sector) const
    return -1;
 }
 //_____________________________________________________________________________
-Int_t StFstDb::setGeoHMatrices(Survey_st **tables, const Int_t *nRows)
+int StFstDb::setGeoHMatrices(Survey_st **tables, const int *nRows)
 {
    //using namespace StFstConsts;
 
@@ -477,8 +517,8 @@ Int_t StFstDb::setGeoHMatrices(Survey_st **tables, const Int_t *nRows)
    // 2 x (0.0775, -0.016) cm. FstmGeoSM.xml indexes them the same way we do here:
    //     <Misalign table="Geometry/fst/fstWedgeOnHss" row="iwedgem+12*idisk" />
    //     <Misalign table="Geometry/fst/hssOnFst"      row="halfid" />
-   const Int_t nHss   = (nRows && nRows[1] > 0) ? nRows[1] : kFstNumHss;
-   const Int_t nWedge = (nRows && nRows[2] > 0) ? nRows[2] : kFstNumWedges;
+   const int nHss   = (nRows && nRows[1] > 0) ? nRows[1] : kFstNumHss;
+   const int nWedge = (nRows && nRows[2] > 0) ? nRows[2] : kFstNumWedges;
 
    if (nHss < kFstNumHss || nWedge < kFstNumWedges) {
       LOG_WARN << "StFstDb: hssOnFst has " << nHss << " rows (expected " << kFstNumHss
@@ -486,14 +526,14 @@ Int_t StFstDb::setGeoHMatrices(Survey_st **tables, const Int_t *nRows)
                << "); missing rows are left as the identity" << endm;
    }
 
-   for (Int_t half = 0; half < kFstNumHss; half++) {
+   for (int half = 0; half < kFstNumHss; half++) {
       mGeoHMatrixHssOnFst[half].SetName(Form("hssOnFst%i", half));
       if (half >= nHss) continue;
       mGeoHMatrixHssOnFst[half].SetRotation(&hssOnFst[half].r00);
       mGeoHMatrixHssOnFst[half].SetTranslation(&hssOnFst[half].t0);
    }
 
-   for (Int_t iw = 0; iw < kFstNumWedges; iw++) {
+   for (int iw = 0; iw < kFstNumWedges; iw++) {
       mGeoHMatrixWedgeOnHss[iw].SetName(Form("wedgeOnHss%02i", iw + 1));
       if (iw >= nWedge) continue;
       mGeoHMatrixWedgeOnHss[iw].SetRotation(&wedgeOnHss[iw].r00);
@@ -590,6 +630,86 @@ const TGeoHMatrix *StFstDb::getSurveyDeltaSensorOnGlobal(int wedge, int sensor)
  * Id = 1000 + (wedge-1)*kFstNumSensorsPerWedge + sensor, so the 108 sensors
  * occupy 1000..1107. Verified to round trip over all of them.
  */
+//_____________________________________________________________________________
+// The flat sensor index, 0..kFstNumSensors-1.
+//
+// Same packing as sensorSurveyId() without the +1000 tag, which is also
+// StMuFstHit::mHardwarePosition - 1 and the forward tracker's GenFit plane
+// index. One place, so that no caller has to remember whether its disk counts
+// from 0 or 1 and whether its wedge is the per-disk 0-11 or the global 1-36.
+int StFstDb::sensorIndex(int wedge, int sensor)
+{
+   if (wedge < 1 || wedge > kFstNumWedges) return -1;
+   if (sensor < 0 || sensor >= kFstNumSensorsPerWedge) return -1;
+   return (wedge - 1) * kFstNumSensorsPerWedge + sensor;
+}
+
+//_____________________________________________________________________________
+bool StFstDb::decodeSensorIndex(int index, int &wedge, int &sensor)
+{
+   if (index < 0 || index >= kFstNumSensors) return false;
+   wedge  = index / kFstNumSensorsPerWedge + 1;
+   sensor = index % kFstNumSensorsPerWedge;
+   return true;
+}
+
+//_____________________________________________________________________________
+int StFstDb::sensorIndexWedge(int index)
+{
+   int wedge = 0, sensor = 0;
+   return decodeSensorIndex(index, wedge, sensor) ? wedge : 0;
+}
+
+//_____________________________________________________________________________
+int StFstDb::sensorIndexSensor(int index)
+{
+   int wedge = 0, sensor = 0;
+   return decodeSensorIndex(index, wedge, sensor) ? sensor : -1;
+}
+
+//_____________________________________________________________________________
+const TGeoHMatrix *StFstDb::getSurveyDeltaSensorOnGlobal(int index)
+{
+   int wedge = 0, sensor = 0;
+   if (!decodeSensorIndex(index, wedge, sensor)) return 0;
+   return getSurveyDeltaSensorOnGlobal(wedge, sensor);
+}
+
+//_____________________________________________________________________________
+// Reading a placement matrix.
+//
+// GetRotationMatrix() is ROW-major, so the node's local axes expressed in
+// global coordinates are its COLUMNS: [0],[3],[6] for local x, [1],[4],[7] for
+// local y, [2],[5],[8] for local z. Reading rows gives the transpose, i.e. the
+// inverse rotation -- a mirrored frame, and invisible on a node at phi = 0.
+TVector3 StFstDb::matrixOrigin(const TGeoHMatrix &m)
+{
+   const double *t = m.GetTranslation();
+   return TVector3(t[0], t[1], t[2]);
+}
+
+//_____________________________________________________________________________
+TVector3 StFstDb::matrixLocalX(const TGeoHMatrix &m)
+{
+   const double *r = m.GetRotationMatrix();
+   return TVector3(r[0], r[3], r[6]);
+}
+
+//_____________________________________________________________________________
+TVector3 StFstDb::matrixLocalY(const TGeoHMatrix &m)
+{
+   const double *r = m.GetRotationMatrix();
+   return TVector3(r[1], r[4], r[7]);
+}
+
+//_____________________________________________________________________________
+TVector3 StFstDb::matrixLocalZ(const TGeoHMatrix &m)
+{
+   const double *r = m.GetRotationMatrix();
+   return TVector3(r[2], r[5], r[8]);
+}
+
+//_____________________________________________________________________________
 int StFstDb::sensorSurveyId(int wedge, int sensor)
 {
    if (wedge < 1 || wedge > kFstNumWedges) return -1;
@@ -685,17 +805,17 @@ void StFstDb::Print(Option_t *opt) const
    mGeoHMatrixTpcOnGlobal->Print();
    mGeoHMatrixFstOnTpc.Print();
 
-   for (Int_t half = 0; half < kFstNumHss; half++) mGeoHMatrixHssOnFst[half].Print();
+   for (int half = 0; half < kFstNumHss; half++) mGeoHMatrixHssOnFst[half].Print();
 
-   for (Int_t iw = 0; iw < kFstNumWedges; iw++) mGeoHMatrixWedgeOnHss[iw].Print();
+   for (int iw = 0; iw < kFstNumWedges; iw++) mGeoHMatrixWedgeOnHss[iw].Print();
 
-   for (Int_t iL = 0; iL < kFstNumWedges; iL++) {
-      for (Int_t iS = 0; iS < kFstNumSensorsPerWedge; iS++) {
+   for (int iL = 0; iL < kFstNumWedges; iL++) {
+      for (int iS = 0; iS < kFstNumSensorsPerWedge; iS++) {
          mGeoHMatrixSensorOnWedge[iL][iS].Print();
       }
    }
 
-   for (Int_t iS = 0; iS < kFstNumSensors; iS++) {
+   for (int iS = 0; iS < kFstNumSensors; iS++) {
       TGeoHMatrix *sensorOnGlobal = (TGeoHMatrix *) mgRotList->FindObject(Form("R%04i", iS + 1000));
       sensorOnGlobal->Print();
    }
@@ -708,13 +828,30 @@ void StFstDb::Print(Option_t *opt) const
 // ===========================================================================
 
 TString StFstDb::surveyFileName(const Char_t *dir, const Char_t *tableName,
-                                Int_t beginDate, Int_t beginTime)
+                                Int_t beginDate, Int_t iteration)
 {
-   // Gene's lane rule: the seconds field of beginTime picks the lane, and -16
-   // is ours for alignment. 0 means "use the alignment lane".
-   if (beginTime == 0) beginTime = 16;
+   // The DAY in beginDate is the lane; the SECONDS field is the iteration
+   // number within it. See StRoot/StFstDbMaker/macro/README:
+   //     <yyyy><mm>15   the baseline kept in macro/fst -- the survey
+   //     <yyyy><mm>16   the alignment program's lane
+   // Iterations start at 1, because the alignment day's 00:00:00 is left
+   // deliberately EMPTY so that an sdt naming just that date resolves to the
+   // baseline rather than to an alignment (build_geom.C uses sdt20211016).
+   if (iteration <= 0) iteration = 1;
+
+   // Gene's answer (2026-10-16) is that a five-day window is safe, so -15
+   // through -20 is ours. A day outside it is not wrong by construction, but
+   // it is almost always a date typed from memory rather than a chosen lane.
+   const Int_t day = beginDate % 100;
+   if (day < 15 || day > 20)
+      LOG_WARN << "StFstDb::surveyFileName: " << tableName << " day " << day
+               << " is outside the 15-20 lane window. In that month the "
+               << "alignment lane would be " << (beginDate / 100) * 100 + 16
+               << ", but check the MONTH too: Run 22 is 20211016, Run 23 "
+               << "20230416, Run 24 20231216, Run 25 20241216" << endm;
+
    TString d = (dir && dir[0]) ? dir : ".";
-   return TString::Format("%s/%s.%08d.%06d.C", d.Data(), tableName, beginDate, beginTime);
+   return TString::Format("%s/%s.%08d.%06d.C", d.Data(), tableName, beginDate, iteration);
 }
 
 Bool_t StFstDb::checkSurveyPars(const Char_t *tableName, Int_t nRows, const Double_t *par)
@@ -768,6 +905,41 @@ Bool_t StFstDb::writeSurveyTableC(const Char_t *fileName, const Char_t *tableNam
 {
    if (!checkSurveyPars(tableName, nRows, par)) return kFALSE;
 
+   // Convert (du,dv,dw,alpha,beta,gamma) to the exact orthonormal
+   // Rz(gamma)Ry(beta)Rx(alpha) and hand it to the one emitter, so a composed
+   // table and a from-scratch table cannot drift apart in how they are written.
+   Double_t *rot = new Double_t[9 * nRows];
+   Double_t *tr  = new Double_t[3 * nRows];
+   for (Int_t ir = 0; ir < nRows; ir++) {
+      const Double_t *p = par + 6 * ir;
+      const Double_t ca = TMath::Cos(p[3]), sa = TMath::Sin(p[3]);
+      const Double_t cb = TMath::Cos(p[4]), sb = TMath::Sin(p[4]);
+      const Double_t cg = TMath::Cos(p[5]), sg = TMath::Sin(p[5]);
+      Double_t *r = rot + 9 * ir;
+      r[0] =  cg * cb;  r[1] = cg * sb * sa - sg * ca;  r[2] = cg * sb * ca + sg * sa;
+      r[3] =  sg * cb;  r[4] = sg * sb * sa + cg * ca;  r[5] = sg * sb * ca - cg * sa;
+      r[6] = -sb;       r[7] = cb * sa;                 r[8] = cb * ca;
+      tr[3 * ir]     = p[0];
+      tr[3 * ir + 1] = p[1];
+      tr[3 * ir + 2] = p[2];
+   }
+   const Bool_t okw = writeSurveyTableRT(fileName, tableName, nRows, rot, tr,
+                                         sig, ids, provenance, par);
+   delete [] rot;
+   delete [] tr;
+   return okw;
+}
+
+Bool_t StFstDb::writeSurveyTableRT(const Char_t *fileName, const Char_t *tableName,
+                                   Int_t nRows, const Double_t *rot, const Double_t *tr,
+                                   const Double_t *sig, const Int_t *ids,
+                                   const Char_t *provenance, const Double_t *parForComment)
+{
+   if (!rot || !tr) {
+      LOG_ERROR << "StFstDb::writeSurveyTableRT: null rotation or translation" << endm;
+      return kFALSE;
+   }
+
    std::ofstream out(fileName);
    if (!out) {
       LOG_ERROR << "StFstDb::writeSurveyTableC: cannot open " << fileName << endm;
@@ -785,7 +957,7 @@ Bool_t StFstDb::writeSurveyTableC(const Char_t *fileName, const Char_t *tableNam
 
    out << "// " << tableName << " -- Geometry/fst Survey table\n"
        << "//\n"
-       << "// GENERATED by StFstDb::writeSurveyTableC() on " << stamp << ".\n"
+       << "// GENERATED by StFstDb::writeSurveyTableRT() on " << stamp << ".\n"
        << "// Do not hand-edit: regenerate, so the conventions below stay enforced.\n"
        << "//\n"
        << "// Provenance: " << ((provenance && provenance[0]) ? provenance : "(not stated)") << "\n"
@@ -824,23 +996,11 @@ Bool_t StFstDb::writeSurveyTableC(const Char_t *fileName, const Char_t *tableNam
        << "    St_Survey *tableSet = new St_Survey(\"" << tableName << "\"," << nRows << ");\n\n";
 
    for (Int_t ir = 0; ir < nRows; ir++) {
-      const Double_t *p = par + 6 * ir;
-      const Double_t du = p[0], dv = p[1], dw = p[2];
-      const Double_t al = p[3], be = p[4], ga = p[5];
-
-      // exact Rz(gamma) * Ry(beta) * Rx(alpha)
-      const Double_t ca = TMath::Cos(al), sa = TMath::Sin(al);
-      const Double_t cb = TMath::Cos(be), sb = TMath::Sin(be);
-      const Double_t cg = TMath::Cos(ga), sg = TMath::Sin(ga);
-      const Double_t r00 =  cg * cb;
-      const Double_t r01 =  cg * sb * sa - sg * ca;
-      const Double_t r02 =  cg * sb * ca + sg * sa;
-      const Double_t r10 =  sg * cb;
-      const Double_t r11 =  sg * sb * sa + cg * ca;
-      const Double_t r12 =  sg * sb * ca - cg * sa;
-      const Double_t r20 = -sb;
-      const Double_t r21 =  cb * sa;
-      const Double_t r22 =  cb * ca;
+      const Double_t *r = rot + 9 * ir;
+      const Double_t du = tr[3 * ir], dv = tr[3 * ir + 1], dw = tr[3 * ir + 2];
+      const Double_t r00 = r[0], r01 = r[1], r02 = r[2];
+      const Double_t r10 = r[3], r11 = r[4], r12 = r[5];
+      const Double_t r20 = r[6], r21 = r[7], r22 = r[8];
 
       Int_t id = 0;
       if (ids)            id = ids[ir];
@@ -883,15 +1043,18 @@ Bool_t StFstDb::writeSurveyTableC(const Char_t *fileName, const Char_t *tableNam
       // with comment=''. (The hand-written tables wrote memcpy(...,1), which is
       // the same wall hit and left at one byte, so they all read "I".) memset
       // above already zeroed the field, so the NUL terminator is there.
-      out << "        memcpy(row.comment,\"" << cmt.Data() << "\"," << cmt.Length() << ");\n"
-          << TString::Format("        // alpha %+.6g  beta %+.6g  gamma %+.6g  [rad]\n", al, be, ga)
-          << "    tableSet->AddAt(&row);\n\n";
+      out << "        memcpy(row.comment,\"" << cmt.Data() << "\"," << cmt.Length() << ");\n";
+      if (parForComment)
+         out << TString::Format("        // alpha %+.6g  beta %+.6g  gamma %+.6g  [rad]\n",
+                                parForComment[6 * ir + 3], parForComment[6 * ir + 4],
+                                parForComment[6 * ir + 5]);
+      out << "    tableSet->AddAt(&row);\n\n";
    }
 
    out << "    return (TDataSet *)tableSet;\n}\n";
    out.close();
 
-   LOG_INFO << "StFstDb::writeSurveyTableC: wrote " << nRows << " rows to "
+   LOG_INFO << "StFstDb::writeSurveyTableRT: wrote " << nRows << " rows to "
             << fileName << endm;
    return kTRUE;
 }

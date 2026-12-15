@@ -152,6 +152,9 @@ Int_t StFstSlowSimMaker::InitRun(Int_t runnumber)
    // ---- sector (phi/30deg) -> moduleIdx ------------------------------------
    // Built from kFstphiStart/kFstphiStop so we never depend on the GEANT
    // volume_id wedge numbering, which is not the reco wedge numbering.
+   // NOT StFstDb::moduleFromSector(), which is the same loop: that one is
+   // private today, and making it public collides with the open PR #41. Once
+   // #41 lands this block is three lines.
    for (Int_t m = 0; m < 12; m++) {
       Int_t a   = (Int_t) kFstphiStart[m];
       Int_t b   = (Int_t) kFstphiStop[m];
@@ -246,11 +249,13 @@ Int_t StFstSlowSimMaker::Make()
       // that wrong is one of the classic FST failure modes. Both are derived
       // from the hit position instead, in getStripsFromConsts().
       const Int_t volume_id = hit->volume_id;
-      const Int_t diskRaw   = volume_id / 1000;
 
-      if (diskRaw < 4 || diskRaw > 6) continue;   // not an FST disk
+      // StFstDb owns the volume_id digits: it checks the disk digit is 4-6 and
+      // returns the 1-3 numbering StFstConsts uses, which is what this maker
+      // wants. Same guard, same arithmetic, one owner.
+      const Int_t disk = mFstDb->getDiskFromG2TVolumeId(volume_id);
 
-      const Int_t disk = diskRaw - 3;             // -> 1, 2, 3
+      if (disk < 1) continue;                     // not an FST disk
 
       mNHitsSeen++;
 
@@ -258,6 +263,11 @@ Int_t StFstSlowSimMaker::Make()
 
       Int_t wedge = -1, sensor = -1, rStrip = -1, phiStrip = -1;
 
+      // Both digits come from StFstDb, which owns the volume_id layout.
+      // g2t_fst_volume_id normalises the wedge digit to the phi sector for
+      // BOTH FSTM layouts, so this no longer has to know which one built the
+      // geometry -- which is what the hardcoded table here used to encode,
+      // correctly for FSTMv1 and wrongly for the misaligned tags.
       const Int_t moduleIn = mFstDb->getModuleFromG2TVolumeId(volume_id);
       const Int_t sensorIn = mFstDb->getSensorFromG2TVolumeId(volume_id);
 

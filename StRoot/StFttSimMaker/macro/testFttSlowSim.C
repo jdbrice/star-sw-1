@@ -56,7 +56,6 @@ void testFttSlowSim( const char* inFile = "ele.pt1.5.vz0.run1.fzd", int nevents 
     chain->AddMaker( clu );
     if ( chain->Init() ) { printf("\nFATAL: chain Init failed\n"); return; }
 
-    const int kAgmlToDbQuadrant[4] = { 0, 3, 2, 1 };
     TH1D* hres = new TH1D( "hres", "", 400, -20, 20 );
     TH1D* hPk  = new TH1D( "hPk",  "", 200, 0, 1024 );   // SAME binning as the real hPeakAdc
     TH1D* hS2  = new TH1D( "hS2",  "", 200, 0, 4000 );
@@ -98,10 +97,16 @@ void testFttSlowSim( const char* inFile = "ele.pt1.5.vz0.run1.fzd", int nevents 
         for ( int ic2 = 0; ic2 < nk; ic2++ ) {
             if ( kde[ic2] <= 0 ) continue;
             double tx = kx[ic2]/kde[ic2], ty = ky[ic2]/kde[ic2];
-            int st = kvol[ic2] / 100, aq = (kvol[ic2] / 10) % 10;
-            if ( st < 0 || st > 3 || aq < 0 || aq > 3 ) continue;
+            // StFttDb owns the volume_id format and the orientation convention, so
+            // this keeps no copy of either -- nor the magic 1/0 that stood in for
+            // the enum. The quadrant permutation is still local, pending
+            // StFttDb::pentToQuad() from fwd-fttdb-tracker-geometry.
+            int st     = StFttDb::getStationFromG2TVolumeId( kvol[ic2] );
+            int orient = StFttDb::getOrientationFromG2TVolumeId( kvol[ic2] );
+            int aq     = ( kvol[ic2] / 10 ) % 10;
+            if ( st < 0 || orient < 0 || aq < 0 || aq > 3 ) continue;
+            const int kAgmlToDbQuadrant[4] = { 0, 3, 2, 1 };
             int dq = kAgmlToDbQuadrant[aq];
-            int orient = ( kvol[ic2] % 2 == 0 ) ? 1 /*kFttVertical*/ : 0 /*kFttHorizontal*/;
             float dx, sx, dy, sy, dz, sz;
             db->getGloablOffset_ClusterPoint( (UChar_t)st, (UChar_t)dq, dx, sx, dy, sy, dz, sz );
             double lx = (tx*10.0 - dx)*sx, ly = (ty*10.0 - dy)*sy;
