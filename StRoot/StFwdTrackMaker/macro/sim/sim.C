@@ -428,35 +428,9 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     if ( UseCachedGeom ) _geom = "";
     else                 _geom = GeomTag + " agml" + ( Misalign ? " misalign" : "" );
 
-    // MISALIGNED GEOMETRY CANNOT BE BUILT HERE. The chain word is accepted and
-    // logs "misalign is ON: Misaligned Geometry", but no survey table is ever
-    // read and the geometry comes out IDEAL -- silently. MEASURED 2026-12-15:
-    // the misalign0 and misalign1 exports from this macro differ by 40 bytes
-    // out of 405465, which is the ROOT header stamp, while the two PREBUILT
-    // caches differ by ~900 bytes of real content.
-    //
-    // Cause: AgPosition asks St_db_Maker for the tables at Construct time, and
-    // sim() has to call bfc(-1,...) so it can configure makers before Init --
-    // so there is no initialised DB when the geometry is built.
-    // build_geom_misalign.C uses bfc(0,...), which is exactly why the cache
-    // route works and this one does not. Reordering is circular: moving the
-    // build after chain->Init() runs it after StFwdTrackMaker::Init(), which
-    // imports the geometry file that does not exist yet.
-    //
-    // So misaligned reco goes through a cache. Refuse rather than hand back an
-    // ideal detector labelled "misaligned".
-    if ( !UseCachedGeom && Misalign ) {
-        cout << "sim.C: FATAL -- Misalign=1 needs a prebuilt cache; it cannot be built here." << endl;
-        cout << "  Build one:" << endl;
-        cout << "    root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/build_geom_misalign.C(\""
-             << GeomTag << "\",\"" << TString(_sdt).ReplaceAll("sdt","") << "\",1)'" << endl;
-        cout << "  then pass it as sim()'s geomCache argument." << endl;
-        cout << "  Reason: the survey tables are read at Construct time through" << endl;
-        cout << "  St_db_Maker, which bfc(-1,...) has not initialised -- see the" << endl;
-        cout << "  comment here. Setting the chain word alone yields IDEAL geometry" << endl;
-        cout << "  with no warning, which is why this is fatal rather than a note." << endl;
-        return;
-    }
+    // Misaligned geometry IS built here; see the two calls in the build block
+    // below. It needs more than the chain word -- that alone silently yields an
+    // ideal detector.
 
     // Setup the chain for reading an FZD
     TString _chain = "";
@@ -504,6 +478,42 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     // z=725 cm through calorimeter material the cache would not have had.
     if ( !UseCachedGeom ) {
         if ( Misalign ) {
+            // THE TWO THINGS THE CHAIN WORD DOES NOT DO, both required, neither
+            // sufficient alone. MEASURED 2026-12-15 against the prebuilt
+            // fGeom.y2022c.misalign1 cache, summing all 8072 node translations:
+            //
+            //   ideal                     sumX 623624.489035  sumY -14372.291236
+            //   SetReal() only            sumX 623624.489035  sumY -14372.291236
+            //   SetReal() + db->Init()    sumX 623628.887385  sumY -14334.864456
+            //   the prebuilt cache        sumX 623628.887385  sumY -14334.864456
+            //
+            // i.e. the pair reproduces the cache exactly, to all nine decimals.
+            //
+            // (1) AgPosition::SetReal() swaps the AgMLDbFunctor that returns
+            //     identity for an AgMLDbMatrix that actually reads the tables.
+            //     StBFChain.cxx:1012 does this -- but inside StBFChain::Init(),
+            //     which bfc(-1,...) never calls. Without it every lookup comes
+            //     back as no misalignment and the geometry is ideal, silently:
+            //     the chain still logs "misalign is ON: Misaligned Geometry".
+            // (2) St_db_Maker has to be initialised before the functor can read
+            //     anything. Calling Init() directly is safe here -- the
+            //     St_db_Maker::Init() sets kInitBeg on ITSELF at its second
+            //     line, and StMaker.cxx:689 asserts that bit is clear when
+            //     chain->Init() reaches the maker -- so the bit is cleared
+            //     again once the geometry is built, below, and the chain then
+            //     initialises db the normal way. Measured: without the clear
+            //     the job aborts with
+            //       Assertion `!( maker->TestBIT(kInitBeg) || ... )' failed.
+            //
+            // Not the timestamp: SetDbOptions runs in StBFChain::Instantiate(),
+            // so the lane is already set under bfc(-1).
+            StMaker *dbMkGeo = chain->GetMaker("db");
+            if ( !dbMkGeo ) {
+                cout << "sim.C: FATAL -- no \"db\" maker, cannot read the survey tables" << endl;
+                return;
+            }
+            dbMkGeo->Init();
+
             TInterpreter::EErrorCode incErr;
             gInterpreter->ProcessLine( "#include \"tables/St_Survey_Table.h\"", &incErr );
             if ( incErr != TInterpreter::kNoError ) {
@@ -511,6 +521,7 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
                 return;
             }
         }
+        if ( Misalign ) AgPosition::SetReal();
         AgModule::SetStacker( new StarTGeoStacker() );
         AgPosition::SetDebug( Misalign ? 2 : 0 );
         cout << "sim.C: building geometry [" << GeomTag << "] lane " << _sdt
@@ -534,6 +545,17 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
         if ( nAirFwd == 0 )
             cout << "sim.C: WARNING nothing was replaced -- does [" << GeomTag
                  << "] have an FCS?" << endl;
+
+        // Hand db back exactly as the chain expects to find it. Everything the
+        // survey needed has already been read into the geometry above, so the
+        // re-Init that follows is redundant work, not a correctness problem.
+        if ( Misalign ) {
+            StMaker *dbMkGeo2 = chain->GetMaker("db");
+            if ( dbMkGeo2 ) {
+                dbMkGeo2->ResetBIT( StMaker::kInitBeg );
+                dbMkGeo2->ResetBIT( StMaker::kInitEnd );
+            }
+        }
 
         _otfGeomFile = TString::Format( "%s/fGeom.%s.misalign%d.%s.pid%d.root",
                                         gSystem->TempDirectory(), GeomTag.Data(),
