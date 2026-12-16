@@ -87,29 +87,65 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
                         };
    mFstDb->setGeoHMatrices(tables, nRows);
 
-   // Now access FST pedestal and noise tables
+   // ---------------------------------------------------------------------
+   // THREE OF THESE TABLES ARE OPTIONAL, AND THAT IS NOT A RELAXATION OF THE
+   // CHECK -- IT MOVES IT TO THE MAKER THAT USES THEM.
+   //
+   // fstPedNoise, fstGain and fstChipConfig are read by StFstRawHitMaker and by
+   // nothing else: they describe how to turn real DAQ ADC into raw hits.
+   // StFstSlowSimMaker writes the StFstCollection directly and never sees them,
+   // and fstRawHit is not in a simulation chain at all. fstChipConfig has no
+   // other consumer anywhere in the tree.
+   //
+   // Requiring them here made StFstDbMaker fatal on any timestamp where they are
+   // absent, which includes EVERY MC timestamp: all five Calibrations/fst tables
+   // begin at 2021-10-25, while Gene's rule puts the Run-22 ideal/MC slot at
+   // 2021-10-10 and Geometry/fst fills it. So a job on the MC lane died with
+   //
+   //     StFstDbMaker:INFO  - *** StFstDbMaker::Make() == StFATAL(4) ***
+   //
+   // over pedestals it was never going to apply -- and, because Make() just
+   // returns mReady, the event loop stopped while the process still exited 0.
+   // The same applied to the survey (-15) and alignment (-16) lanes, which is
+   // also why build_geom.C could not build a cache on its own sdt20211016.
+   //
+   // Nothing is silently weakened. StFstDb initialises all three pointers to
+   // NULL in its constructor, and StFstRawHitMaker::InitRun() already null-
+   // checks each one and returns kStErr (kStWarn for gain), so a REAL-DATA job
+   // that genuinely needs them still fails, at the maker that knows it needs
+   // them and can say so. StFstDbMaker is not the right place to decide that a
+   // chain which never reads a table cannot run.
+   //
+   // fstControl and fstMapping stay REQUIRED: StFstSlowSimMaker reads both
+   // (kFstDefaultTimeBin / kFstCurrentTimeBinNum, and mapping[elecId] -> geoId),
+   // so a simulation chain without them is wrong rather than merely incomplete.
+   // ---------------------------------------------------------------------
+
+   // Now access FST pedestal and noise tables -- OPTIONAL, see above.
    St_fstPedNoise *mPedNoise = (St_fstPedNoise *) GetDataBase("Calibrations/fst/fstPedNoise");
 
    if (!mPedNoise) {
-      LOG_ERROR << "No relevant entry found in 'Calibrations/fst/fstPedNoise' table."
-         " StFstDb object will not be created" << endm;
-      return kStErr;
+      LOG_WARN << "No relevant entry found in 'Calibrations/fst/fstPedNoise' table."
+         " Leaving it unset: it is read only by StFstRawHitMaker, which checks"
+         " for it and will report if this chain needs it." << endm;
+   }
+   else {
+      mFstDb->setPedNoise(mPedNoise->GetTable());
+      if(Debug()) mPedNoise->Print(0,1);
    }
 
-   mFstDb->setPedNoise(mPedNoise->GetTable());
-   if(Debug()) mPedNoise->Print(0,1);
-
-   // Access FST gain table
+   // Access FST gain table -- OPTIONAL, see above.
    St_fstGain *mGain = (St_fstGain *) GetDataBase("Calibrations/fst/fstGain");
 
    if (!mGain) {
-      LOG_ERROR << "No relevant entry found in 'Calibrations/fst/fstGain' table."
-         " StFstDb object will not be created" << endm;
-      return kStErr;
+      LOG_WARN << "No relevant entry found in 'Calibrations/fst/fstGain' table."
+         " Leaving it unset: it is read only by StFstRawHitMaker, which checks"
+         " for it and will report if this chain needs it." << endm;
    }
-
-   mFstDb->setGain(mGain->GetTable());
-   if(Debug()) mGain->Print(0,1);
+   else {
+      mFstDb->setGain(mGain->GetTable());
+      if(Debug()) mGain->Print(0,1);
+   }
 
    St_fstMapping *mMapping = (St_fstMapping *) GetDataBase("Calibrations/fst/fstMapping");
 
@@ -134,17 +170,18 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
    mFstDb->setControl(mControl->GetTable());
    mControl->Print(0,1);
 
-   // Access FST chip status table
+   // Access FST chip status table -- OPTIONAL, see above.
    St_fstChipConfig *mChipConfig = (St_fstChipConfig *) GetDataBase("Calibrations/fst/fstChipConfig");
 
    if (!mChipConfig) {
-      LOG_ERROR << "No relevant entry found in 'Calibrations/fst/fstChipConfig' table."
-         " StFstDb object will not be created" << endm;
-      return kStErr;
+      LOG_WARN << "No relevant entry found in 'Calibrations/fst/fstChipConfig' table."
+         " Leaving it unset: it is read only by StFstRawHitMaker, which checks"
+         " for it and will report if this chain needs it." << endm;
    }
-
-   mFstDb->setChipStatus(mChipConfig->GetTable());
-   mChipConfig->Print(0,1);
+   else {
+      mFstDb->setChipStatus(mChipConfig->GetTable());
+      mChipConfig->Print(0,1);
+   }
                                     
    if ( GetDebug() >= 2)
       mFstDb->Print();
