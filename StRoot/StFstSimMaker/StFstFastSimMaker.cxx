@@ -389,9 +389,19 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 
 			StFstHit *fHit = new StFstHit(hits[i]->position(), hits[i]->positionError(), 0, hits[i]->charge(), 0);
 			fHit->setIdTruth(hits[i]->idTruth());
-			float r = sqrt(hits[i]->position().x() * hits[i]->position().x() + hits[i]->position().y() * hits[i]->position().y());
-			float phi = atan2(hits[i]->position().y(), hits[i]->position().x());
-			fHit->setLocalPosition( r, phi, hits[i]->position().z() );
+
+			const double xh = hits[i]->position().x();
+			const double yh = hits[i]->position().y();
+			const double zh = hits[i]->position().z();
+			const double r   = sqrt(xh*xh + yh*yh);
+			const double phi = atan2(yh, xh);                 // (-pi, pi]
+			// the strip search below needs [0, 2pi) to compare against
+			// kFstphiStart/kFstphiStop, which are expressed that way
+			const double phiWrap = (phi < 0) ? phi + 2.0*M_PI : phi;
+			// the FST disks are layers 4, 5, 6 in simulation
+			const int iDisk = hits[i]->layer() - 4;           // 0-2
+
+			fHit->setLocalPosition( r, phi, zh );
 
 			// STEP 1 of proposal_StFstSimMaker.txt: give the hit its strip
 			// indices. Without them the StHit-style constructor above leaves
@@ -412,18 +422,11 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 			// kFstzFilp[disk]*kFstzDirct[wedge], which alternates wedge to
 			// wedge. Half the wedges would come out mirrored inside
 			// themselves, by up to the full 30 deg at the wedge edge.
-			{
-				double xh = hits[i]->position().x();
-				double yh = hits[i]->position().y();
-				double rh = sqrt(xh*xh + yh*yh);
-				double ph = atan2(yh, xh);
-				if (ph < 0) ph += 2.0*M_PI;
-
-				// radial strip: exact, because FstGlobal::RSegment[] IS
+			// radial strip: exact, because FstGlobal::RSegment[] IS
 				// kFstrStart[] plus the 28 cm endpoint
 				int rStripMC = -1;
 				for (int kR = 0; kR < mNumR; kR++)
-					if (rh > FstGlobal::RSegment[kR] && rh <= FstGlobal::RSegment[kR+1]) rStripMC = kR;
+					if (r > FstGlobal::RSegment[kR] && r <= FstGlobal::RSegment[kR+1]) rStripMC = kR;
 
 				// reconstruction wedge index m (1-12) is the one whose
 				// kFstphiStart/kFstphiStop sector contains this hit -- NOT the
@@ -434,17 +437,16 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 					double c2 = kFstphiStop [mm-1]*M_PI/6.0;
 					double lo = (c1 < c2) ? c1 : c2;
 					double hi2 = (c1 < c2) ? c2 : c1;
-					double p2 = ph;
+					double p2 = phiWrap;
 					if (hi2 > 2.0*M_PI - 1e-9 && p2 < lo) p2 += 2.0*M_PI;
 					if (p2 >= lo - 1e-9 && p2 < hi2 + 1e-9) mIdx = mm;
 				}
 
 				if (rStripMC >= 0 && mIdx > 0){
-					int diskIdx = hits[i]->layer() - 4;            // 0-2
 					int dir  = kFstzDirct[mIdx-1];
-					int filp = kFstzFilp[diskIdx];
+					int filp = kFstzFilp[iDisk];
 					double phiInner, phiOuter;
-					if (diskIdx == 1){                             // disk 2 swaps
+					if (iDisk == 1){                             // disk 2 swaps
 						phiInner = kFstphiStop [mIdx-1]*M_PI/6.0 - 0.5*dir*kFstStripPitchPhi;
 						phiOuter = kFstphiStart[mIdx-1]*M_PI/6.0 + 0.5*dir*kFstStripPitchPhi;
 					} else {
@@ -455,7 +457,7 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 					int sensorMC = 0, phiStripMC = 0;
 					if (rStripMC < kFstNumRStripsPerWedge/2){
 						// inner: phi = phiInner + filp*dir*k*pitch
-						double kk = (ph - phiInner) / (filp*dir*kFstStripPitchPhi);
+						double kk = (phiWrap - phiInner) / (filp*dir*kFstStripPitchPhi);
 						phiStripMC = (int) lround(kk);
 						sensorMC   = 0;
 					} else {
@@ -465,12 +467,12 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 						// data will disagree by one full kFstStripGapPhi.
 						// Calibrations/fst/fstMapping: sensor 1 <- phiStrip 0-63,
 						// sensor 2 <- 64-127.
-						double kA = (phiOuter + filp*dir*0.5*kFstStripGapPhi - ph) / (filp*dir*kFstStripPitchPhi);
+						double kA = (phiOuter + filp*dir*0.5*kFstStripGapPhi - phiWrap) / (filp*dir*kFstStripPitchPhi);
 						int    kR2 = (int) lround(kA);
 						if (kR2 < kFstNumPhiSegPerWedge/2){
 							sensorMC = 1; phiStripMC = kR2;
 						} else {
-							double kB = (phiOuter - filp*dir*0.5*kFstStripGapPhi - ph) / (filp*dir*kFstStripPitchPhi);
+							double kB = (phiOuter - filp*dir*0.5*kFstStripGapPhi - phiWrap) / (filp*dir*kFstStripPitchPhi);
 							sensorMC = 2; phiStripMC = (int) lround(kB);
 						}
 					}
@@ -478,20 +480,17 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 					if (phiStripMC >= 0 && phiStripMC < kFstNumPhiSegPerWedge){
 						fHit->setMeanRStrip(rStripMC);
 						fHit->setMeanPhiStrip(phiStripMC);
-						fHit->setDiskWedgeSensor(diskIdx,
-						                         diskIdx*kFstNumWedgePerDisk + mIdx,
+						fHit->setDiskWedgeSensor(iDisk,
+						                         iDisk*kFstNumWedgePerDisk + mIdx,
 						                         sensorMC);
 					}
 				}
-			}
 
 			// AHHH the disk is ignored and the wedge is used as 0 - 36
-			// because of the old geometry layout the FST disks are layers 4, 5, 6 in simulation
 			// NOTE: disk/wedge/sensor are set in the strip block above, from
 			// the RECONSTRUCTION's wedge numbering. The GEANT wedge
 			// (hits[i]->ladder()) is a different numbering and must not be
 			// written here, or the label and the strip index disagree.
-			int iDisk = hits[i]->layer() - 4;
 			if (fHit->getMeanPhiStrip() < 0)
 				fHit->setDiskWedgeSensor(iDisk, iDisk * kFstNumWedgePerDisk + hits[i]->ladder(), hits[i]->wafer());
 			LOG_DEBUG << Form("Adding hit to StFstHitCollection: %d %d %d %f %f %f", fHit->getDisk(), fHit->getWedge(), fHit->getSensor(), hits[i]->position().x(), hits[i]->position().y(), hits[i]->position().z()) << endm;
