@@ -1,6 +1,8 @@
 // fstCalibToMcLane_db.C -- copy FST Calibrations rows into the MC/ideal lane.
 //
 //   root4star -b -q 'fstCalibToMcLane_db.C()'                    dry run (default)
+//   root4star -b -q 'fstCalibToMcLane_db.C("","writemode")'      write server,
+//                                                                 but store nothing
 //   root4star -b -q 'fstCalibToMcLane_db.C("","writedb")'        store the two
 //   root4star -b -q 'fstCalibToMcLane_db.C("all")'               dry run, all five
 //   root4star -b -q 'fstCalibToMcLane_db.C("fstControl")'        dry run, one table
@@ -77,6 +79,12 @@
 //     Geometry_{fcs,ftt,fst,fms,fgt,fps}. So the write WILL go through --
 //     there is no permission error standing between the dry run and a
 //     permanent row. Read the dry-run output before passing "writedb".
+//   - DB_ACCESS_MODE=write is set by this macro BEFORE the first connection,
+//     because the load balancer picks the server at connect time. If you see
+//     "The MySQL server is running with the --read-only option", the process
+//     reached a read replica first and nothing was stored. Belt and braces, the
+//     variable can also be set in the shell:
+//         DB_ACCESS_MODE=write root4star -b -q 'fstCalibToMcLane_db.C("","writedb")'
 //   - Writes are INSERT-only. There is no DELETE and the rows replicate to
 //     eight read servers. NEVER store the same (table, beginTime) twice.
 //     This macro refuses to write to a beginTime that already holds a row.
@@ -158,14 +166,16 @@ bool fstMcLaneOne( const char *tbl, const char *srcTime, const char *dstTime,
     }
 
     // ---- store ----------------------------------------------------------
-    gSystem->Setenv("DB_ACCESS_MODE","write");
-    std::cout << "    DB_ACCESS_MODE=" << gSystem->Getenv("DB_ACCESS_MODE") << "\n";
+    // DB_ACCESS_MODE is NOT set here. It selects the server at CONNECT time,
+    // and by now this macro has already fetched, so the connection is open to
+    // a read replica -- setting it at this point changes nothing and the write
+    // comes back "The MySQL server is running with the --read-only option".
+    // It is set once, before the first fetch, in fstCalibToMcLane_db() below.
     StDbConfigNode *nodeWr = mgr->initConfig("Calibrations_fst");
     StDbTable *dst = nodeWr->addDbTable( tbl );
     mgr->setStoreTime( dstTime );
     dst->SetTable( payload, nrows );
     const bool ok = mgr->storeDbTable( dst );
-    gSystem->Unsetenv("DB_ACCESS_MODE");
     if ( !ok ) {
         std::cout << "\n*** WRITE FAILED for " << tbl << " at " << dstTime
                   << " -- NOTHING WAS STORED ***\n"
@@ -179,13 +189,38 @@ bool fstMcLaneOne( const char *tbl, const char *srcTime, const char *dstTime,
 void fstCalibToMcLane_db( const char *what = "", const char *opt = "",
                           const char *dstTime = "2021-10-10 00:00:00" )
 {
+    // BEFORE ANY DATABASE CONTACT, and this is the whole reason the first
+    // attempt failed. DB_ACCESS_MODE is read by the load balancer when the
+    // connection is MADE, not when a query is issued: reads go to a star-db0N
+    // replica, writes to robinson. This macro reads its source row first, so
+    // setting the variable just before storeDbTable() left the process talking
+    // to a read-only replica and the write came back
+    //     "The MySQL server is running with the --read-only option"
+    // with nothing stored. fstGeometry_db.C never hit this because it reads
+    // from local .C files and so does not connect until write time.
+    //
+    // Set once, here, and left set for the whole run: the source row is then
+    // read from the write server too, which is the master, so what is copied is
+    // exactly what is current.
+    // "writemode" is the rung between the dry run and the real thing: it puts
+    // the process on the write server and fetches, but stores nothing. Use it
+    // to confirm the "Server Connecting" line before an INSERT that cannot be
+    // taken back.
+    if ( TString(opt).Contains("writedb") || TString(opt).Contains("writemode") ) {
+        gSystem->Setenv("DB_ACCESS_MODE","write");
+        std::cout << "\nDB_ACCESS_MODE=write set before the first connection."
+                     " CHECK the \"Server Connecting\" line below: it must name"
+                     " the write server, not a star-db0N replica.\n";
+    }
+
     gROOT->Macro("LoadLogger.C");
     gSystem->Load("St_base.so");
     gSystem->Load("libStDb_Tables.so");
     gSystem->Load("StDbLib.so");
 
     TString option(opt);
-    const bool writedb = option.Contains("writedb");
+    const bool writedb  = option.Contains("writedb");
+    const bool writemode = option.Contains("writemode") && !writedb;
 
     // Default: the two tables simulation actually reads.
     TString sel(what);
@@ -195,7 +230,8 @@ void fstCalibToMcLane_db( const char *what = "", const char *opt = "",
     std::cout << "\n=== fstCalibToMcLane_db ===\n"
               << "  tables     " << sel << "\n"
               << "  target     " << dstTime << "   (Gene's Run-22 ideal/MC slot)\n"
-              << "  mode       " << ( writedb ? "WRITEDB -- this will INSERT"
+              << "  mode       " << ( writemode ? "WRITEMODE -- write server, but nothing is stored"
+                                       : writedb ? "WRITEDB -- this will INSERT"
                                               : "dry run -- nothing is written" )
               << "\n";
 
@@ -221,6 +257,12 @@ void fstCalibToMcLane_db( const char *what = "", const char *opt = "",
     else if ( !writedb )
         std::cout << "Nothing was written. Re-run with the second argument"
                      " \"writedb\" to store.\n";
+    if ( writedb || writemode ) gSystem->Unsetenv("DB_ACCESS_MODE");
+
+    if ( writemode )
+        std::cout << "\nWRITEMODE: nothing was stored. If the \"Server Connecting\" line"
+                     " above named the write server, re-run with \"writedb\".\n";
+
     if ( !writedb && !sel.Contains("fstPedNoise") )
         std::cout << "\nNOTE: these two are what simulation READS, but"
                      " StFstDbMaker::InitRun() fetches all five and bails on"
