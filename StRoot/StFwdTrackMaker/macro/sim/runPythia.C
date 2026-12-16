@@ -26,7 +26,15 @@ StarFilterMaker *dybgfilter=0;
 StarFilterMaker *jetfilter=0;
 StarFilterMaker *jpsifilter=0;
 
-TString LHAPDF_DATA_PATH="/star/u/akio/lhapdf";
+// The container's own copy, which is the one that has a pdfsets.index.  This
+// used to point at /star/u/akio/lhapdf, a personal directory that no longer
+// holds the data, so the job died after PYTHIA had already initialised:
+//     terminate called after throwing an instance of 'LHAPDF::ReadError'
+//       what():  Could not find a pdfsets.index file
+// $STAR_HOST_SYS rather than a hardcoded sl73_x8664_gcc485, so this still
+// resolves after the gcc11 switch; expanded below, since Setenv does not.
+//TString LHAPDF_DATA_PATH="/star/u/akio/lhapdf";
+TString LHAPDF_DATA_PATH="/opt/star/$STAR_HOST_SYS/share/LHAPDF";
 
 // ----------------------------------------------------------------------------
 void geometry( TString tag, Bool_t agml=true )
@@ -63,7 +71,9 @@ void Pythia6( TString mode="pp:DY", Int_t tune=370)
      cout << "         directory and set the LHAPDF_DATA_PATH to point to it."      << endl;
   }
 
+  gSystem->ExpandPathName( LHAPDF_DATA_PATH );
   gSystem->Setenv("LHAPDF_DATA_PATH", LHAPDF_DATA_PATH.Data() );
+  cout << "LHAPDF_DATA_PATH = " << LHAPDF_DATA_PATH << endl;
 
   gSystem->Load( "/opt/star/$STAR_HOST_SYS/lib/libLHAPDF.so");
   gSystem->Load( "libPythia6_4_28.so");
@@ -72,6 +82,17 @@ void Pythia6( TString mode="pp:DY", Int_t tune=370)
   pythia6->SetFrame("CMS", 510.0 );
   pythia6->SetBlue("proton");
   pythia6->SetYell("proton");
+
+  // SetFrame()/SetBlue()/SetYell() set the MEMBERS; StarGenerator::Init() reads
+  // the ATTRIBUTES and calls SetFrame(StAttr("FRAME"), DAttr("Ecms")) from them.
+  // With Ecms unset that is SetFrame("CMS", 0) -> mDirect = 0/0 = NaN ->
+  //     StarGenerator.cxx:87: Assertion `mDirect==1.0 || mDirect==-1.0' failed.
+  // script/runPythia.C has carried these four lines for a while; this copy never
+  // got them, so it aborted before the first event.
+  pythia6->SetAttr("FRAME", "CMS");
+  pythia6->SetAttr("Ecms",  510.0);
+  pythia6->SetAttr("BLUE",  "proton");
+  pythia6->SetAttr("YELL",  "proton");
   pythia6->PyTune(tune);
   PySubs_t &pysubs = pythia6->pysubs();
   if ( mode == "pp:minbias" ) {
@@ -88,7 +109,11 @@ void Pythia6( TString mode="pp:DY", Int_t tune=370)
       pysubs.msub(107)=1;
   }
 
-  pythia6->Init();
+  // NO pythia6->Init() here. primaryMaker->Init() calls it via StMaker::Init(),
+  // and a second Init() runs SetFrame("CMS", DAttr("Ecms")) with Ecms still 0,
+  // so mDirect = 0/0 = NaN and StarGenerator.cxx:87 aborts:
+  //     Assertion `mDirect==1.0 || mDirect==-1.0' failed.
+  // script/runPythia.C dropped this call long ago; this copy never got the fix.
   PyPars_t &pypars = pythia6->pypars();
   printf("PARP(90) was %f, replacing it with 0.213\n",pypars.parp(90));
   pypars.parp(90)=0.213;
