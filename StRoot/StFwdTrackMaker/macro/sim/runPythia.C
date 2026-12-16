@@ -128,11 +128,15 @@ void Pythia6( TString mode="pp:DY", Int_t tune=370)
 //
 // y2022c + sdt20211112.000004 is the consistent Run-22 triple, the same one
 // gen.C, lambda.C and jpsi.C use.
-TString pythiaGeomTag  = "y2022c";
-TString pythiaSdt      = "sdt20211112.000004";
-int     pythiaMisalign = 0;
-
-void runPythia( Int_t nevents=100, Int_t run=1, char* particle="JPsi", float vz=0.0, Int_t tune=370){ 
+void runPythia( Int_t nevents=100, Int_t run=1, char* particle="JPsi", float vz=0.0, Int_t tune=370,
+                // The shared footing; see the note on gen() for why the lane is
+                // not the "ideal" one.
+                TString sdt = "sdt20211112.000004",
+                TString geomtag = "y2022c",
+                Int_t misalign = 0 ){
+  TString pythiaGeomTag  = geomtag;
+  TString pythiaSdt      = sdt;
+  Int_t   pythiaMisalign = misalign;
   cout<<"Random seed : "<<run<<endl;
 
   gROOT->ProcessLine(".L bfc.C");{

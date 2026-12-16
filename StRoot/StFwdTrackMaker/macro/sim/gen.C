@@ -157,8 +157,34 @@ void Kinematics()
   _primary->AddGenerator(kinematics);
 }
 // ----------------------------------------------------------------------------
-void gen( Int_t nevents=1000, Int_t rngSeed=12352342 )
+// THE SHARED DEFAULTS. gen.C, lambda.C, jpsi.C and runPythia.C all take the
+// same three trailing arguments, in the same order, with the same defaults:
+//
+//     sdt = "sdt20211112.000004"   the Run-22 DB lane
+//     geomtag = "y2022c"           FSTMv2m, the as-installed FST wedge mounting
+//     misalign = 0                 ideal geometry, survey tables never read
+//
+// They were file-scope globals here and hardcoded strings in the other three,
+// which is how runPythia.C came to say y2023 in its bfc line and y2022c in its
+// geometry() call. Arguments now, so one call sets a whole consistent footing
+// and the name records it.
+//
+// NOT the "ideal" lane. Gene's rule puts ideal/MC at 2021-10-10 (and our own
+// StarDb has fstOnTpc.20211010.000000 et al for exactly that), which is the lane
+// that would make an ideal sample self-consistent -- the FTT chamber tables
+// there are nominal, so the "8 of 16 chamber z, worst -0.291 cm" complaint
+// would go away. It cannot be used: MEASURED 2026-12-16, sdt20211010.000000
+// gives StFstDbMaker::Make() == StFATAL(4) and the event loop dies, because all
+// FIVE Calibrations/fst tables begin at 2021-10-25 and StFstDbMaker::InitRun()
+// fetches every one of them unconditionally. See todo.txt.
+void gen( Int_t nevents=1000, Int_t rngSeed=12352342,
+          TString sdt = "sdt20211112.000004",
+          TString geomtag = "y2022c",
+          Int_t misalign = 0 )
 {
+  genSdt      = sdt;
+  genGeomTag  = geomtag;
+  genMisalign = misalign;
 
   cout << "Generating: " << nevents << " events with seed: " << rngSeed << endl;
   gSystem->Load( "libStarRoot.so" );

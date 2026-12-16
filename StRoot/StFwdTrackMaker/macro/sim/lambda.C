@@ -205,15 +205,17 @@ void Kinematics()
 }
 // ----------------------------------------------------------------------------
 void lambda( Int_t nevents = 10, Int_t rngSeed = 20261109,
-             // TAG/LANE CHANGED 2026-12-08: were sdt20240622 + y2024.  y2024 is
-             // FSTMv1 -> FstmGeo.xml, ZERO <Misalign> tags, so the FST survey could
-             // never reach a lambda sample.  See macro/sim/gen.C's genGeomTag note.
-             TString mode = "gun", TString sdt = "sdt20211112.000004",
+             TString mode = "gun",
+             // The shared footing -- same three arguments, same order, same
+             // defaults as gen.C, jpsi.C and runPythia.C.  See the note on
+             // gen() for why y2022c (FSTMv1/y2024 has ZERO Misalign tags, so
+             // the FST survey could never reach a lambda sample) and why the
+             // lane is NOT the "ideal" 2021-10-10 one.  misalign=1 adds the
+             // bfc word so AgPosition reads the survey tables and GEANT tracks
+             // through the as-surveyed detector; it goes into the output
+             // filename either way and sim.C reads it back from there.
+             TString sdt = "sdt20211112.000004",
              TString geomtag = "y2022c",
-             // 1 = add the bfc "misalign" word so AgPosition reads the survey
-             // tables and GEANT tracks through the AS-SURVEYED detector.  It
-             // goes into the output filename either way, and sim.C reads it
-             // back from there.
              Int_t misalign = 0 )
 {
   gMode = mode;

@@ -341,3 +341,49 @@ Lower priority / already-noted elsewhere
   it ever made was generated on whatever DB lane the day it ran picked.
   Check with akio whether y2017 is deliberate for FCS-only studies
   before touching it.
+
+- The Run-22 "ideal" DB lane cannot be reconstructed with, and the reason
+  is code not physics. MEASURED 2026-12-16: sdt20211010.000000 -- Gene's
+  ideal/MC slot, and the one our own StarDb fills with
+  fstOnTpc.20211010.000000 et al -- gives
+     StFstDbMaker:INFO - *** StFstDbMaker::Make() == StFATAL(4) ***
+     nStOK 7  nStErr 0  nStFatal 1      (and the process exits 0)
+  because ALL FIVE Calibrations/fst tables begin at 2021-10-25:
+  fstPedNoise, fstGain, fstMapping, fstControl, fstChipConfig.
+  StFstDbMaker::InitRun() fetches every one unconditionally and returns
+  kStErr on any miss. But simulation reads only TWO of the five --
+  fstControl and fstMapping, via StFstSlowSimMaker. fstPedNoise and
+  fstGain have exactly one consumer each, StFstRawHitMaker, on the
+  real-data ADC path. getChipConfig() has NO consumer anywhere in the
+  tree. Two ways out:
+    (a) code, and this is the clean one: let InitRun() warn instead of
+        failing for the tables nothing in the chain will read. Real data
+        still fails loudly where it matters -- StFstRawHitMaker already
+        returns kStErr on a null pedestal pointer. Touches StFstDbMaker,
+        shared with real data, so its own PR.
+    (b) DB: five INSERTs at 2021-10-10, which copies real Run-22
+        pedestals into a slot where they mean nothing, and is
+        irreversible. Not recommended.
+  WHY IT MATTERS: the ideal lane is the one that makes an ideal MC sample
+  self-consistent. Its FTT chamber tables are nominal, so the standing
+  "8 of 16 chamber z, worst -0.291 cm" complaint would go away -- this is
+  the same item as (a) in the FTT geometry-footing entry above, reached
+  from the other end.
+
+- Put the condor production pipeline on the filename convention. The
+  script/ copies are NOT the macro/sim ones and are not stamped
+  (2026-12-16):
+    script/runPythia.C    y2022c + sdt20211112.000004 + MISALIGN, so
+                          every pythia sample on script/index.html was
+                          generated on the surveyed detector
+    script/runSimFlat.C   y2017 in bfc vs dev2022=1 in geometry(), and
+                          no sdt at all
+    script/sim.C          sdt20211016, the UNALIGNED lane, plus the
+                          fGeom.root symlink
+  Three stages, three different detectors, nothing in the log saying so.
+  NOT fixed here on purpose: find_pico.pl, check_missing.pl and
+  submit_ana.pl all parse the production names, so stamping them ripples
+  through the whole pipeline and would orphan every existing sample.
+  Decide first whether the samples get regenerated. Documented for users
+  in script/index.html under "What the production pipeline under script/
+  uses".

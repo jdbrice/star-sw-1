@@ -1,5 +1,5 @@
 How to check out, compile and run branch akio202607
-Last updated 2026-12-15.
+Last updated 2026-12-16.
 
 Covers two different jobs:
 
@@ -12,7 +12,9 @@ They use DIFFERENT geometry lanes and the lanes are not interchangeable:
    afterburner Run-22 is dev2022sm + sdt20211112.000004,
    Run-24 is y2024 +sdt20240622
    simulation is y2022c + sdt20211112.000004 and ideal.
-Nothing warns you if you cross them except the one wedge-mounting error quoted later.
+For SIMULATION you no longer have to remember that: since 2026-12-16 the three
+go into the .fzd filename and sim.C reads them back. The afterburner has no
+such mechanism -- there, crossing the lanes is still silent.
 
 CHANGED 2026-12-14, and it changes what those sdt values MEAN: every FTT and
 FST geometry table now comes from MySQL only. The local StarDb/Geometry/stgc
@@ -266,52 +268,113 @@ Everything below runs from the TOP of the checkout. That is not cosmetic:
 LD_LIBRARY_PATH contains the RELATIVE entry .$STAR_HOST_SYS/lib, so from any
 other directory you silently link against $STAR's libraries instead of yours.
 
-Generation and reconstruction must agree on the geometry, and nothing checks
-it for you except the one error quoted at the end of this section. Agreement
-means all three of:
+Generation and reconstruction must agree on the geometry. SINCE 2026-12-16 THIS
+IS AUTOMATIC: the footing is written into the output FILENAME and sim.C reads it
+back, so you no longer keep a tag, a lane and a cache in step by hand. Agreement
+means all three of
 
     the AGML tag          y2022c
     the DB lane (sdt)     sdt20211112.000004
-    the fGeom cache       built from that tag and that lane
+    the survey state      ideal (no misalign), or misalign on BOTH sides
+
+and all three are now the same three trailing ARGUMENTS of every generator, in
+the same order, with the same defaults -- (.., sdt, geomtag, misalign). gen.C,
+lambda.C, jpsi.C, runPythia.C and single_particle_gun.C all take them.
 
 Use y2022c, not y2024. y2022c is the tag PR28 wired to FSTMv2m, i.e.
 fstmconfig=2, the as-installed FST wedge mounting, which is what
-StFstDb::fstmConfig() returns. Do NOT use dev2022sm for generation: it is the
-SIMPLIFIED geometry and produces no FST g2t hits at all, so the sample has
-nothing to track (0 FST hits in every event, and it looks like a tracking bug).
+StFstDb::fstmConfig() returns -- and, for misaligned running, FstmGeoM is the
+only FST config with any <Misalign> tags at all (y2024/y2023 are FSTMv1, which
+has none, so no survey can ever reach a sample generated on them).
 
-Build the matching cache once. misalign 0, because AGML applies no
-misalignment in simulation, so an ideal cache is what matches GEANT:
+CORRECTION: older revisions of this file said dev2022sm "produces no FST g2t
+hits at all". That is wrong, measured on ele45.dev2022sm.vz0.run1.fzd:
+StFstSlowSimMaker reports 1-9 g2t hits per event. The real reasons to avoid it
+are that it is the SIMPLIFIED geometry, so the material budget is not the
+detector's, and that since FstmConfig.xml made FSTMv1sm select fstmconfig=2 on
+2026-10-25 the tag names two different geometries depending on when you built it.
 
-  root4star -l -b -q 'build_geom_misalign.C("y2022c","20211112.000004",0)'
-  ls -la fGeom.y2022c.misalign0.sdt20211112.000004.root
+NO fGeom CACHE IS NEEDED. sim.C builds the named tag itself, in memory, every
+run (default since 2026-12-15) -- about 30 s a job, and it cannot drift. Pass a
+cache only to reproduce an old result; build_geom_misalign.C still makes them.
+
+THE FILENAME CARRIES THE FOOTING:
+
+    <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt>.fzd
+
+    sim.run20261216.y2022c.ideal.sdt20211112.000004.fzd
+
+<N> is the RNG seed, so two jobs differing only in seed no longer overwrite each
+other. The stamp must stay LAST in the name: sim.C keys on the token that is
+exactly "ideal" or "misalign" and joins everything after it into the lane, which
+is how the dotted sdt20211112.000004 survives. If you rename a sample, prefix --
+never append.
 
 Generate. Lambda into the forward acceptance, GEANT doing the decay:
 
-  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/lambda.C(10,20261109,"gun","sdt20211112.000004","y2022c")'
+  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/lambda.C(10,20261109,"gun","sdt20211112.000004","y2022c",0)'
 
-  -> fwd_lambda_gun.fzd, and one line per event giving the Lambda pt, eta, p
-     and the mean decay length beta*gamma*c*tau it implies. At the default
-     pt 0.3-1.5 and eta 2.5-4.0 that is ~96 cm on average, against an FST at
-     z = 150-180 cm, so most Lambdas decay BEFORE the first disk. Mode "ps"
-     instead of "gun" puts both daughters at the primary vertex with zero
-     decay length -- a control, not a Lambda sample. See the header of
-     lambda.C.
+  -> fwd_lambda_gun.run20261109.y2022c.ideal.sdt20211112.000004.fzd, and one
+     line per event giving the Lambda pt, eta, p and the mean decay length
+     beta*gamma*c*tau it implies. At the default pt 0.3-1.5 and eta 2.5-4.0 that
+     is ~96 cm on average, against an FST at z = 150-180 cm, so most Lambdas
+     decay BEFORE the first disk. Mode "ps" instead of "gun" puts both daughters
+     at the primary vertex with zero decay length -- a control, not a Lambda
+     sample. See the header of lambda.C.
 
-Or a single-particle gun, same lane (gen.C holds the lane in genGeomTag and
-genSdt now, defaulting to the pair above):
+Or a single-particle gun, or pythia, or the J/psi gun -- same three arguments at
+the end of each:
 
   root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/single_particle_gun.C(10,541512,"mu-",1,1.0,1.01,2.5,4.0)'
+  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/gen.C(10,777,"sdt20211112.000004","y2022c",0)'
+  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/runPythia.C(100,1,"JPsi",0.0,370)'
+  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/jpsi.C(50,12334342,true)'
 
-Reconstruct. The lane and the cache are ARGUMENTS of sim() now (2026-11-12),
-so one call does it, in the order (file, n, sdt, geomCache):
+NOTE jpsi.C CHANGED on 2026-12-16. Since 2026-12-08 its bfc line carried the
+"misalign" word, so every J/psi sample was generated on the SURVEYED detector
+while sim.C defaulted to ideal -- every J/psi reconstruction in that window
+silently stood on the wrong geometry. Its default is now ideal like the rest;
+pass misalign=1 for the old behaviour. runPythia.C had the matching fault in the
+other direction: "y2023" in its bfc string against geometry("y2022c") below it,
+and NO sdt at all, so every pythia sample ever made took whatever DB lane the
+day it ran selected. Both fixed.
 
-  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/sim.C("fwd_lambda_gun.fzd",10,"sdt20211112.000004","fGeom.y2022c.misalign0.sdt20211112.000004.root")'
+MISALIGNED MC, end to end, works as of 2026-12-16: pass misalign=1 to the
+generator and nothing at all to sim.C -- the name carries it. Verified on 5
+events: the .fzd differs from the ideal one in 983858 bytes at the same seed,
+reco logs "Setting misaligned geometry", and the FTT chamber-plane complaint
+goes silent. Misalign=0 is still the default, because every sample made before
+that date was generated ideal.
 
-Pass both. An omitted argument leaves the file-scope default, and the defaults
-are the unaligned lane (sdt20211016) and the fGeom.root symlink -- Run-22 DATA
-geometry -- so a y2022c sample then reconstructs against the wrong geometry
-without one word of complaint in the log.
+WHY THE LANE IS NOT THE "IDEAL" ONE, which is the obvious question. Gene's rule
+puts ideal/MC at 2021-10-10, and our own StarDb has fstOnTpc.20211010.000000 and
+friends for exactly that. It is the lane that would make an ideal sample
+self-consistent: the FTT chamber tables there are nominal, so the "8 of 16
+chamber z, worst -0.291 cm" complaint below would go away. IT CANNOT BE USED.
+MEASURED 2026-12-16: sdt20211010.000000 gives
+
+    StFstDbMaker:INFO  - *** StFstDbMaker::Make() == StFATAL(4) ***
+    nStOK 7   nStErr 0   nStFatal 1          <- and the process still exits 0
+
+because ALL FIVE Calibrations/fst tables -- fstPedNoise, fstGain, fstMapping,
+fstControl, fstChipConfig -- begin at 2021-10-25, and StFstDbMaker::InitRun()
+fetches every one of them unconditionally. Simulation reads only two of the five
+(fstControl, fstMapping, via StFstSlowSimMaker); fstPedNoise and fstGain are
+read only by StFstRawHitMaker on the real-data ADC path, and nothing anywhere
+reads fstChipConfig. So the lane is a code constraint, not a physics one. See
+todo.txt for the two ways out.
+
+Reconstruct. Nothing but the file and the event count:
+
+  root4star -l -b -q 'StRoot/StFwdTrackMaker/macro/sim/sim.C("fwd_lambda_gun.run20261109.y2022c.ideal.sdt20211112.000004.fzd",10)'
+
+sim() still takes (file, n, sdt, geomCache, fstmConfig, useDbFttGeom, geomTag,
+misalign), and an explicit argument beats the filename -- with a WARNING naming
+both, which is how you cross them deliberately. The filename beats the
+file-scope globals, also with a WARNING; set TrustFileName=false if you mean a
+hand-set global to win. A file with no stamp -- everything generated before
+2026-12-16 -- still runs exactly as it always did, on the arguments and globals,
+and sim.C prints a NOTE saying nothing is checking them for you.
 
 If reconstruction aborts at chain setup with
 

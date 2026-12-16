@@ -351,6 +351,69 @@ root -l 'plotDilep.C()'
 <p><em>ext</em> = <code>fzd</code>, <code>MuDst.root</code>, or <code>picoDst.root</code>.
    For particle/Pythia, run=1 in analysis; use TYPE as OUTDIR to keep outputs separate.</p>
 
+<h3>The geometry footing, for hand-run simulation</h3>
+
+<p>A <code>.fzd</code> records nothing about the detector GEANT ran on: not the AGML
+   tag, not whether the survey was applied, not which DB lane the constants came from.
+   Reconstruction has to be told all three, and getting it wrong is silent. Since
+   2026-12-16 the generators under
+   <code>StRoot/StFwdTrackMaker/macro/sim/</code> put it in the filename and
+   <code>sim.C</code> reads it back:</p>
+
+<pre>
+&lt;stem&gt;.run&lt;N&gt;.&lt;geomtag&gt;.&lt;ideal|misalign&gt;.&lt;sdt&gt;.fzd
+
+sim.run20261216.y2022c.ideal.sdt20211112.000004.fzd
+fwd_lambda_gun.run20261109.y2022c.ideal.sdt20211112.000004.fzd
+</pre>
+
+<p>So reconstruction needs no geometry arguments at all:</p>
+
+<pre>
+root4star -b -q 'StRoot/StFwdTrackMaker/macro/sim/sim.C("sim.run20261216.y2022c.ideal.sdt20211112.000004.fzd",10)'
+</pre>
+
+<p><strong>Keep the stamp last.</strong> The parser keys on the token that is exactly
+   <code>ideal</code> or <code>misalign</code> and joins everything after it into the DB
+   lane &mdash; that is how the dotted <code>sdt20211112.000004</code> survives. To rename a
+   sample, prefix; never append. An explicit <code>sim()</code> argument still wins, with a
+   warning naming both. Files generated before 2026-12-16 carry no stamp and run exactly
+   as they always did.</p>
+
+<p>All five generators now take the same three trailing arguments, in the same order,
+   with the same defaults &mdash; <code>(.., sdt, geomtag, misalign)</code>, defaulting to
+   <code>sdt20211112.000004</code>, <code>y2022c</code>, <code>0</code> (ideal):
+   <code>gen.C</code>, <code>lambda.C</code>, <code>jpsi.C</code>,
+   <code>runPythia.C</code>, <code>single_particle_gun.C</code>. Misaligned MC works end
+   to end: pass <code>misalign=1</code> to the generator and nothing to <code>sim.C</code>.</p>
+
+<h3>What the production pipeline under script/ uses &mdash; read this before trusting a sample</h3>
+
+<p>The condor pipeline has its OWN copies of these macros
+   (<code>script/runPythia.C</code>, <code>script/runSimFlat.C</code>,
+   <code>script/sim.C</code>), and they are <strong>not</strong> stamped and not yet on one
+   footing. Checked 2026-12-16:</p>
+
+<table>
+  <tr><th>Stage</th><th>Macro</th><th>Geometry footing</th></tr>
+  <tr><td>Pythia generation</td><td><code>script/runPythia.C</code></td>
+      <td><code>y2022c</code> + <code>sdt20211112.000004</code> + <strong>misalign</strong>
+          &mdash; every Pythia sample on this page was generated on the SURVEYED detector</td></tr>
+  <tr><td>Particle-gun generation</td><td><code>script/runSimFlat.C</code></td>
+      <td><code>y2017</code> in the bfc string against <code>dev2022=1</code> in its
+          <code>geometry()</code> call, and <strong>no sdt at all</strong> &mdash; so the DB
+          lane was whatever date the job ran on</td></tr>
+  <tr><td>Reconstruction (both)</td><td><code>script/sim.C</code></td>
+      <td><code>sdt20211016</code>, the <strong>unaligned</strong> lane, plus the
+          <code>fGeom.root</code> symlink (currently a
+          <code>dev2022sm.misalign1.sdt20211112.000004</code> cache)</td></tr>
+</table>
+
+<p>Those three do not describe one detector, and nothing in the logs says so. Existing
+   samples are usable for what they have always been used for; treat absolute positions
+   and any FST/FTT residual from them with care until the pipeline is put on the
+   convention above. Tracked in <code>todo.txt</code>.</p>
+
 <!-- SCRIPT REFERENCE -->
 <h2 id="scripts">Script Reference</h2>
 

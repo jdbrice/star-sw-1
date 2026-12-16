@@ -125,18 +125,28 @@ void Kinematics()
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
-// The geometry footing, in one place instead of three.  It was spelled out
-// inside the bfc string AND again in the geometry() call, which is how the two
-// came to disagree in runPythia.C.  Note misalign = 1: the bfc line here has
-// carried the "misalign" word since 2026-12-08, so a jpsi sample is generated
-// on the SURVEYED detector -- and sim.C's Misalign default is 0, so before the
-// filename stamp every jpsi reco silently stood on the ideal geometry.
-TString jpsiGeomTag  = "y2022c";
-TString jpsiSdt      = "sdt20211112.000004";
-int     jpsiMisalign = 1;
+// The geometry footing, as ARGUMENTS and in one place instead of three.  It was
+// spelled out inside the bfc string AND again in the geometry() call, which is
+// how the two came to disagree in runPythia.C.
+//
+// DEFAULT CHANGED 2026-12-16: misalign is 0 now, where the bfc line here has
+// carried the "misalign" word since 2026-12-08.  Every jpsi sample since then
+// was generated on the SURVEYED detector while sim.C's Misalign default was 0,
+// so every jpsi reconstruction silently stood on the ideal geometry.  Rather
+// than keep the odd one out, jpsi.C now defaults to the same ideal footing as
+// gen.C, lambda.C and runPythia.C -- pass misalign=1 to get the old behaviour,
+// and the filename will say so either way.
+void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = true,
+           // The shared footing; see the note on gen() for why the lane is not
+           // the "ideal" one.
+           TString sdt = "sdt20211112.000004",
+           TString geomtag = "y2022c",
+           Int_t misalign = 0 )
+{
+  TString jpsiGeomTag  = geomtag;
+  TString jpsiSdt      = sdt;
+  Int_t   jpsiMisalign = misalign;
 
-void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = true )
-{ 
 
   hMll = new TH1F("hMll",";Mll;counts [10MeV]", 200, 2.0, 4.0 );
   decayJPsiToElectrons = decayToElectrons;
