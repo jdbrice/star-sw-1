@@ -348,21 +348,54 @@ that date was generated ideal.
 
 WHY THE LANE IS NOT THE "IDEAL" ONE, which is the obvious question. Gene's rule
 puts ideal/MC at 2021-10-10, and our own StarDb has fstOnTpc.20211010.000000 and
-friends for exactly that. It is the lane that would make an ideal sample
+friends for exactly that. It is the lane that makes an ideal sample
 self-consistent: the FTT chamber tables there are nominal, so the "8 of 16
-chamber z, worst -0.291 cm" complaint below would go away. IT CANNOT BE USED.
-MEASURED 2026-12-16: sdt20211010.000000 gives
+chamber z, worst -0.291 cm" complaint below goes away.
+
+IT USED TO BE UNUSABLE, AND AS OF 2026-12-16 IT WORKS. Until that date
+sdt20211010.000000 gave
 
     StFstDbMaker:INFO  - *** StFstDbMaker::Make() == StFATAL(4) ***
     nStOK 7   nStErr 0   nStFatal 1          <- and the process still exits 0
 
 because ALL FIVE Calibrations/fst tables -- fstPedNoise, fstGain, fstMapping,
-fstControl, fstChipConfig -- begin at 2021-10-25, and StFstDbMaker::InitRun()
-fetches every one of them unconditionally. Simulation reads only two of the five
+fstControl, fstChipConfig -- began at 2021-10-25, and StFstDbMaker::InitRun()
+fetched every one of them unconditionally. Simulation reads only two of the five
 (fstControl, fstMapping, via StFstSlowSimMaker); fstPedNoise and fstGain are
 read only by StFstRawHitMaker on the real-data ADC path, and nothing anywhere
-reads fstChipConfig. So the lane is a code constraint, not a physics one. See
-todo.txt for the two ways out.
+reads fstChipConfig.
+
+Both halves of the fix are needed, and only one of them is live for everybody:
+
+  (1) DB, DONE 2026-12-16 and visible to every job immediately -- fstControl and
+      fstMapping now have rows at 2021-10-10 00:00:00, copied by
+      StRoot/StFstDbMaker/macro/fstCalibToMcLane_db.C. Strictly additive: they
+      serve [2021-10-10, 2021-10-25) only, so no real-data timestamp sees them,
+      and the current default is untouched (VERIFIED: sdt20211112.000004 still
+      loads 9 bins / peak 4 with zero pedestal warnings).
+
+  (2) CODE, PR #112, NOT MERGED YET -- StFstDbMaker::InitRun() warns instead of
+      failing for the three tables nothing in the chain reads. WITHOUT THIS YOU
+      STILL GET THE FATAL, because those three still do not exist at 2021-10-10.
+      So the lane works in fcstrk11 and on the branch today, and on DEV only
+      once #112 merges.
+
+TWO THINGS CHANGE WHEN YOU USE IT, neither of them a bug:
+
+  - 3 ADC time bins, peak at bin 1, instead of 9 / peak 4. That is the Run-22
+    PRODUCTION readout; 9 was the initial calibration. MEASURED to be
+    reconstruction-neutral: holding geometry fixed (sdt20211112.000004 versus
+    sdt20220101.000000, which differ for the FST in the time-bin configuration
+    alone), the same 5-event sample gives tracks 4 4 4 0 5 either way.
+
+  - DIFFERENT, IDEAL GEOMETRY. Four Geometry_fst tables resolve to different
+    rows than the default lane does, and fstSensorOnWedge's payload genuinely
+    differs. That is the whole point of an ideal lane, but it does mean samples
+    reconstructed on the two lanes are not comparable -- for geometry reasons,
+    not time-bin ones.
+
+The generator/reco default is STILL sdt20211112.000004; moving it is a separate
+decision and wants a fresh set of samples.
 
 Reconstruct. Nothing but the file and the event count:
 

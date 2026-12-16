@@ -353,10 +353,11 @@ Lower priority / already-noted elsewhere
   StFstDbMaker::InitRun() fetched every one unconditionally and returned
   kStErr on any miss. DONE 2026-12-16, route (a) below, on branch
   fwd-fstdb-mc-lane: the three unused tables now warn instead of failing,
-  and macro/fstCalibToMcLane_db.C is written and dry-run for the two that
-  are needed. REMAINING: one "writedb" run -- INSERT on Calibrations_fst
-  IS held (grant list seen 2026-12-16), so nothing blocks it but the
-  decision. Simulation reads only TWO of the five --
+  and macro/fstCalibToMcLane_db.C is written. BOTH ROWS INSERTED 2026-12-16
+  and the lane is VERIFIED working (125 nStOK / 0 nStErr, 3 time bins, peak
+  at bin 1). Only the CODE half is outstanding, as PR #112 -- until it
+  merges, a DEV job on 2021-10-10 still FATALs on the three tables that do
+  not exist there. Simulation reads only TWO of the five --
   fstControl and fstMapping, via StFstSlowSimMaker. fstPedNoise and
   fstGain have exactly one consumer each, StFstRawHitMaker, on the
   real-data ADC path. getChipConfig() has NO consumer anywhere in the
