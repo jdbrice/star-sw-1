@@ -122,6 +122,21 @@ Int_t StFstSlowSimMaker::InitRun(Int_t runnumber)
       mCurrentTimeBinNum = kFstNumTimeBins;
    }
 
+   // kFstDefaultTimeBin names which bin the pulse peaks in, and until now this
+   // maker read it and then ignored it: the peak was hardcoded as
+   // mCurrentTimeBinNum/2 where the waveform is built. That agreed with the
+   // database by coincidence of the only two rows that exist -- 9 bins with
+   // default 4, and 3 bins with default 1, and 9/2 == 4, 3/2 == 1 -- so a row
+   // whose peak was anywhere else would have been silently overridden. Use the
+   // field, and range-check it against the bin count that came with it.
+   if (mDefaultTimeBin >= mCurrentTimeBinNum) {
+      LOG_WARN << "StFstSlowSimMaker::InitRun() - default time bin "
+               << (int) mDefaultTimeBin << " is outside the " << (int) mCurrentTimeBinNum
+               << " bins of this configuration, falling back to the middle bin "
+               << (int) (mCurrentTimeBinNum / 2) << endm;
+      mDefaultTimeBin = mCurrentTimeBinNum / 2;
+   }
+
    // ---- mapping table: invert elecId -> geoId ------------------------------
    // Inheriting the real electronics<->geometry relation from the DB is what
    // makes the sensor/phiStrip pairing (sensor 1 <- phiStrip 0-63,
@@ -192,7 +207,8 @@ Int_t StFstSlowSimMaker::InitRun(Int_t runnumber)
    }
 
    LOG_INFO << "StFstSlowSimMaker::InitRun() - " << (int) mCurrentTimeBinNum
-            << " time bins, hit efficiency " << mHitEff
+            << " time bins, peak at bin " << (int) mDefaultTimeBin
+            << ", hit efficiency " << mHitEff
             << ", " << mAdcPerGev << " ADC/GeV" << endm;
 
    return ierr;
@@ -471,7 +487,11 @@ void StFstSlowSimMaker::generateRawHit(Int_t wedge, Int_t sensor, Int_t rStrip,
    }
 
    // ---- distribute the charge over the ADC time bins ------------------------
-   const Int_t    maxTB = mCurrentTimeBinNum / 2;
+   // The peak bin comes from the database (fstControl.kFstDefaultTimeBin),
+   // range-checked in InitRun(). It was mCurrentTimeBinNum/2 here, which is the
+   // same number for both rows that exist but ignores the field whose whole job
+   // is to say where the peak sits.
+   const Int_t    maxTB = mDefaultTimeBin;
    const Double_t mean  = fAdc->GetParameter(1);
    const Double_t sum   = fAdc->Integral(mean - 0.5 - maxTB,
                                          mean - 0.5 + (mCurrentTimeBinNum - maxTB));
