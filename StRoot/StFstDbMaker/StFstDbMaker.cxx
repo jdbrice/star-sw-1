@@ -168,7 +168,7 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
    }
 
    mFstDb->setControl(mControl->GetTable());
-   mControl->Print(0,1);
+   if(Debug()) mControl->Print(0,1);
 
    // Access FST chip status table -- OPTIONAL, see above.
    St_fstChipConfig *mChipConfig = (St_fstChipConfig *) GetDataBase("Calibrations/fst/fstChipConfig");
@@ -180,7 +180,7 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
    }
    else {
       mFstDb->setChipStatus(mChipConfig->GetTable());
-      mChipConfig->Print(0,1);
+      if(Debug()) mChipConfig->Print(0,1);
    }
                                     
    if ( GetDebug() >= 2)
