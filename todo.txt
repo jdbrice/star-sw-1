@@ -350,20 +350,26 @@ Lower priority / already-noted elsewhere
      nStOK 7  nStErr 0  nStFatal 1      (and the process exits 0)
   because ALL FIVE Calibrations/fst tables begin at 2021-10-25:
   fstPedNoise, fstGain, fstMapping, fstControl, fstChipConfig.
-  StFstDbMaker::InitRun() fetches every one unconditionally and returns
-  kStErr on any miss. But simulation reads only TWO of the five --
+  StFstDbMaker::InitRun() fetched every one unconditionally and returned
+  kStErr on any miss. DONE 2026-12-16, route (a) below, on branch
+  fwd-fstdb-mc-lane: the three unused tables now warn instead of failing,
+  and macro/fstCalibToMcLane_db.C is written and dry-run for the two that
+  are needed. REMAINING: one "writedb" run -- INSERT on Calibrations_fst
+  IS held (grant list seen 2026-12-16), so nothing blocks it but the
+  decision. Simulation reads only TWO of the five --
   fstControl and fstMapping, via StFstSlowSimMaker. fstPedNoise and
   fstGain have exactly one consumer each, StFstRawHitMaker, on the
   real-data ADC path. getChipConfig() has NO consumer anywhere in the
   tree. Two ways out:
-    (a) code, and this is the clean one: let InitRun() warn instead of
-        failing for the tables nothing in the chain will read. Real data
-        still fails loudly where it matters -- StFstRawHitMaker already
-        returns kStErr on a null pedestal pointer. Touches StFstDbMaker,
-        shared with real data, so its own PR.
-    (b) DB: five INSERTs at 2021-10-10, which copies real Run-22
-        pedestals into a slot where they mean nothing, and is
-        irreversible. Not recommended.
+    (a) code -- DONE. InitRun() warns instead of failing for the tables
+        nothing in the chain will read. Real data still fails loudly
+        where it matters: StFstRawHitMaker already returns kStErr on a
+        null pedestal pointer. Branch fwd-fstdb-mc-lane, base main,
+        unpushed. Note it is NOT sufficient alone -- fstControl and
+        fstMapping stay required, so the lane needs the two inserts too.
+    (b) DB: with (a) done this is only TWO INSERTs, fstControl and
+        fstMapping, not five -- the other three are the ones (a) made
+        optional. Still irreversible, so read the dry run first.
   WHY IT MATTERS: the ideal lane is the one that makes an ideal MC sample
   self-consistent. Its FTT chamber tables are nominal, so the standing
   "8 of 16 chamber z, worst -0.291 cm" complaint would go away -- this is
