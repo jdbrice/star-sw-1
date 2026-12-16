@@ -6,8 +6,10 @@
 //   root4star -l -b -q 'lambda.C(10)'                  10 events, "gun" mode
 //   root4star -l -b -q 'lambda.C(10,20261109,"ps")'    the old phase-space mode
 //
-// Output: fwd_lambda_<mode>.fzd   (feed this to sim.C)
-//         fwd_lambda_<mode>.root  the StarPrimaryMaker generator record
+// Output: fwd_lambda_<mode>.run<seed>.<geomtag>.<ideal|misalign>.<sdt>.fzd  (to sim.C)
+//         ...                                               .root  the
+//         StarPrimaryMaker generator record.  The geometry footing is in the
+//         NAME on purpose -- sim.C reads it back, see gen.C's fwdStampGeom.
 //         fwd_lambda_gen.root     hM, the generated p-pi invariant mass ("ps")
 //
 // TWO MODES, and the difference is the whole point:
@@ -207,29 +209,38 @@ void lambda( Int_t nevents = 10, Int_t rngSeed = 20261109,
              // FSTMv1 -> FstmGeo.xml, ZERO <Misalign> tags, so the FST survey could
              // never reach a lambda sample.  See macro/sim/gen.C's genGeomTag note.
              TString mode = "gun", TString sdt = "sdt20211112.000004",
-             TString geomtag = "y2022c" )
+             TString geomtag = "y2022c",
+             // 1 = add the bfc "misalign" word so AgPosition reads the survey
+             // tables and GEANT tracks through the AS-SURVEYED detector.  It
+             // goes into the output filename either way, and sim.C reads it
+             // back from there.
+             Int_t misalign = 0 )
 {
   gMode = mode;
   if ( gMode != "gun" && gMode != "ps" ) {
     printf( "lambda.C: mode must be \"gun\" or \"ps\", not \"%s\"\n", gMode.Data() );
     return;
   }
-  gFzd = TString::Format( "fwd_lambda_%s.fzd", gMode.Data() );
+  // <stem>.<geomtag>.<ideal|misalign>.<sdt>.fzd -- the footing goes in the NAME,
+  // because nothing inside a .fzd records it and sim.C has to stand on the same
+  // detector.  sim.C's fwdParseGeomStamp reads it back; see gen.C's
+  // fwdStampGeom for the convention.  Keep the stamp last.
+  gFzd = TString::Format( "fwd_lambda_%s.run%d.%s.%s.%s.fzd", gMode.Data(), rngSeed,
+                          geomtag.Data(), ( misalign ? "misalign" : "ideal" ), sdt.Data() );
 
   printf( "=== lambda.C ===\n" );
   printf( "  mode     %s\n", gMode.Data() );
   printf( "  events   %d   (%d Lambda per event)\n", nevents, nLambda );
   printf( "  seed     %d\n", rngSeed );
-  printf( "  geometry %s  %s\n", geomtag.Data(), sdt.Data() );
+  printf( "  geometry %s  %s  %s\n", geomtag.Data(), sdt.Data(),
+          ( misalign ? "+ survey (misalign)" : "ideal" ) );
   printf( "  pt       %.2f - %.2f GeV/c\n", minPt, maxPt );
   printf( "  eta      %.2f - %.2f\n", minEta, maxEta );
   printf( "  vertex   (%.2f, %.2f, %.2f) sigma (%.4f, %.4f, %.4f) cm\n",
           vtxX, vtxY, vtxZ, vtxSigmaX, vtxSigmaY, vtxSigmaZ );
   printf( "  output   %s\n", gFzd.Data() );
-  printf( "\n  REMINDER: sim.C must be run with the SAME %s, and with an\n",
-          sdt.Data() );
-  printf( "  fGeom cache built for the same tag and lane, or the tracker\n" );
-  printf( "  applies different geometry than GEANT used.\n\n" );
+  printf( "\n  Reconstruct it with   root4star -l -b -q 'sim.C(\"%s\",10)'\n", gFzd.Data() );
+  printf( "  The tag, the survey state and the lane all come off that name.\n\n" );
 
   hM   = new TH1F( "hM",   ";M_{p#pi};counts [10MeV]", 50, 1.0, 1.5 );
   hEta = new TH1F( "hEta", ";#eta_{#Lambda};counts",   50, 2.0, 4.5 );
@@ -243,6 +254,7 @@ void lambda( Int_t nevents = 10, Int_t rngSeed = 20261109,
     // The sdt MUST be explicit and MUST match reco. Without it the generator
     // silently uses today's date as the DB timestamp.
     TString simple = sdt + " " + geomtag + " geant gstar usexgeom agml ";
+    if ( misalign ) simple += "misalign ";
     bfc( 0, simple );
   }
 
@@ -258,7 +270,9 @@ void lambda( Int_t nevents = 10, Int_t rngSeed = 20261109,
 
   _primary = new StarPrimaryMaker();
   {
-    _primary -> SetFileName( TString::Format("fwd_lambda_%s.root", gMode.Data()) );
+    _primary -> SetFileName( TString::Format("fwd_lambda_%s.run%d.%s.%s.%s.root", gMode.Data(),
+                             rngSeed, geomtag.Data(), ( misalign ? "misalign" : "ideal" ),
+                             sdt.Data()) );
     chain -> AddBefore( "geant", _primary );
   }
 

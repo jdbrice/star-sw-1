@@ -259,6 +259,18 @@ TString _geomCache = "/gpfs01/star/pwg_tasks/FwdCalib/akio/fGeom/fGeom.dev2022sm
 // available -- set false if you are deliberately crossing them.
 bool StrictGeomCheck = true;
 
+// Take the geometry tag, the survey state and the DB lane off the INPUT
+// FILENAME when it carries them -- gen.C writes
+//     <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt>.fzd
+// and that name is the only record any .fzd has of what GEANT ran on.  The
+// stamp beats the defaults above, and loses to anything passed as an argument;
+// either way sim() says where each value came from.
+//
+// Set this false for the LoadMacro-then-set route if you mean the globals to
+// stand against a stamped name -- otherwise you will get a WARNING and the
+// filename, which is the right default when the two disagree.
+bool TrustFileName = true;
+
 void DisableTrackFitting() {
     // Disable track fitting
     StFwdTrackMaker * fwdTrack = (StFwdTrackMaker*) chain->GetMaker( "fwdTrack" );
@@ -280,6 +292,54 @@ void DoOnlyGlobalTrackFitting() {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Read the geometry footing back off the input filename, the counterpart of
+// gen.C's fwdStampGeom.  Keys on the token that is exactly "ideal" or
+// "misalign": the field before it is the AGML tag, and EVERYTHING after it is
+// the DB lane, which is how a dotted lane like sdt20211112.000004 survives.
+// Requires that lane to begin with "sdt", so a stem that happens to contain the
+// word cannot be mistaken for a stamp.  Basename only -- there are directories
+// here called ideal-sim-fst-seed.
+//
+// Returns false, and touches nothing, for every unstamped sample ever made.
+bool fwdParseGeomStamp( const char *path, TString &tagOut, int &misalignOut, TString &sdtOut,
+                        TString &runOut )
+{
+    runOut = "";
+    TString base = gSystem->BaseName( path );
+    if ( base.EndsWith(".fzd") ) base.Remove( base.Length()-4 );
+
+    TObjArray *stampTok = base.Tokenize(".");
+    int nStampTok = stampTok->GetEntries();
+    int iStampMark = -1;
+    for ( int iStampScan = 0; iStampScan < nStampTok; iStampScan++ ) {
+        TString oneStampTok = ((TObjString*)stampTok->At(iStampScan))->GetString();
+        if ( oneStampTok == "ideal" || oneStampTok == "misalign" ) iStampMark = iStampScan;
+    }
+    // Needs a tag before it and a lane after it to be a stamp at all.
+    if ( iStampMark < 1 || iStampMark >= nStampTok-1 ) { delete stampTok; return false; }
+
+    TString laneFromName = "";
+    for ( int iStampJoin = iStampMark+1; iStampJoin < nStampTok; iStampJoin++ ) {
+        if ( iStampJoin > iStampMark+1 ) laneFromName += ".";
+        laneFromName += ((TObjString*)stampTok->At(iStampJoin))->GetString();
+    }
+    if ( !laneFromName.BeginsWith("sdt") ) { delete stampTok; return false; }
+
+    misalignOut = ( ((TObjString*)stampTok->At(iStampMark))->GetString() == "misalign" ) ? 1 : 0;
+    tagOut      = ((TObjString*)stampTok->At(iStampMark-1))->GetString();
+    sdtOut      = laneFromName;
+    // The job identity, when the generator put one there: the field just before
+    // the tag, spelled run<N>. Reported, not acted on -- it is the only way to
+    // tell two otherwise identical samples apart in a log.
+    if ( iStampMark >= 2 ) {
+        TString maybeRun = ((TObjString*)stampTok->At(iStampMark-2))->GetString();
+        if ( maybeRun.BeginsWith("run") && maybeRun.Length() > 3 ) runOut = maybeRun;
+    }
+    delete stampTok;
+    return true;
+}
+
 // sdt and geomCache: "" means "leave the global as it is", so every existing
 // caller -- including the LoadMacro-then-set route -- behaves exactly as before.
 // Passing either one overrides the corresponding global.
@@ -299,6 +359,92 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
 
     // Naming a cache on the command line is taken to mean "use it".
     if ( geomCache && geomCache[0] ) UseCachedGeom = true;
+
+    // ---- the footing recorded in the input filename ------------------------
+    // gen.C writes <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt>.fzd; read it back so
+    // that the ONE thing which travels with the sample decides what reco stands
+    // on. An explicit argument still wins -- that is how you deliberately cross
+    // them -- but it has to be passed, not forgotten.
+    const char *tagWhy  = "the GeomTag global";
+    const char *mislWhy = "the Misalign global";
+    const char *laneWhy = "the _sdt global";
+    if ( sdt     && sdt[0]     )            laneWhy = "sim()'s sdt argument";
+    if ( geomTag && geomTag[0] )            tagWhy  = "sim()'s geomTag argument";
+    if ( misalign == 0 || misalign == 1 )   mislWhy = "sim()'s misalign argument";
+    {
+        TString stampTag = "", stampSdt = "", stampRun = "";
+        int stampMisalign = -1;
+        if ( !TrustFileName ) {
+            cout << "sim.C: TrustFileName is off -- not reading the geometry footing off the "
+                    "input filename." << endl;
+        } else if ( !fwdParseGeomStamp( inFile, stampTag, stampMisalign, stampSdt, stampRun ) ) {
+            cout << "sim.C: NOTE the input filename carries no geometry stamp, so the tag, the "
+                    "survey state and the DB lane come from the arguments and the globals and "
+                    "NOTHING checks them against the sample. Regenerating with a current gen.C "
+                    "gives a name of the form <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt>.fzd, "
+                    "which "
+                    "sim.C reads back." << endl;
+        } else {
+            cout << "sim.C: the input filename says geometry " << stampTag
+                 << ( stampMisalign ? " + survey (misalign)" : " ideal" )
+                 << ", lane " << stampSdt
+                 << ( stampRun.Length() ? TString(", job ") + stampRun : TString("") ) << endl;
+
+            if ( geomTag && geomTag[0] ) {
+                if ( GeomTag != stampTag )
+                    cout << "sim.C: WARNING geomTag \"" << GeomTag << "\" was asked for, but the "
+                            "sample was generated on " << stampTag
+                         << ". Going with what was asked for." << endl;
+            } else {
+                if ( GeomTag != stampTag )
+                    cout << "sim.C: WARNING the GeomTag global is \"" << GeomTag << "\" but the "
+                            "sample says " << stampTag << " -- going with the filename. Pass "
+                            "geomTag, or set TrustFileName=false, to keep the global." << endl;
+                GeomTag = stampTag;  tagWhy = "the input filename";
+            }
+
+            if ( misalign == 0 || misalign == 1 ) {
+                if ( Misalign != stampMisalign )
+                    cout << "sim.C: WARNING misalign " << Misalign << " was asked for, but the "
+                            "sample was generated " << ( stampMisalign ? "misaligned" : "ideal" )
+                         << ". Going with what was asked for." << endl;
+            } else {
+                if ( Misalign != stampMisalign )
+                    cout << "sim.C: WARNING the Misalign global is " << Misalign << " but the "
+                            "sample says " << stampMisalign << " -- going with the filename."
+                         << endl;
+                Misalign = stampMisalign;  mislWhy = "the input filename";
+            }
+
+            if ( sdt && sdt[0] ) {
+                if ( _sdt != stampSdt )
+                    cout << "sim.C: WARNING lane " << _sdt << " was asked for, but the sample was "
+                            "generated on " << stampSdt << ". Going with what was asked for."
+                         << endl;
+            } else {
+                if ( _sdt != stampSdt )
+                    cout << "sim.C: WARNING the _sdt global is " << _sdt << " but the sample says "
+                         << stampSdt << " -- going with the filename." << endl;
+                _sdt = stampSdt;  laneWhy = "the input filename";
+            }
+
+            // A cache still governs the geometry when one is read, so the stamp
+            // becomes a CHECK on the cache instead of the source of the tag.
+            // This is exactly the pairing that went wrong twice in December.
+            if ( UseCachedGeom ) {
+                TString cacheBase = gSystem->BaseName( _geomCache.Data() );
+                if ( !cacheBase.Contains( stampTag ) )
+                    cout << "sim.C: WARNING the sample is " << stampTag << " but the cache is "
+                         << cacheBase << " -- the cache decides the geometry, and it looks like "
+                            "a different tag." << endl;
+                if ( !cacheBase.Contains( stampMisalign ? "misalign1" : "misalign0" ) )
+                    cout << "sim.C: WARNING the sample is "
+                         << ( stampMisalign ? "misaligned" : "ideal" ) << " but the cache "
+                         << cacheBase << " does not say misalign"
+                         << ( stampMisalign ? 1 : 0 ) << "." << endl;
+            }
+        }
+    }
 
     // ---- FST wedge mounting parity -----------------------------------------
     // Getting this wrong mirrors every FST hit about its disk centre, so the
@@ -360,12 +506,14 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     cout << "  events      = " << n << endl;
     cout << "  SimLevel    = " << SimLevel << "  " << simLevelName << endl;
     cout << "  measurement = " << (UseSpacePoints ? "space points (production)" : "PLANAR (strip-native)") << endl;
-    cout << "  DB lane     = " << _sdt << endl;
+    cout << "  DB lane     = " << _sdt << "   (from " << laneWhy << ")" << endl;
     cout << "  geometry    = " << (UseCachedGeom
               ? TString("cache ") + _geomCache
               : TString("AGML ") + GeomTag + ( Misalign ? " + survey (misalign)" : " ideal" )) << endl;
+    cout << "                tag from " << tagWhy << ", survey state from " << mislWhy << endl;
     cout << "  ^ the lane AND the geometry must both match what the sample was" << endl;
-    cout << "    GENERATED with; nothing in either file records that." << endl;
+    cout << "    GENERATED with. Nothing INSIDE either file records that -- the" << endl;
+    cout << "    input FILENAME is the record, which is why sim() reads it." << endl;
     cout << "=====================================================================" << endl;
 
     // The cache's filename is the only record of the lane it was built for, so

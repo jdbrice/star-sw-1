@@ -16,7 +16,14 @@
         starver SL24a
         echo root4star -b -q -l 'sim/jpsi.C( 1000, '"$SEED"' )'
         root4star -b -q -l 'sim/jpsi.C( 1000, '"$SEED"' )' 
-        mv jpsi.fzd job_${JOBID}_fwd_jpsi.fzd
+        <!-- The output name now carries the geometry footing
+             (<stem>.<geomtag>.<ideal|misalign>.<sdt>.fzd) and sim.C reads it
+             back, so the JOBID goes on the FRONT: the stamp has to stay last.
+             The old fixed-name mv is gone -- it named a file the macro no
+             longer writes. -->
+        foreach f ( jpsi.*.fzd )
+          mv $f job_${JOBID}_$f
+        end
     </command>
 
     <SandBox>

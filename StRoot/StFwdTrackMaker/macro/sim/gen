@@ -8,8 +8,12 @@ echo "nEvents=${nEvents}"
 
 strongrandom=`od -vAn -N3 -tu4 < /dev/urandom | tr -d '[:space:]'`
 
-if [ -f "sim.fzd" ] ; then
-    echo "sim.fzd already exists, skipping"
+# gen.C now stamps the geometry footing into the name --
+# sim.<geomtag>.<ideal|misalign>.<sdt>.fzd -- so the guard matches a prefix
+# instead of the old fixed "sim.fzd", which no run writes any more.
+if ls sim.*.fzd > /dev/null 2>&1 ; then
+    echo "sim.*.fzd already exists, skipping:"
+    ls sim.*.fzd
 else
     echo "strong random ${strongrandom}"
     echo root4star -b -q -l 'sim/gen.C( '"${nEvents}"','"${strongrandom}"')'

@@ -116,13 +116,50 @@ void Pythia6( TString mode="pp:DY", Int_t tune=370)
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
+// The geometry footing, in ONE place.  It used to be spelled out twice and the
+// two did not agree: the bfc line said y2023 while geometry() below said y2022c
+// (and still says so in main).  The bare tag in the bfc string reaches only
+// StBFChain::SetGeantOptions() for GEANT's "detp geometry", which the explicit
+// DETP GEOM in geometry() then overrides -- so GEANT built y2022c -- but the
+// chain tag also picks the DB directory alias, so the two halves of the job were
+// reading different years.  There was also NO sdt at all, which means the
+// generator took TODAY'S DATE as the DB timestamp: every pythia sample made
+// before 2026-12-16 was generated on whatever lane the day it ran selected.
+//
+// y2022c + sdt20211112.000004 is the consistent Run-22 triple, the same one
+// gen.C, lambda.C and jpsi.C use.
+TString pythiaGeomTag  = "y2022c";
+TString pythiaSdt      = "sdt20211112.000004";
+int     pythiaMisalign = 0;
+
 void runPythia( Int_t nevents=100, Int_t run=1, char* particle="JPsi", float vz=0.0, Int_t tune=370){ 
   cout<<"Random seed : "<<run<<endl;
 
   gROOT->ProcessLine(".L bfc.C");{
-    TString simple = "y2023 geant gstar agml usexgeom ";
+    TString simple = pythiaSdt + " " + pythiaGeomTag + " geant gstar agml usexgeom ";
+    if ( pythiaMisalign ) simple += "misalign ";
     bfc(0, simple );
   }
+
+  // pythia.<particle>.vz<vz>.run<run>.<geomtag>.<ideal|misalign>.<sdt> -- note
+  // the run number is already in the stem here (it doubles as the RNG seed), so
+  // it lands in the same slot the other generators put it in.  The
+  // geometry footing goes in the NAME, because nothing inside a .fzd records it
+  // and sim.C has to stand on the same detector.  sim.C's fwdParseGeomStamp
+  // reads it back; see gen.C's fwdStampGeom for the convention.  Keep the stamp
+  // LAST: the parser joins everything after the ideal|misalign token into the
+  // lane, so nothing may follow it.
+  // The separator was "_" throughout; it is "." now because that is what the
+  // parser splits on.  Old files keep their old names and still run -- sim.C
+  // just says the footing is unstamped and falls back to its arguments.
+  TString pythiaStem = TString::Format( "pythia.%s.vz%d.run%d.%s.%s.%s",
+                                        particle, int(vz), run, pythiaGeomTag.Data(),
+                                        ( pythiaMisalign ? "misalign" : "ideal" ),
+                                        pythiaSdt.Data() );
+  cout << "runPythia.C: geometry " << pythiaGeomTag
+       << ( pythiaMisalign ? " + survey (misalign)" : " ideal" )
+       << ", lane " << pythiaSdt << endl;
+  cout << "runPythia.C: output " << pythiaStem << ".fzd" << endl;
   
   gSystem->Load("libfastjet.so");
   gSystem->Load( "libVMC.so");
@@ -161,7 +198,7 @@ void runPythia( Int_t nevents=100, Int_t run=1, char* particle="JPsi", float vz=
   //  StarPrimaryMaker *
   primaryMaker = new StarPrimaryMaker();
   {
-      primaryMaker -> SetFileName( Form("pythia_%s_vz%d_run%d.root",particle,int(vz),run));
+      primaryMaker -> SetFileName( pythiaStem + ".root" );
       chain -> AddBefore( "geant", primaryMaker );
   }
 
@@ -244,10 +281,10 @@ void runPythia( Int_t nevents=100, Int_t run=1, char* particle="JPsi", float vz=
   // survey.  y2022c is FSTMv2m -> FstmGeoM (13 Misalign tags) with Flemming's
   // as-installed wedge mounting, i.e. the phase StFstDb::fstmConfig() defaults to.
   // See macro/sim/gen.C's genGeomTag note.
-  geometry("y2022c");
+  geometry(pythiaGeomTag);  // same global as the bfc line, so the two cannot drift apart
   //geometry("sitrver0");
   command("gkine -4 0");
-  command(Form("gfile o pythia_%s_vz%d_run%d.fzd",particle,int(vz),run));
+  command( "gfile o " + pythiaStem + ".fzd" );
   
   //
   // Trigger on nevents

@@ -305,13 +305,18 @@ Lower priority / already-noted elsewhere
         cannot be put on the geometry its own sample was generated on.
         Re-derive those four arrays from ideal AGML, or decide the
         hardcoded fallback is a data table and stop calling it ideal.
-    (b) Running MC misaligned END TO END. The RECO half is DONE
-        2026-12-15: sim.C's Misalign=1 builds it on the fly and the
-        result matches the prebuilt cache to nine decimals. What is
-        left is the GENERATION half -- gen.C has genMisalign now but
-        it is UNTESTED and no misaligned sample exists. Expect the
-        three shut gates in the AGML-sim-misalignment note to bite;
-        FST production geometry has no Misalign tags at all.
+    (b) Running MC misaligned END TO END. DONE 2026-12-16, both
+        halves. Reco: sim.C's Misalign=1 builds it on the fly and
+        matches the prebuilt cache to nine decimals. Generation:
+        gen.C's genMisalign=1 TESTED 2026-12-16 -- "Setting misaligned
+        geometry", "FSTMv2m [FstmGeoM] : Misaligned configuration",
+        and the .fzd differs from the ideal one in 983858 bytes at the
+        same seed, so the hits really moved. The three shut gates in
+        the AGML-sim-misalignment note did NOT bite on y2022c, which
+        is FSTMv2m -> FstmGeoM with 13 Misalign tags; they still would
+        on y2024/y2023 (FSTMv1, zero Misalign tags).
+        Reconstructed misaligned with no arguments at all: 75 nStOK,
+        0 nStErr, and the FTT chamber-plane complaint silent.
   The reco-side knob exists now: sim()'s useDbFttGeom argument and the
   UseDbFttGeom global. It is deliberately NOT derived from the cache
   name, because the measurement above says the name cannot tell it
@@ -323,3 +328,16 @@ Lower priority / already-noted elsewhere
   comparison are gone. Restoring it means a TGeo re-read purely for the
   cross-check, the way the FTT half of the same function still does.
   It caught a real pairing error twice in a week.
+
+- Stamp the geometry footing into runSimFlat.C's output names.
+  StRoot/StFcsFastSimulatorMaker/macro/runSimFlat.C is the gun that made
+  the ele*.fzd samples, including sim.C's own default input, and it is
+  the last forward generator NOT writing
+  <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt>.fzd (2026-12-16).
+  Left alone on purpose: it is in another package with its own users.
+  It has both faults the convention exists to catch -- "y2017" in its
+  bfc string against geometry("dev2022=1") below it, so the chain tag
+  and GEANT disagree about the year, and NO sdt at all, so every sample
+  it ever made was generated on whatever DB lane the day it ran picked.
+  Check with akio whether y2017 is deliberate for FCS-only studies
+  before touching it.

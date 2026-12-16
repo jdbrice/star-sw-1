@@ -69,14 +69,54 @@ TString genSdt     = "sdt20211112.000004";
 // GEANT tracks through the AS-SURVEYED detector; 0 = ideal geometry, tables
 // never read. 0 is what every sample generated to date used.
 //
-// THIS HAS TO MATCH sim.C. Its Misalign and GeomTag must be set the same way,
-// or reco stands on a different detector than the one that made the hits and
-// nothing says so -- the .fzd records neither. There is no mechanism tying the
-// two macros together today; it is a convention, and this comment is it. The
-// FST half is at least checked (StFstDb::fstmConfig, derived from the tag in
-// both), the FTT half is not.
+// THIS HAS TO MATCH sim.C -- and since 2026-12-16 it does so by itself: the
+// footing is written into the output FILENAME (see fwdStampGeom below) and
+// sim.C reads it back, so the two macros no longer agree only by convention.
+// The .fzd itself still records none of it; the name is the whole mechanism,
+// which is why the stamp must stay at the END of the name and must not be
+// renamed by hand after the fact.
 int genMisalign = 0;
 
+// ----------------------------------------------------------------------------
+// THE GEOMETRY STAMP IN THE OUTPUT FILENAME
+//
+// Nothing inside a .fzd records which geometry tag GEANT built, whether the
+// survey was applied, or which DB lane the constants came from.  Reco therefore
+// has to be TOLD, and through 2026 being told by hand went wrong twice: a cache
+// built an hour after the FST wedge mirror was paired with a sample generated
+// before it, and a y2024 geometry was reconstructed on the Run-22 UNALIGNED
+// lane.  Neither mistake announced itself.
+//
+// The filename is the only thing that travels with the sample, so the footing
+// goes in the filename:
+//
+//     <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt>.fzd
+//
+// e.g. sim.run20261216.y2022c.ideal.sdt20211112.000004.fzd
+//
+// <N> is the RNG seed, which is the only thing that distinguishes one job from
+// the next: same stem, same geometry, same lane, different seed is a different
+// sample, and without it in the name a second job silently overwrites the
+// first. sim/gen draws its seed from /dev/urandom, so this is also what makes
+// a parallel generation safe.
+//
+// sim.C parses it back (fwdParseGeomStamp there) and sets its own GeomTag,
+// Misalign and _sdt from it, so reconstructing a sample on the wrong detector
+// now takes a deliberate override instead of a forgotten argument.  Note that
+// the sdt itself contains a dot -- which is why the parser keys on the
+// ideal|misalign token and joins everything after it, rather than counting
+// fields.  Keep the stamp LAST in the name for that reason.
+//
+// Takes the whole current name, extension and all, so a caller that has already
+// built a descriptive stem (single_particle_gun.C) needs no change at all.
+TString fwdStampGeom( TString name, TString tag, int misalign, TString sdt, Int_t run )
+{
+  TString ext = "";
+  if      ( name.EndsWith(".fzd")  ) { ext = ".fzd";  name.Remove( name.Length()-4 ); }
+  else if ( name.EndsWith(".root") ) { ext = ".root"; name.Remove( name.Length()-5 ); }
+  return name + TString::Format( ".run%d.", run ) + tag
+              + ( misalign ? ".misalign." : ".ideal." ) + sdt + ext;
+}
 // ----------------------------------------------------------------------------
 void geometry( TString tag, Bool_t agml=true )
 {
@@ -139,10 +179,16 @@ void gen( Int_t nevents=1000, Int_t rngSeed=12352342 )
     if ( genMisalign ) simple += "misalign ";
     cout << "gen.C: geometry " << genGeomTag << ( genMisalign ? " + survey (misalign)" : " ideal" )
          << ", lane " << genSdt << endl;
-    cout << "gen.C: sim.C must be run with GeomTag=\"" << genGeomTag << "\" and Misalign="
-         << genMisalign << " to reconstruct this sample on the same detector" << endl;
     bfc(0, simple );
   }
+
+  // Stamp the footing into both output names, so sim.C can read it back and
+  // nobody has to remember three things at once.  See fwdStampGeom above.
+  fzdFilename = fwdStampGeom( fzdFilename, genGeomTag, genMisalign, genSdt, rngSeed );
+  primaryName = fwdStampGeom( primaryName, genGeomTag, genMisalign, genSdt, rngSeed );
+  cout << "gen.C: output " << fzdFilename << endl;
+  cout << "gen.C: reconstruct it with   root4star -l -b -q 'sim.C(\"" << fzdFilename
+       << "\",10)'   -- the tag, the survey state and the lane all come off that name" << endl;
 
   gSystem->Load( "libVMC.so");
 

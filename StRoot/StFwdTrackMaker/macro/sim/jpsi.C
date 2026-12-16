@@ -125,6 +125,16 @@ void Kinematics()
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
+// The geometry footing, in one place instead of three.  It was spelled out
+// inside the bfc string AND again in the geometry() call, which is how the two
+// came to disagree in runPythia.C.  Note misalign = 1: the bfc line here has
+// carried the "misalign" word since 2026-12-08, so a jpsi sample is generated
+// on the SURVEYED detector -- and sim.C's Misalign default is 0, so before the
+// filename stamp every jpsi reco silently stood on the ideal geometry.
+TString jpsiGeomTag  = "y2022c";
+TString jpsiSdt      = "sdt20211112.000004";
+int     jpsiMisalign = 1;
+
 void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = true )
 { 
 
@@ -146,9 +156,18 @@ void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = tru
     // (and unusable with the FST slow sim at all -- Calibrations/fst/fstPedNoise has
     // no entry at 2021-10-16, so StFstDbMaker returns StFATAL and the loop dies on
     // event 0 while the process still exits 0).  See macro/sim/gen.C's genGeomTag.
-    TString simple = "sdt20211112.000004 y2022c geant gstar usexgeom agml misalign ";
+    TString simple = jpsiSdt + " " + jpsiGeomTag + " geant gstar usexgeom agml ";
+    if ( jpsiMisalign ) simple += "misalign ";
     bfc(0, simple );
   }
+
+  // <stem>.run<N>.<geomtag>.<ideal|misalign>.<sdt> -- the footing in the NAME,
+  // because nothing inside a .fzd records it and sim.C has to stand on the same
+  // detector.  sim.C's fwdParseGeomStamp reads it back; see gen.C's
+  // fwdStampGeom for the convention.  Keep the stamp last.
+  TString jpsiStem = TString::Format( "jpsi.run%d.%s.%s.%s", rngSeed, jpsiGeomTag.Data(),
+                                      ( jpsiMisalign ? "misalign" : "ideal" ), jpsiSdt.Data() );
+  cout << "jpsi.C: output " << jpsiStem << ".fzd" << endl;
 
   gSystem->Load( "libVMC.so");
 
@@ -172,7 +191,7 @@ void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = tru
   //  StarPrimaryMaker *
   _primary = new StarPrimaryMaker();
   {
-    _primary -> SetFileName( "jpsi.root");
+    _primary -> SetFileName( jpsiStem + ".root" );
     chain -> AddBefore( "geant", _primary );
   }
 
@@ -188,10 +207,10 @@ void jpsi( Int_t nevents=50, Int_t rngSeed=12334342, bool decayToElectrons = tru
   //
   // Setup geometry and set starsim to use agusread for input
   //
-  geometry("y2022c");  // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
-                       // TAG CHANGED 2026-12-08 with the bfc line above; must match it.
+  geometry(jpsiGeomTag);  // DETP GEOM ... field=: fz header records the field (reversed full, as in 2022+ data)
+                          // Same global as the bfc line above, so the two cannot drift apart.
   command("gkine -4 0");
-  command("gfile o jpsi.fzd");
+  command( "gfile o " + jpsiStem + ".fzd" );
 
 
   hNumHits = new TH1F("hNumEvents","Nhits/plane/incident track vs event number",nevents + 1, -0.5, (float)( nevents ) + 0.5 );
