@@ -386,6 +386,19 @@ public:
     /// pentagon centre. 0 for kFttUnknownOrientation or anything out of range, so
     /// a caller with no orientation to offer keeps the old centre-plane answer.
     static double orientationZOffset( UChar_t orientation );
+    /// A foil, as a z offset from the pentagon centre. Takes StFttRawHit's
+    /// kFoilFront/kFoilBack. This, not orientationZOffset(), is the correct source
+    /// for a point's z: see the comment on the implementation.
+    static double foilZOffsetFor( UChar_t foil );
+
+    /// Which foil a raw hit is on, from the hit if it knows and from the cabling
+    /// if it does not. FEB parity is the authority on real data, so this is what
+    /// makes the foil work for hits that never went through hardwareMap() -- in
+    /// particular every hit read back from a MuDst, where the DAQ decoder is not
+    /// in the chain and mFoil arrives as kFoilUnknown (it did not exist at all
+    /// before StFttRawHit ClassDef 6, so older files have nothing to carry).
+    /// Returns kFoilUnknown only for a null hit.
+    static UChar_t foilForHit( const StFttRawHit* hit );
 
     // ---- quadrant-local -> global: UNITS ARE MIXED, and deliberately so ------
     // Both functions return a translation (dx,dy,dz) and a reflection (sx,sy,sz),
@@ -411,8 +424,12 @@ public:
     /// \param orientation which gas foil the measurement is on; defaults to
     /// kFttUnknownOrientation, which adds no foil offset, so a caller that wants
     /// only the x/y reflection (the slow sim, going global->local) is unaffected.
+    /// \param foil StFttRawHit::kFoilFront/kFoilBack, from the cluster's raw hits.
+    /// When it is not kFoilUnknown this is what fixes the z (see foilZOffset); the
+    /// orientation argument then only matters to callers wanting the x/y reflection.
     void getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad, float &dx, float &sx, float &dy, float &sy, float &dz, float &sz,
-                                       UChar_t orientation = kFttUnknownOrientation );
+                                       UChar_t orientation = kFttUnknownOrientation,
+                                       UChar_t foil = 0 /*StFttRawHit::kFoilUnknown*/ );
     // ---- strip geometry: where a strip physically is, in quadrant-local mm ----
     // The four orientations are two strip layers on each of two foils, running at
     // 45 degrees to each other, so an X strip and a U strip either cross inside the

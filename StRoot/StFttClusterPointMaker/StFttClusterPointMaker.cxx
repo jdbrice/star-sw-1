@@ -438,16 +438,31 @@ void StFttClusterPointMaker::MakeGlobalPoints() {
         // at the slot named by its own orientation, so the occupied slot IS the
         // orientation.
         UChar_t pointOrientation = kFttUnknownOrientation;
+        StFttCluster *pointCluster = 0;
         for ( int iOrient = 0; iOrient < 4; iOrient++ ) {
-            if ( p->cluster( iOrient ) ) { pointOrientation = (UChar_t)iOrient; break; }
+            if ( p->cluster( iOrient ) ) {
+                pointOrientation = (UChar_t)iOrient;
+                pointCluster     = p->cluster( iOrient );
+                break;
+            }
         }
+
+        // The foil comes off the raw hit, where it was set from whatever actually
+        // knows it -- the cabling on real data, the g2t gas layer in simulation --
+        // NOT from the orientation label, which getOrientation() swaps between
+        // quadrant pairs to compensate a reflection that never touches z. See
+        // StFttDb::foilZOffsetFor(). Every raw hit in a cluster is on one foil, so
+        // the first one speaks for all of them.
+        UChar_t pointFoil = StFttRawHit::kFoilUnknown;
+        if ( pointCluster && pointCluster->nRawHits() > 0 && pointCluster->rawHits()[0] )
+            pointFoil = StFttDb::foilForHit( pointCluster->rawHits()[0] );
         if ( kFttUnknownOrientation == pointOrientation && mDebug ) {
             LOG_WARN << "StFttClusterPointMaker::MakeGlobalPoints - point carries no "
                      << "cluster, so its foil is unknown and it keeps the pentagon-centre z" << endm;
         }
 
         mFttDb->getGloablOffset_ClusterPoint( p->plane(), p->quadrant(), dx, sx, dy, sy, dz, sz,
-                                              pointOrientation );
+                                              pointOrientation, pointFoil );
 
         StThreeVectorD global;
         // Scale by 10 to convert from mm to cm, since the geometry is in mm but the points are in cm

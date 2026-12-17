@@ -670,6 +670,14 @@ bool StFttDb::hardwareMap( StFttRawHit * hit ) const{
         UChar_t orientation = getOrientation( rob, hit->feb()+1, hit->vmm()+1, row );
         hit->setMapping( iPlane, iQuad, row, strip, orientation );
 
+        // The foil, from the cabling: sTGC_Cable_Mapping_ver1.pdf puts FRONT (away
+        // from the IP, +foilZOffset) on the odd FEB of every ROB, with no mirroring
+        // between quadrants. Only stamp it if nobody has: the slow sim sets it from
+        // the g2t gas layer it actually crossed, which is the truth there, and its
+        // FEB parity does not yet follow the real cabling in quadrants A and C.
+        if ( StFttRawHit::kFoilUnknown == hit->foil() )
+            hit->setFoil( foilForHit( hit ) );
+
         // set strip info -- one owner, shared with anything that builds raw
         // hits outside the DAQ path (see StFttDb.h)
         Float_t stripCenter = -1, stripLeftEdge = -1, stripRightEdge = -1, stripLength = -1;
@@ -1159,6 +1167,50 @@ double StFttDb::orientationZOffset( UChar_t orientation )
    if ( kFttHorizontal == orientation || kFttDiagonalH == orientation ) return -foilZOffset;
    return 0.0;
 }
+
+//_____________________________________________________________________________
+UChar_t StFttDb::foilForHit( const StFttRawHit* hit )
+{
+   // One rule, two entry points. hardwareMap() stamps this onto the hit when the
+   // DAQ decoder runs; anything that builds points from hits it did not decode --
+   // the MuDst afterburner, where StFttRawHitMaker is not in the chain at all --
+   // has to ask for it here instead, or every point falls back to the orientation
+   // label and the foil is never applied.
+   //
+   // FRONT (away from the IP, +foilZOffset) is the odd FOB of every ROB per
+   // sTGC_Cable_Mapping_ver1.pdf v1.0, with no mirroring between quadrants; feb()
+   // is 0-based, hence the +1. An explicit foil always wins: the slow sim sets it
+   // from the g2t gas layer the track actually crossed, which is the truth there.
+   if ( !hit ) return StFttRawHit::kFoilUnknown;
+   if ( StFttRawHit::kFoilUnknown != hit->foil() ) return hit->foil();
+   return ( (hit->feb()+1) % 2 ) ? StFttRawHit::kFoilFront : StFttRawHit::kFoilBack;
+}
+
+double StFttDb::foilZOffsetFor( UChar_t foil )
+{
+   // The foil comes from the CABLING, not from the orientation label.
+   //
+   // sTGC_Cable_Mapping_ver1.pdf v1.0 (2021-09-30) gives FRONT (away from the IP)
+   // as the odd FOB of every ROB and BACK (toward the IP) as the even one, in all
+   // 16 ROBs -- the correspondence does NOT mirror between quadrants. The FTT is
+   // at z = +312..+365 cm, so FRONT is the +z foil.
+   //
+   // The foil itself is set where the hit is born -- FEB parity on real data,
+   // the g2t gas layer in simulation -- because those two sources disagree in
+   // quadrants A and C and neither can be recovered downstream.
+   //
+   // orientationZOffset() cannot be used for this on real data. getOrientation()
+   // swaps kFttVertical <-> kFttHorizontal between odd-rob (quadrants A, C) and
+   // even-rob (B, D) chambers, and that swap is RIGHT: it compensates the sx/sy
+   // reflection that getGloablOffset_ClusterPoint() applies to quadrants 1 and 3,
+   // and the two together reproduce the 90 degree rotation AGML actually places.
+   // But the reflection is in x and y only (sz is +1), so it cannot move a foil in
+   // z, and feeding the swapped label to the z offset put the FRONT foil at
+   // -foilZOffset in quadrants A and C -- 1.1682 cm, the full foil separation.
+   if ( StFttRawHit::kFoilFront == foil ) return +foilZOffset;
+   if ( StFttRawHit::kFoilBack  == foil ) return -foilZOffset;
+   return 0.0;
+}
 //_____________________________________________________________________________
 void StFttDb::getGloablOffset( UChar_t plane, UChar_t quad, 
                                 float &dx, float &sx,
@@ -1232,7 +1284,7 @@ void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad,
                                 float &dx, float &sx,
                                 float &dy, float &sy, 
                                 float &dz, float &sz,
-                                UChar_t orientation ){
+                                UChar_t orientation, UChar_t foil ){
     // TODO: connect to DB for calibrated positions. 
     // for now we use the ideal positions (from simulated geometry)
     // calibration will come later
@@ -1263,7 +1315,11 @@ void StFttDb::getGloablOffset_ClusterPoint( UChar_t plane, UChar_t quad,
     // applies no rotation. If the per-quadrant tilts are ever adopted, this has
     // to move INSIDE the rotation: it is a displacement along the chamber normal,
     // not along global z.
-    dz += orientationZOffset( orientation );
+    // Prefer the explicit foil. The orientation label agrees with it only in
+    // quadrants B and D -- see foilZOffset(). Callers that pass no foil (the slow
+    // sim going global->local, which ignores dz) keep the old behaviour.
+    dz += ( StFttRawHit::kFoilUnknown != foil ) ? foilZOffsetFor( foil )
+                                                : orientationZOffset( orientation );
 
     // these are the reflections of a pentagon into the symmetric shape for quadrants A, B, C, D
     if ( quad == 1 )
@@ -1588,9 +1644,16 @@ Int_t StFttDb::getLayerFromG2TVolumeId( Int_t volumeId )
     return layer;
 }
 //_____________________________________________________________________________
-// Even volume_id is layer 2 and carries vertical/X strips, odd is layer 1 and
-// carries horizontal/Y strips -- the convention StFttFastSimMaker and
-// StFttClusterPointMaker::MakeGeantPoints() already use.
+// Even volume_id is layer 2, the +z (FRONT, away from the IP) foil; odd is layer
+// 1, the -z (BACK) one, in every quadrant -- that parity names the FOIL.
+//
+// What it returns is the CHAMBER-LOCAL orientation, which is the convention
+// StFttFastSimMaker and StFttClusterPointMaker::MakeGeantPoints() use. That is
+// NOT the label getOrientation() derives from the cabling on real data: the two
+// disagree in quadrants A and C. Which of them describes the physical strip
+// direction there is still open, so this deliberately does not try to reconcile
+// them -- the foil, which is what the z needs, is carried separately on the raw
+// hit and does not depend on the answer.
 Int_t StFttDb::getOrientationFromG2TVolumeId( Int_t volumeId )
 {
     if ( getLayerFromG2TVolumeId( volumeId ) < 0 ) return -1;

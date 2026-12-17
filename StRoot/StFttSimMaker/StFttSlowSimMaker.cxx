@@ -153,7 +153,6 @@ Int_t StFttSlowSimMaker::Make()
         // contradict it (see status_ftt_sim_maker.txt).
         static const int kAgmlToDbQuadrant[4] = { 0, 3, 2, 1 };
         int quadrant_id = kAgmlToDbQuadrant[ agmlQuad ];
-
         // GEANT truth global position, cm: the dE-weighted centroid of this
         // crossing's steps. deSum > 0 for every crossing we built, but guard
         // anyway -- a zero-energy step list would divide by zero.
@@ -421,6 +420,15 @@ void StFttSlowSimMaker::addStrip( int plane, int quad, int row, int strip, float
     StFttRawHit *hit = new StFttRawHit( (UChar_t)(plane + 1), (UChar_t)(quad + 1),
                                          (UChar_t)(feb - 1), (UChar_t)(vmm - 1), (UChar_t)ch,
                                          (UShort_t)adc, /*bcid*/ 0, /*tb*/ 0, /*bcidDelta*/ 0 );
+    // The foil from the gas layer the particle actually crossed: the caller's
+    // expectOrientation still carries the CHAMBER-LOCAL label straight off the g2t
+    // volume id, where Vertical/DiagonalV is layer 2, the +z (front) foil. This is
+    // the truth in simulation, and it is why hardwareMap() must not restamp it
+    // from the FEB parity -- reverseHardwareMap() above picks the FEB that
+    // reproduces the label, which does not match the real cabling in quadrants A
+    // and C.
+    hit->setFoil( ( kFttVertical == expectOrientation || kFttDiagonalV == expectOrientation )
+                      ? StFttRawHit::kFoilFront : StFttRawHit::kFoilBack );
     hit->setIdTruth( idTruth );
     mFttCollection->addRawHit( hit );
 }

@@ -35,6 +35,17 @@ public:
 
     void setMapping( UChar_t mPlane, UChar_t mQuadrant, UChar_t mRow, UChar_t mStrip, UChar_t mOrientation );
 
+    // Which of the chamber's two gas foils this channel reads. Deliberately NOT
+    // derived from the orientation: the orientation names the strip DIRECTION,
+    // which rotates with the quadrant, while the foil is chamber-local and does
+    // not. Conflating them put quadrants A and C on the wrong foil -- see
+    // StFttDb::foilZOffsetFor().
+    static const UChar_t kFoilUnknown = 0;
+    static const UChar_t kFoilFront   = 1;  // away from the IP, +StFttDb::foilZOffset
+    static const UChar_t kFoilBack    = 2;  // toward the IP,    -StFttDb::foilZOffset
+    UChar_t foil() const;
+    void    setFoil( UChar_t foil );
+
     void setStripEdges( Float_t mStripCenter, Float_t mStripLeftEdge, Float_t mStripRightEdge );
 
     void setStripLength( Float_t mStripLength );
@@ -103,6 +114,12 @@ protected:
                           // reaches; 255 = unmapped
     UChar_t mOrientation; // [0-3] = kFttHorizontal, kFttVertical, kFttDiagonalH,
                           // kFttDiagonalV; kFttUnknownOrientation (4) = unmapped
+    UChar_t mFoil;        // kFoilUnknown/kFoilFront/kFoilBack. Set where the hit is
+                          // BORN, because the two paths know it from different
+                          // things: real data from the FEB parity (the cabling),
+                          // simulation from the g2t gas-layer it crossed. Those two
+                          // disagree in quadrants A and C today, which is exactly
+                          // why this cannot be recomputed downstream.
 
     UShort_t mIdTruth;    // simulation track id; 0 = no MC association. Set by
                           // StFttSlowSimMaker (and the fast sim / cluster-point
@@ -125,7 +142,7 @@ protected:
     Float_t mStripLength;     // strip length; the UNmeasured coordinate along the
                               // strip is only known to within this (see StFttPoint)
 
-    ClassDef( StFttRawHit, 5 );
+    ClassDef( StFttRawHit, 6 );
 };
 
 ostream& operator << ( ostream&, const StFttRawHit& digi ); // Printing operator
@@ -146,6 +163,8 @@ inline UChar_t  StFttRawHit::quadrant()    const { return mQuadrant;    };
 inline UChar_t  StFttRawHit::row()         const { return mRow;         };
 inline UChar_t  StFttRawHit::strip()       const { return mStrip;       };
 inline UChar_t  StFttRawHit::orientation() const { return mOrientation; };
+inline UChar_t  StFttRawHit::foil() const { return mFoil; };
+inline void     StFttRawHit::setFoil( UChar_t foil ) { mFoil = foil; };
 inline Float_t  StFttRawHit::stripCenter() const { return mStripCenter;};
 inline Float_t  StFttRawHit::stripLength() const { return mStripLength;};
 inline Float_t  StFttRawHit::stripLeftEdge() const { return mStripLeftEdge; };

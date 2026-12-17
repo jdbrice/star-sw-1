@@ -28,6 +28,7 @@ mQuadrant(kFttUnknownQuadrant),
 mRow(255),
 mStrip(255),
 mOrientation(kFttUnknownOrientation),
+mFoil(kFoilUnknown),
 mIdTruth(0),
 mQaTruth(0),
 mStripCenter(0),
@@ -41,6 +42,19 @@ StFttRawHit::StFttRawHit(   UChar_t mSector, UChar_t mRDO, UChar_t mFEB,
                             UChar_t mVMM, UChar_t mChannel, UShort_t mADC, 
                             UShort_t mBCID, Short_t mTB, Short_t mBCIDDelta){
     setRaw( mSector, mRDO, mFEB, mVMM, mChannel, mADC, mBCID, mTB, mBCIDDelta);
+    // setRaw() only covers the electronics block. The mapped block is what the
+    // header promises is sentinel-initialised, and it was not: a hit built with
+    // this ctor (the slow sim builds every one of its hits this way) carried
+    // whatever was on the heap until StFttDb::hardwareMap() happened to overwrite
+    // it. mFoil has no such later writer in simulation, so make the promise true.
+    this->mPlane       = 255;
+    this->mQuadrant    = kFttUnknownQuadrant;
+    this->mRow         = 255;
+    this->mStrip       = 255;
+    this->mOrientation = kFttUnknownOrientation;
+    this->mFoil        = kFoilUnknown;
+    this->mIdTruth     = 0;
+    this->mQaTruth     = 0;
 }
 
 void StFttRawHit::setRaw(   UChar_t mSector, UChar_t mRDO, UChar_t mFEB, 
