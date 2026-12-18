@@ -48,14 +48,34 @@ double StFttDb::HVStripShift = 15.95;//mm
 double StFttDb::DiagStripShift = 19.42;//mm
 double StFttDb::FirstStripEdge[] = {14.6, 19.42};
 vector<string> StFttDb::orientationLabels = { "Horizontal", "Vertical", "DiagonalH", "DiagonalV", "Unknown" };
-double StFttDb::X_shift_QuadA[] = {8.09, 8.34, 6.62,7.54 };//mm 
-double StFttDb::X_shift_QuadB[] = {112.74, 112.14, 113.30, 113.49};//mm 
-double StFttDb::X_shift_QuadC[] = {-107.51, -108.22, -109.87, -108.91};//mm 
-double StFttDb::X_shift_QuadD[] = {-3.69, -4.96, -4.36, -3.75};//mm 
-double StFttDb::Y_shift_QuadA[] = {95.34, 94.33, 96.03, 95.01};//mm 
-double StFttDb::Y_shift_QuadB[] = {84.24, 83.37, 83.61, 83.81};//mm
-double StFttDb::Y_shift_QuadC[] = {83.60, 83.42, 84.37, 82.81};//mm
-double StFttDb::Y_shift_QuadD[] = {95.70, 94.40, 95.55, 94.16};//mm
+// Quadrant origins for the fallback, in the STRIP-MAP frame.
+//
+// These are the hardcoded offsets used when the DB geometry is switched off or
+// Geometry/ftt/pentOnStation is missing, and they are consumed as
+// (local*s + d)/10 -- see getGloablOffset_ClusterPoint(). Moving the cluster
+// centroid onto the strip map (this PR) raises every local precision coordinate
+// by a constant 17.5500 mm, so each origin drops by 17.55*s to leave the global
+// position where it was, with s the quadrant's reflection: A(+,+) B(+,-)
+// C(-,-) D(-,+). Previous values, in the analytic (strip-0.5)*stripPitch frame,
+// are in this commit's message.
+//
+// This is the same correction, to the digit, that the DB tables already carry:
+// Geometry_ftt.pentOnStation went from 20211015.000003 to .000004 by exactly
+// -1.755*s cm in t0/t1 on all 16 rows. Leaving it out is what would have made
+// the fallback 17.55 mm inconsistent with both the DB path and the hits.
+//
+// XY and diagonal strips need DIFFERENT offsets (17.5500 vs 26.7400 mm) and one
+// origin cannot carry both. It takes the XY value, as the DB tables do:
+// diagonal points are dropped before tracking by StFwdHitLoader's
+// equal-covariance test, so only the XY number ever reaches a fit.
+double StFttDb::X_shift_QuadA[] = {-9.46, -9.21, -10.93, -10.01};//mm
+double StFttDb::X_shift_QuadB[] = {95.19, 94.59, 95.75, 95.94};//mm
+double StFttDb::X_shift_QuadC[] = {-89.96, -90.67, -92.32, -91.36};//mm
+double StFttDb::X_shift_QuadD[] = {13.86, 12.59, 13.19, 13.80};//mm
+double StFttDb::Y_shift_QuadA[] = {77.79, 76.78, 78.48, 77.46};//mm
+double StFttDb::Y_shift_QuadB[] = {101.79, 100.92, 101.16, 101.36};//mm
+double StFttDb::Y_shift_QuadC[] = {101.15, 100.97, 101.92, 100.36};//mm
+double StFttDb::Y_shift_QuadD[] = {78.15, 76.85, 78.00, 76.61};//mm
 double StFttDb::YX_StripGroupEdge[] = {11.49, 172.29, 360.09};//mm 
 double StFttDb::D_StripGroupEdge[] = {11.49};//mm 
 double StFttDb::X_StripGroupEdge[] = {14.60, 172.29, 216.89, 315.4, 360.09, 410.9, 504.2, 548.7};//mm 
