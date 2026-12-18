@@ -2395,7 +2395,6 @@ class ForwardTrackMaker {
         double mindr = 99;
         double mindp = 99;
         KiTrack::IHit *closest = nullptr;
-        KiTrack::IHit *sec_closest = nullptr;
 
         for (auto h : available_hits) {
 
@@ -2414,7 +2413,6 @@ class ForwardTrackMaker {
     
             if ( sp < mindp ){
                 mindp = sp;
-                sec_closest = closest;
                 closest = h;
                 mindx = sx;
                 mindy = sy;
@@ -2429,9 +2427,6 @@ class ForwardTrackMaker {
 
         if (  fabs(mindp) < 0.04*5 && fabs(mindr) < 30 && (mindx < 7.5 || mindy < 7.5) ) {
             found_hits.push_back(closest);
-            // if ( sec_closest ) {
-            //     found_hits.push_back(sec_closest);
-            // }
         }
         
 
