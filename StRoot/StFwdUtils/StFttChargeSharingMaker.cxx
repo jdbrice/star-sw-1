@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "TFile.h"
+#include "TString.h"   // Form(), for the Finish() summary
 #include "TH1F.h"
 #include "TH2F.h"
 #include "TProfile.h"
@@ -125,7 +126,6 @@ bool StFttChargeSharingMaker::readyFor( int uuid )
 
 short StFttChargeSharingMaker::anchorFor( int uuid )
 {
-    std::map<int, short>::iterator cached = mAnchor.find( uuid );
     std::map<int, std::map<short,int> >::iterator it = mDbcidHist.find( uuid );
     if ( it == mDbcidHist.end() || it->second.empty() ) return 0;
 
@@ -236,11 +236,13 @@ Int_t StFttChargeSharingMaker::Make()
 
     if ( mUseDb && !mFttDb ) {
         mFttDb = static_cast<StFttDb*>( GetDataSet( "fttDb" ) );
-        if ( !mFttDb )
-            printf( "StFttChargeSharingMaker: setUseDb(true) but no \"fttDb\" in the chain -- "
-                    "add St_db_Maker and StFttDbMaker ahead of this maker. Self-calibrating.\n" );
-        else
-            printf( "StFttChargeSharingMaker: per-VMM anchor and window from Calibrations/ftt/fttDataWindowsB\n" );
+        if ( !mFttDb ) {
+            LOG_WARN << "setUseDb(true) but no \"fttDb\" in the chain -- add St_db_Maker and "
+                     << "StFttDbMaker ahead of this maker. Self-calibrating." << endm;
+        }
+        else {
+            LOG_INFO << "per-VMM anchor and window from Calibrations/ftt/fttDataWindowsB" << endm;
+        }
     }
 
     if ( mEventCount <= mWarmupEvents ) return kStOk; // let anchors build up, don't analyze yet
@@ -389,38 +391,68 @@ Int_t StFttChargeSharingMaker::Make()
 
 Int_t StFttChargeSharingMaker::Finish()
 {
-    printf( "\n=== StFttChargeSharingMaker::Finish() ===\n" );
-    printf( "  events processed: %d (warmup=%d, analyzed=%d)\n", mEventCount, mWarmupEvents, mEventCount - mWarmupEvents );
-    printf( "  total raw hits seen: %d, in-time (kept for clustering): %d (%.1f%%)\n",
-            mNTotalHits, mNInTimeHits, mNTotalHits > 0 ? 100.0 * mNInTimeHits / mNTotalHits : 0.0 );
-    printf( "  clusters found: %d\n", mNClustersFound );
+    // The crossing gate needs StFttDb, which is only fetched when setUseDb(true)
+    // was called. Without it the pair counters still advance but no pair can ever
+    // be marked as crossing, so a percentage here would read 0.0% and mean
+    // "not checked", not "all failed". Say which it is.
+    const bool geoChecked = ( 0 != mFttDb );
+    // Events can end before the warmup does, and "analyzed = -13" helps nobody.
+    const int nAnalyzed = ( mEventCount > mWarmupEvents ) ? mEventCount - mWarmupEvents : 0;
+
+    LOG_INFO << "=== StFttChargeSharingMaker::Finish() ===" << endm;
+    LOG_INFO << "  events processed: " << mEventCount << " (warmup=" << mWarmupEvents
+             << ", analyzed=" << nAnalyzed << ")" << endm;
+    LOG_INFO << Form( "  total raw hits seen: %d, in-time (kept for clustering): %d (%.1f%%)",
+                      mNTotalHits, mNInTimeHits,
+                      mNTotalHits > 0 ? 100.0 * mNInTimeHits / mNTotalHits : 0.0 ) << endm;
+    LOG_INFO << "  clusters found: " << mNClustersFound << endm;
     if ( mNPQOSamples > 0 ) {
-        if ( mFttDb )
-            printf( "  time cut: per-VMM anchor+window from the DB (%d hits on a DB anchor, %d fell back)\n",
-                    mNFromDbAnchor, mNFallback );
-        else
-            printf( "  time cut used: [%d, %d], self-calibrated anchors\n", mTimeCutLo, mTimeCutHi );
-        printf( "  clusters per (plane,quad,event), by orientation -- the pairing figure of merit:\n" );
-        printf( "      H %.2f   V %.2f   dH %.2f   dV %.2f   (%d samples)\n",
-                mNClusOrient[0]/mNPQOSamples, mNClusOrient[1]/mNPQOSamples,
-                mNClusOrient[2]/mNPQOSamples, mNClusOrient[3]/mNPQOSamples, mNPQOSamples );
-        if ( mNExclXU > 0 || mNExclYV > 0 )
-            printf( "  gate EFFICIENCY on the clean 1+1 pairs (must be high, or the gate is wrong): "
-                    "X-U %.0f of %.0f (%.1f%%), Y-V %.0f of %.0f (%.1f%%)\n",
-                    mNExclXUCross, mNExclXU, mNExclXU > 0 ? 100.0*mNExclXUCross/mNExclXU : 0.0,
-                    mNExclYVCross, mNExclYV, mNExclYV > 0 ? 100.0*mNExclYVCross/mNExclYV : 0.0 );
-        if ( mNPairsXU > 0 || mNPairsYV > 0 )
-            printf( "  geometric crossing gate (tolerance %.1f mm): X-U %.0f of %.0f pairs cross (%.1f%%), "
-                    "Y-V %.0f of %.0f (%.1f%%)\n",
-                    mCrossTolerance, mNPairsXUCross, mNPairsXU,
-                    mNPairsXU > 0 ? 100.0*mNPairsXUCross/mNPairsXU : 0.0,
-                    mNPairsYVCross, mNPairsYV,
-                    mNPairsYV > 0 ? 100.0*mNPairsYVCross/mNPairsYV : 0.0 );
-        printf( "      combinations per (plane,quad,event): X-U %.1f   Y-V %.1f\n",
-                (mNClusOrient[1]/mNPQOSamples)*(mNClusOrient[3]/mNPQOSamples),
-                (mNClusOrient[0]/mNPQOSamples)*(mNClusOrient[2]/mNPQOSamples) );
+        if ( geoChecked ) {
+            LOG_INFO << Form( "  time cut: per-VMM anchor+window from the DB "
+                              "(%d hits on a DB anchor, %d fell back)",
+                              mNFromDbAnchor, mNFallback ) << endm;
+        }
+        else {
+            LOG_INFO << Form( "  time cut used: [%d, %d], self-calibrated anchors",
+                              mTimeCutLo, mTimeCutHi ) << endm;
+        }
+        LOG_INFO << "  clusters per (plane,quad,event), by orientation -- the pairing figure of merit:" << endm;
+        LOG_INFO << Form( "      H %.2f   V %.2f   dH %.2f   dV %.2f   (%d samples)",
+                          mNClusOrient[0]/mNPQOSamples, mNClusOrient[1]/mNPQOSamples,
+                          mNClusOrient[2]/mNPQOSamples, mNClusOrient[3]/mNPQOSamples,
+                          mNPQOSamples ) << endm;
+        if ( !geoChecked ) {
+            LOG_INFO << "  geometric crossing gate: NOT CHECKED -- no fttDb "
+                     << "(setUseDb(true) to enable it)" << endm;
+        }
+        else {
+            if ( mNExclXU > 0 || mNExclYV > 0 ) {
+                LOG_INFO << Form( "  gate EFFICIENCY on the clean 1+1 pairs (must be high, or the "
+                                  "gate is wrong): X-U %.0f of %.0f (%.1f%%), Y-V %.0f of %.0f (%.1f%%)",
+                                  mNExclXUCross, mNExclXU,
+                                  mNExclXU > 0 ? 100.0*mNExclXUCross/mNExclXU : 0.0,
+                                  mNExclYVCross, mNExclYV,
+                                  mNExclYV > 0 ? 100.0*mNExclYVCross/mNExclYV : 0.0 ) << endm;
+            }
+            if ( mNPairsXU > 0 || mNPairsYV > 0 ) {
+                LOG_INFO << Form( "  geometric crossing gate (tolerance %.1f mm): X-U %.0f of %.0f "
+                                  "pairs cross (%.1f%%), Y-V %.0f of %.0f (%.1f%%)",
+                                  mCrossTolerance, mNPairsXUCross, mNPairsXU,
+                                  mNPairsXU > 0 ? 100.0*mNPairsXUCross/mNPairsXU : 0.0,
+                                  mNPairsYVCross, mNPairsYV,
+                                  mNPairsYV > 0 ? 100.0*mNPairsYVCross/mNPairsYV : 0.0 ) << endm;
+            }
+        }
+        // The mean number of combinations, which is what mNPairs* already counts
+        // -- one increment per combination formed. The product of the two mean
+        // multiplicities is NOT that mean: it drops the covariance between them,
+        // and the two differ whenever the orientations are correlated event to
+        // event, which here they are.
+        LOG_INFO << Form( "      combinations per (plane,quad,event): X-U %.1f   Y-V %.1f",
+                          mNPairsXU/(double)mNPQOSamples,
+                          mNPairsYV/(double)mNPQOSamples ) << endm;
     }
-    printf( "  distinct VMMs with a computed anchor: %d\n", (int)mAnchor.size() );
+    LOG_INFO << "  distinct VMMs with a computed anchor: " << (int)mAnchor.size() << endm;
 
     if ( mFout ) {
         mFout->cd();
@@ -448,7 +480,7 @@ Int_t StFttChargeSharingMaker::Finish()
         for ( int m = 2; m <= 5; m++ ) if ( mPProfileByMult[m] ) mPProfileByMult[m]->Write();
         mFout->Close();
         mFout = nullptr;
-        printf( "  wrote %s\n", mOutFile.Data() );
+        LOG_INFO << "  wrote " << mOutFile.Data() << endm;
     }
 
     return kStOk;
