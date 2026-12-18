@@ -206,13 +206,14 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 		int wedge = (volume_id % 1000) / 10; // wedge id
 		int sensor = volume_id % 10;         // sensor id
 		
-		// used as an index for various arrays
-		size_t disk_index = disk - 1;
-
 		LOG_DEBUG << "disk = " << disk << ", wedge = " << wedge << ", sensor = " << sensor << endm;
 
-		// skip non-FST hits
-		if ( disk > 6 ) continue;
+		// Skip non-FST hits: g2t_fts_hit is shared with the deprecated FTSD
+		// collections, and the FST disks are 4, 5, 6 in the GEANT volume_id.
+		if ( disk < 4 || disk > 6 ) continue;
+
+		// used as an index for various arrays: disks 4,5,6 -> 3,4,5
+		size_t disk_index = disk - 1;
 
 
 		double energy = hit->de;
