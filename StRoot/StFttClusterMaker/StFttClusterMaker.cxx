@@ -386,8 +386,8 @@ void StFttClusterMaker::CalculateClusterInfo( StFttCluster * clu ){
     // constant 17.5500 mm for XY strips and 26.7400 mm for diagonals: the
     // analytic form puts strip 0 at -1.6 mm while the map puts it at +15.95,
     // and the gap is the real distance from the quadrant-local origin -- the
-    // pentagon corner, which StFttDb's origin sits on to 0.000 mm
-    // (script/fttOriginProbe.C) -- out to the first strip's leading edge.
+    // pentagon corner, which StFttDb's origin sits on to 0.000 mm in all four
+    // quadrants -- out to the first strip's leading edge.
     // StFttDb::hardwareMap() already puts that value on every raw hit, and
     // THIS maker already uses it for setMaxStripCenter() a few lines below, so
     // until now one cluster carried a correct maxStripCenter and an x() that

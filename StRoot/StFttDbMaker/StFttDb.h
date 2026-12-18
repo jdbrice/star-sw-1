@@ -452,12 +452,12 @@ public:
     // (strip-0.5)*stripPitch that StFttClusterMaker and
     // StFttSlowSimMaker::computeRowStrip() used until 2026-10-24 is this value
     // minus a CONSTANT 17.5500 mm for XY strips and 26.7400 mm for diagonals
-    // (script/fttStripCenterCheck.C measures both over every strip, spread
-    // ~1e-13, so the maps carry no per-strip information beyond the offset).
-    // Both now call this and stripFromLocal(), which script/fttStripRoundTrip.C
-    // checks are exact inverses over all 805 strips at three sub-strip probes
-    // each -- the property that made it safe to change them, and that would have
-    // broken had either side been changed alone.
+    // (measured over every strip, spread ~1e-13, so the maps carry no per-strip
+    // information beyond the offset). Both now call this and stripFromLocal(),
+    // which macro/fttStripRoundTrip.C checks are exact inverses over all 805
+    // strips at three sub-strip probes each, re-deriving both offsets as it
+    // goes -- the property that made it safe to change them, and that would
+    // have broken had either side been changed alone.
     //
     // Which is right is settled empirically, not geometrically: assuming the
     // FST->sTGC fit absorbed 17.55*(sx,sy), the residual against

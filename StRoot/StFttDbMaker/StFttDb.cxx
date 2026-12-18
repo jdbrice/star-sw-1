@@ -840,9 +840,9 @@ bool StFttDb::stripSegment( int row, int strip, UChar_t orientation,
         if ( !sl->count( strip ) ) return false;
         // scMapXY (Row1.txt, "Strip_Center") is the PRECISION coordinate, and it
         // is the one that is physically right. Measured over all 167 strips it
-        // is exactly (strip-0.5)*pitch + 17.5500 mm (script/fttStripCenterCheck.C),
-        // and that 17.55 mm is the real gap between the quadrant-local origin and
-        // the first strip: script/fttOriginProbe.C shows StFttDb's local origin IS
+        // is exactly (strip-0.5)*pitch + 17.5500 mm -- macro/fttStripRoundTrip.C
+        // re-derives it -- and that 17.55 mm is the real gap between the
+        // quadrant-local origin and the first strip: StFttDb's local origin IS
         // the pentagon origin to 0.000 mm in all four quadrants, and the pentagon
         // is a TUBS spanning 0-90 degrees, so its strips cannot sit at the -1.6 mm
         // the bare (strip-0.5)*pitch would give. scMapDiag is the same, offset by
