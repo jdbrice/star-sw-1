@@ -889,10 +889,14 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
                 cout << "Setting B = 0" << endl;
                 fwdTrack->setZeroB( true );
             }
-            if ( UseConstBz ){
-                cout << "Setting Bz = const everywhere" << endl;
-                fwdTrack->setConstBz( true );
-            }
+            // StFwdTrackMaker has no setConstBz(): PR #35 replaced it with a config
+            // key, and CINT aborts silently on the first unknown method, so this
+            // whole macro died here whenever UseConstBz was set. It must also be set
+            // either way, because TrackFitter:fieldFstConstBz DEFAULTS TO TRUE --
+            // setting it only when UseConstBz is true would leave "UseConstBz =
+            // false" running with a constant Bz over the FST volume anyway.
+            cout << "Bz over the FST volume is " << ( UseConstBz ? "CONSTANT" : "the field map" ) << endl;
+            fwdTrack->setConfigKeyValue( "TrackFitter:fieldFstConstBz", UseConstBz ? 1 : 0 );
 
             
             cout << "fwd tracker setup" << endl;
