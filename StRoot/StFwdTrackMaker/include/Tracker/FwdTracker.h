@@ -1609,6 +1609,8 @@ class ForwardTrackMaker {
             for ( auto seed : trackSeeds ){
                 GenfitTrackResult gtr;
                 GenericFitSeeder gfs;
+                gfs.setFieldPolarity( GenericFitSeeder::fieldPolarity(
+                                          mConfig.get<bool>("TrackFitter:zeroB", false) ) );
                 TVector3 pos = TVector3( 0, 0, 0);
                 TVector3 mom = TVector3( 0, 0, 0 ); // default momentum
                 int q = 0; // default charge

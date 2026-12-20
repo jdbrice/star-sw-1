@@ -27,7 +27,6 @@ void fast(       char *inFile =  "sim.fzd",
     cout << "useZeroB = " << useZeroB << endl;
     const char *geom = "";
     TString _geom = geom;
-    bool useConstBz = false;
 
     // to use the geom cache (skip agml build which is faster)
     // set the _geom string to "" and make sure the cache file ("fGeom.root") is present

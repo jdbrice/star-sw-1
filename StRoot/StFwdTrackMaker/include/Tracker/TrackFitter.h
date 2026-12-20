@@ -132,12 +132,11 @@ class TrackFitter {
             LOG_INFO << "Turning OFF GenFit Material Effects in stepper" << endm;
         }
 
-        // Determine which Magnetic field to use
-        // Either constant field or real field from StarFieldAdaptor
-        if (mConfig.get<bool>("TrackFitter:constB", false)) {
-            mBField = std::unique_ptr<genfit::AbsBField>(new genfit::ConstField(0., 0., 5.0)); // 0.5 T Bz
-            LOG_INFO << "StFwdTrackMaker: Tracking with constant magnetic field" << endm;
-        } else if (mConfig.get<bool>("TrackFitter:zeroB", false)) {
+        // Determine which Magnetic field to use: zero, or the real field from
+        // StarFieldAdaptor. For a CONSTANT field use StarMagField::setConstBz(true),
+        // which makes the map itself constant over the whole forward region and so
+        // reaches the adaptor, the simulation and every other maker alike.
+        if (mConfig.get<bool>("TrackFitter:zeroB", false)) {
             mBField = std::unique_ptr<genfit::AbsBField>(new genfit::ConstField(0., 0., 0.)); // ZERO FIELD
             LOG_INFO << "StFwdTrackMaker: Tracking with ZERO magnetic field" << endm;
         } else {
@@ -841,6 +840,8 @@ class TrackFitter {
         mCurrentTrackSeed = trackSeed;
         // setup the track fit seed parameters
         GenericFitSeeder gfs;
+        gfs.setFieldPolarity( GenericFitSeeder::fieldPolarity(
+                                  mConfig.get<bool>("TrackFitter:zeroB", false) ) );
         mCurrentSeedCharge = 0; // explicitly reset because a zero charge indicates a failed seed
         gfs.makeSeed(   trackSeed,
                         mCurrentSeedPosition,
