@@ -1,0 +1,78 @@
+FIXES CARRIED ONLY IN fcstrk11 -- NOT in fcstrk13, NOT in fcstrk16
+Written 2026-12-20. Purpose: run the January test programme without waiting for
+anyone's PR. Each entry says who owns the eventual PR and what to do when it
+appears, so none of this gets lost or double-applied.
+
+--------------------------------------------------------------------------
+1. StFstHitMaker.cxx -- meanPhiStrip int -> float          OWNER: US
+--------------------------------------------------------------------------
+WHAT  `int meanRStrip = -1, meanPhiStrip = -1;` truncated the charge-weighted
+      phi that StFstScanRadiusClusterAlgo computes when two clusters merge.
+      Now `int meanRStrip` and `float meanPhiStrip` separately. meanRStrip
+      STAYS int -- it indexes kFstrStart[] and is always a whole strip.
+WHY   This is OUR regression, not a new bug. b99dd74d12 (akioogawa, 2026-09-29)
+      fixed it; PR #39 (0768aea1ad, 2026-11-10) reverted the line and deleted
+      its comment. Xihe Han found it independently on 2026-12-09.
+SIZE  15% of clusters carry a fractional phi, mean 0.48 strips, max 0.96 --
+      up to 0.22 deg, ~0.5 mm at the outer radius, discarded before this.
+PR    Ours to make. Branch `fst-meanphistrip-truncation` already holds the
+      original commit. When we PR it, prefer that branch over re-deriving.
+      If Xihe PRs it first: drop ours, take his, keep nothing from here.
+NOT A MuDst FORMAT CHANGE: StFstHit's ctor parameter, mMeanPhiStrip and
+      StMuFstHit's are all already Float_t.
+
+--------------------------------------------------------------------------
+2. TrackFitter.h CovMatPlaneLocal -- write cm(1,0)         OWNER: US (found by Xihe)
+--------------------------------------------------------------------------
+WHAT  The function set cm(0,0), cm(1,1), cm(0,1) and never cm(1,0).
+      TMatrixDSym does NOT mirror an assignment -- MEASURED here 2026-12-20:
+      after cm(0,1)=1.5, cm(1,0) reads 0.000. So GenFit received an ASYMMETRIC
+      2x2 covariance for every hit on a plane oblique to (x,y), i.e. every FST
+      hit in planar mode. TrackFitter.h:730 is the live caller.
+NOTE  makeFstCovMat (StFwdHitLoader.cxx) does NOT have this bug -- it assigns
+      both off-diagonals. Only CovMatPlaneLocal was affected. Do not "fix"
+      makeFstCovMat by analogy.
+PR    CovMatPlaneLocal itself is on NO pushed branch (Xihe's 2(b)). Whenever it
+      is PR'd, this one line must go with it -- the function is wrong without it.
+SUSPECT FOR: the momentum pathology (0 of 521 tracks in [1.0,2.5] GeV for a
+      1.5 GeV gun). Worth re-measuring after this.
+
+--------------------------------------------------------------------------
+ALREADY IN fcstrk11, NO ACTION -- but mind the label
+--------------------------------------------------------------------------
+FST outer phi-gap sign (Xihe's 1). Present in BOTH required places,
+StFstDb.cxx:399-400 and StFstSlowSimMaker.cxx:439-440, carried in by the
+2026-12-15 bench merge. It is labelled "BENCH EXPERIMENT 2026-12-10, NOT A FIX"
+in StFstDb.cxx. The PR is XIHE'S to make. When he makes it, that label has to
+change or be dropped, or the file will say the opposite of what the code means.
+Confirmed from the tracking side at ~6 sigma: phi(FTT)-phi(FST) mean +0.851 deg
+with main's sign, +0.151 deg flipped.
+
+--------------------------------------------------------------------------
+DELIBERATELY NOT DONE, AND WHY
+--------------------------------------------------------------------------
+MakeGeantPoints defects (wrong fine axis in A/C, pentagon-1 decode).
+  OFF THE TEST PATH. It runs only under `if (mUseGeantData)`, which sim.C sets
+  only when SimLevel == kSimGeant. Slow sim never reaches it and real data
+  never reaches it. fast.C hits it unconditionally -- so fix it before any
+  fast.C campaign, not before this one. akio's call, 2026-12-20.
+
+FST strip error x 1/sqrt(12).
+  NOT a one-line division. makeFstCovMat already has the /sqrt12 variants
+  written and commented out, with the measured reason: tightening sigma shrinks
+  the Kalman hit-search window at subsequent FST disks and REJECTS VALID HITS.
+  The real work is decoupling search window from measurement sigma in
+  GenFit/FwdTracker. Doing the division alone will lose hits.
+  (delta_align_r / delta_align_phi in that function are set and unused --
+  leftovers of the same experiment.)
+
+FTT local XY mm -> cm.   Held: not concluded yet.
+Typo fixes.              Held until main is ready; no functional change.
+
+--------------------------------------------------------------------------
+STILL TO ASSESS for the test programme
+--------------------------------------------------------------------------
+Audit items from plan_after_pr.txt: the BLC vertex producer (~17 lines + three
+accessors), mVertexIndex = getId, and the FTT g2t decoders (item D). Whether
+any is needed depends on whether the A/B reads BLC vertex fields out of the
+picoDst. Decide before the runs, not during.

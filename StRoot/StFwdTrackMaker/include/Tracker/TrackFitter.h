@@ -322,10 +322,16 @@ class TrackFitter {
         TMatrixD Rt(TMatrixD::kTransposed, R);
         TMatrixD Cl = R * C * Rt;
 
+        // TMatrixDSym does NOT mirror an assignment -- MEASURED 2026-12-20: after
+        // cm(0,1)=1.5, cm(1,0) is still 0. Setting only the upper off-diagonal
+        // therefore handed GenFit an ASYMMETRIC covariance for every hit whose
+        // plane is oblique to (x,y), which is every FST hit in planar mode. Both
+        // off-diagonals must be written explicitly. Found by Xihe Han, 2026-12-09.
         TMatrixDSym cm(2);
         cm(0, 0) = Cl(0, 0);
         cm(1, 1) = Cl(1, 1);
         cm(0, 1) = Cl(0, 1);
+        cm(1, 0) = Cl(1, 0);
         return cm;
     }
 
