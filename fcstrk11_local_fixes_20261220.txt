@@ -70,9 +70,29 @@ FTT local XY mm -> cm.   Held: not concluded yet.
 Typo fixes.              Held until main is ready; no functional change.
 
 --------------------------------------------------------------------------
-STILL TO ASSESS for the test programme
+ALREADY IN fcstrk11 -- CHECKED 2026-12-20, nothing to implement
 --------------------------------------------------------------------------
-Audit items from plan_after_pr.txt: the BLC vertex producer (~17 lines + three
-accessors), mVertexIndex = getId, and the FTT g2t decoders (item D). Whether
-any is needed depends on whether the A/B reads BLC vertex fields out of the
-picoDst. Decide before the runs, not during.
+The A/B needs the BLC vertex fields and the FTT g2t decoders. fcstrk11 HAS BOTH.
+The 12-10 audit measured gaps in MERGED code by comparing fcstrk11 against the
+bench BY CONTENT, so fcstrk11 is the tree that holds this material by
+construction; "on no branch at all" meant no star/* branch, NOT absent here.
+
+  BLC vertex producer   StFwdTrackMaker.cxx:1102-1122 -- reads
+                        getBLCVtxPos/SigmaZ/NTracks, sets
+                        setNumTracksUsedInFinder() and setBLCVertex().
+                        Flag + accessor in StVertex.h:132,141.
+                        Without it StPicoDstMaker's isBLCVertex() loop never
+                        matches and every picoDst BLC field reads zero.
+  FTT g2t decoders      StFttDb.h:204-206 (static), StFttDb.cxx:1645-1679:
+                        getStationFromG2TVolumeId / getLayerFromG2TVolumeId /
+                        getOrientationFromG2TVolumeId. Caller on the SLOW-SIM
+                        path: StFttSlowSimMaker.cxx:124.
+                        getQuadFromG2TVolumeId deliberately does not exist --
+                        see the note at StFttDb.h:211; it belongs on top of
+                        pentToQuad(). The slow sim does (volume_id/10)%10 inline.
+
+THIS IS WHY THE TESTS BELONG IN fcstrk11. The bench and fcstrk13 would both
+hand you empty BLC vertex fields.
+
+Still genuinely open from that audit: mVertexIndex = getId (item C, tied to the
+picoDst "fwd vertex index doubled" problem -- settle with packCov6 together).
