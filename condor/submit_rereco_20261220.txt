@@ -1,0 +1,45 @@
+# Re-reconstruct the two MC20261216 samples with the current fcstrk11.
+#
+# PURPOSE.  MC20261216 was reconstructed on 2026-12-16, before three fcstrk11
+# fixes landed:
+#   * TrackFitter.h  CovMatPlaneLocal now writes cm(1,0) -- TMatrixDSym does NOT
+#     mirror an assignment, measured directly: after cm(0,1)=1.5, cm(1,0) reads
+#     0.000.  Every planar-mode covariance was missing its off-diagonal.
+#   * StFstHitMaker.cxx  meanPhiStrip is a float again, not an int that
+#     truncated the charge-weighted phi strip.
+#   * the #105 follow-up -- the seed charge now follows the configured field
+#     instead of a removed TrackFitter:constB.
+# The question this answers is whether the momentum pathology moved.  It is a
+# re-RECO, not a regeneration: digitisation, clustering, hit making and tracking
+# all run at reco time, so a code fix needs this and not new GEANT.
+#
+# NOTHING IS PAIRED BY HAND.  sim.C reads the AGML tag (y2022c), the survey
+# state (ideal) and the DB lane (sdt20211112.000004) off each .fzd filename, and
+# builds the geometry in the job -- no fGeom cache, no precondition.
+#
+# Reconstruct: /star/u/akio/fcstrk11/star-sw-fwd
+# 2 jobs, 100 events each.  Submit with:  condor_submit condor/submit_rereco_20261220.txt
+
+Executable   = /bin/env
+Universe     = vanilla
+notification = never
+getenv       = True
+Initialdir   = /star/u/akio/fcstrk11/star-sw-fwd
+
+# --- job 1: 1 GeV/c muon gun, 80 tracks/event, |eta|<4 --------------------
+# The monochromatic pT is the point: a 1 GeV gun gives a sharp expected peak,
+# so a hole in the reconstructed momentum spectrum is unambiguous.
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runRereco /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261216/sim.run20261216.y2022c.ideal.sdt20211112.000004.fzd 100 /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco /star/u/akio/fcstrk11/star-sw-fwd mugun"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco/log/job.mugun.condor
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco/log/job.mugun.out
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco/log/job.mugun.err
+Queue
+
+# --- job 2: PYTHIA J/psi, vz = 0 ------------------------------------------
+# Only 3 of its 100 events were reconstructed on 12-16, so this is also the
+# first full pass over the sample.
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runRereco /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261216/pythia.JPsi.vz0.run20261216.y2022c.ideal.sdt20211112.000004.fzd 100 /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco /star/u/akio/fcstrk11/star-sw-fwd jpsi"
+Log    = /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco/log/job.jpsi.condor
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco/log/job.jpsi.out
+Error  = /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261220_rereco/log/job.jpsi.err
+Queue
