@@ -59,6 +59,20 @@ bool RunPicoDstMaker = false;
 // mFstSensorPlanes[0].  sim() refuses the combination.
 bool UseSpacePoints = true;
 
+// Warm-start refit: seed the track fit from the previous fit's result instead
+// of from the seed helix.  This macro has turned it on unconditionally since it
+// was written, so true keeps every past sim.C result reproducible -- but it was
+// not a knob, and the A/B that decides whether it is still needed could not be
+// run from here at all.
+//
+// The CODE default is false (FwdTracker.h reads
+// mConfig.get<bool>("TrackFitter:refit", false) at three sites), so this has to
+// be written into the config either way round.  Setting it only when true would
+// make UseWarmStartRefit=false mean "say nothing" rather than "off", which
+// happens to be correct today and would silently stop being correct the moment
+// anything else set the key first.
+bool UseWarmStartRefit = true;
+
 // FTT time cut, and it MUST NOT be left at the StFttClusterMaker default in
 // simulation.  MEASURED 2026-12-08: at kSimSlow the chain made 25-35 StFttRawHit
 // per event and then ZERO clusters and ZERO points, in all 20 events of the
@@ -859,7 +873,12 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
             // DisableTrackFitting();
             // DoOnlyGlobalTrackFitting();
             // fwdTrack->setTrackFittingOff();
-            fwdTrack->setConfigKeyValue( "TrackFitter:refit", true );
+            // Printed, because FwdTracker.h's own "TrackFitter:refit = N" line
+            // is a LOG_INFO and Info is off for this maker, so the log would
+            // otherwise not say which arm ran.
+            cout << "sim.C: warm-start refit is " << ( UseWarmStartRefit ? "ON" : "OFF" )
+                 << " (TrackFitter:refit = " << ( UseWarmStartRefit ? 1 : 0 ) << ")" << endl;
+            fwdTrack->setConfigKeyValue( "TrackFitter:refit", UseWarmStartRefit );
 
             // The measurement type.  Only set when false, so an unchanged run
             // writes nothing new into the config and stays byte-comparable with

@@ -16,6 +16,11 @@
 #              StBFChain/BigFullChain.h and PR #90 content.
 #     LABEL    short name used in the log filenames.  Defaults to the part of
 #              the .fzd basename before the first dot.
+#     REFIT    warm-start refit, 1 = on (default, and what every sim.C result to
+#              date was produced with), 0 = off.  This is the A/B knob: run the
+#              same sample twice, same LABEL stem plus a suffix, and compare.
+#              Exposed as an argument rather than left to a macro edit because a
+#              farm job cannot edit a macro.
 #
 # WHY THERE IS NO GEOMETRY CACHE HERE, unlike runEle43y2022c.
 # sim.C's UseCachedGeom went false on 2026-12-15: it now builds the named AGML
@@ -38,11 +43,17 @@ set nev=$2
 set outdir=$3
 set recotree=$4
 set label=$5
+set refit=$6
 
 if ( "$label" == "" ) set label=`basename $infzd | cut -d. -f1`
+if ( "$refit" == "" ) set refit=1
+if ( "$refit" != "0" && "$refit" != "1" ) then
+    echo "FATAL: REFIT must be 0 or 1, got '$refit'"
+    exit 1
+endif
 
 echo "runRereco: infzd=$infzd"
-echo "runRereco: nev=$nev  outdir=$outdir  recotree=$recotree  label=$label"
+echo "runRereco: nev=$nev  outdir=$outdir  recotree=$recotree  label=$label  refit=$refit"
 
 if ( ! -e $infzd ) then
     echo "FATAL: input fzd not found: $infzd"
@@ -124,15 +135,23 @@ endif
 # 2026-12-08, 25-35 raw hits and ZERO clusters per event, silently).
 # Everything else -- AGML tag, misalign, DB lane, FST mounting parity -- is
 # deliberately NOT set: sim.C derives all four from the .fzd filename stamp.
+#
+# The refit is emitted as the WORD true/false, not as 0/1.  UseWarmStartRefit is
+# a bool and that is the spelling the two arms were tested with; an int literal
+# assigned to a bool is one more thing for CINT to get right for no gain.
+set refitword=false
+if ( "$refit" == "1" ) set refitword=true
+
 rm -f drv.C.in drv.C
 printf '%s\n' \
  'void drv(){' \
  '  gROOT->LoadMacro("sim/sim.C");' \
  '  gROOT->ProcessLine("SimLevel = 0;");' \
  '  gROOT->ProcessLine("FttTimeCutMode = 1;");' \
+ '  gROOT->ProcessLine("UseWarmStartRefit = __REFIT__;");' \
  '  gROOT->ProcessLine("sim(\"__FZD__\",__NEV__);");' \
  '}' >! drv.C.in
-sed -e "s|__FZD__|$fzdname|" -e "s|__NEV__|$nev|" drv.C.in >! drv.C
+sed -e "s|__FZD__|$fzdname|" -e "s|__NEV__|$nev|" -e "s|__REFIT__|$refitword|" drv.C.in >! drv.C
 echo "--- drv.C ---"
 cat drv.C
 
@@ -179,6 +198,6 @@ end
 
 # One-line summary straight out of the log, so a bad job is visible without
 # opening anything.
-tr -d '\000' < reco.log | grep -E "nStOK|building geometry|the input filename says" | tail -5
+tr -d '\000' < reco.log | grep -E "nStOK|building geometry|the input filename says|warm-start refit" | tail -6
 
 echo "runRereco: done label=$label"
