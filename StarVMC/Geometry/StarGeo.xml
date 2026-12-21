@@ -92,7 +92,7 @@
     <Construct sys="upst" config="UPSTon"  />
     <Construct sys="shld" config="SHLDon"  />
     <Construct sys="zcal" config="ZCALon"  />
-    <Construct sys="scon" config="SCON14"  />
+    <Construct sys="scon" config="SCON14a"  />
     <Construct sys="pipe" config="PIPE12ft" />
     <Construct sys="targ" config="TARGv1b"  /> 
     <Construct sys="tpce" config="TPCEv61"  />
@@ -108,11 +108,38 @@
     <Construct sys="hcal" config="HCALv1" simu="1" />
     <Construct sys="plat" config="PLATon" simu="2" />
     <Construct sys="pres" config="PRESof" simu="2" /> 
-    <Construct sys="fstm" config="FSTMv1" />
+    <Construct sys="fstm" config="FSTMv2m" />
+    <Construct sys="fsto" config="FSTOon"/>
     <Construct sys="stgm" config="STGCv1" />
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
+  <Geometry tag="ft2026a" comment="y2026a forward tracking.">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTof"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="zcal" config="ZCALof"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b"  />
+    <Construct sys="tpce" config="TPCEof"  />
+    <Construct sys="btof" config="BTOFof"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALBof"  />
+    <Construct sys="ecal" config="ECALof"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPof"  />
+    <Construct sys="mutd" config="MUTDof"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2sm" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFof"  />
+  </Geometry>
 
 
   <Geometry tag="y2025" comment="STAR initial production tag y2025">
@@ -166,7 +193,59 @@
     <Construct sys="stgm" config="STGCv1" />
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
+  <Geometry tag="y2025b" comment="STAR production tag y2025a (ident to y2025).">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b"  />
+     <Construct sys="tpce" config="TPCEv61"  />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2m" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
 
+  <Geometry tag="ft2025b" comment="y2025b forward tracking geometry">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTof"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="zcal" config="ZCALof"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b"  />
+    <Construct sys="tpce" config="TPCEof"  />
+    <Construct sys="btof" config="BTOFof"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALBof"  />
+    <Construct sys="ecal" config="ECALof"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPof"  />
+    <Construct sys="mutd" config="MUTDof"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2sm" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFof"  />
+  </Geometry>
 
 
   <Geometry tag="y2024" comment="STAR initial cut tag y2024">
@@ -247,6 +326,60 @@
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
+  <Geometry tag="y2024c" comment="STAR initial production tag y2024">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b" />
+     <Construct sys="tpce" config="TPCEv61" />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2m" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
+
+  <Geometry tag="ft2024c" comment="y2024 forward tracking geometry">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTof"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="zcal" config="ZCALof"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b" />
+    <Construct sys="tpce" config="TPCEof" />
+    <Construct sys="btof" config="BTOFof"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALBof"  />
+    <Construct sys="ecal" config="ECALof"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPof"  />
+    <Construct sys="mutd" config="MUTDof"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2sm" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFof"  />
+  </Geometry>
+
 
   <Geometry tag="y2023" comment="STAR initial cut tag y2023">
     <Construct sys="cave" config="CAVE06"  />
@@ -270,38 +403,6 @@
     <Construct sys="plat" config="PLATon" simu="2" />
     <Construct sys="pres" config="PRESof" simu="2" /> 
     <Construct sys="fstm" config="FSTMv1" />
-    <Construct sys="stgm" config="STGCv1" />
-    <Construct sys="etof" config="ETOFv14f"  />
-  </Geometry>
-
-  <!-- dev2026: identical to y2023 except that the FST is built from FstmGeoM,
-       the module that carries the <Misalign> tags. FstmGeo.xml, which every
-       production tag uses, has NONE, so a production tag cannot be misaligned
-       no matter what the chain options say. This tag exists to make a
-       misaligned simulation possible at all, and so that ideal and misaligned
-       can be built from tags that differ in exactly one line. -->
-  <Geometry tag="dev2026" comment="y2023 with the MISALIGNED FST (FSTMv1m), for checking that the simulation really is misaligned">
-    <Construct sys="cave" config="CAVE06"  />
-    <Construct sys="upst" config="UPSTon"  />
-    <Construct sys="shld" config="SHLDon"  />
-    <Construct sys="zcal" config="ZCALon"  />
-    <Construct sys="scon" config="SCON14"  />
-    <Construct sys="pipe" config="PIPE12ft" />
-    <Construct sys="targ" config="TARGv1"  /> 
-    <Construct sys="tpce" config="TPCEv6"  />
-    <Construct sys="btof" config="BTOFv8"  />
-    <Construct sys="vpdd" config="VPDD08"  />
-    <Construct sys="calb" config="CALB02"  />
-    <Construct sys="ecal" config="ECALv6"  />
-    <Construct sys="bbcm" config="BBCMin"  />
-    <Construct sys="epdm" config="EPDMv1"  />
-    <Construct sys="magp" config="MAGPon"  />
-    <Construct sys="mutd" config="MUTD16"  />
-    <Construct sys="wcal" config="WCALv1" simu="1" />
-    <Construct sys="hcal" config="HCALv1" simu="1" />
-    <Construct sys="plat" config="PLATon" simu="2" />
-    <Construct sys="pres" config="PRESof" simu="2" /> 
-    <Construct sys="fstm" config="FSTMv1m" />
     <Construct sys="stgm" config="STGCv1" />
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
@@ -356,6 +457,60 @@
     <Construct sys="fstm" config="FSTMv1" />
     <Construct sys="stgm" config="STGCv1" />
     <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
+
+  <Geometry tag="y2023c" comment="STAR initial production tag y2023">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b" />
+     <Construct sys="tpce" config="TPCEv61" />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2m" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
+
+  <Geometry tag="ft2023c" comment="y2023 forward tracking geometry">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTof"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="zcal" config="ZCALof"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b" />
+    <Construct sys="tpce" config="TPCEof" />
+    <Construct sys="btof" config="BTOFof"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALBof"  />
+    <Construct sys="ecal" config="ECALof"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPof"  />
+    <Construct sys="mutd" config="MUTDof"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" />
+    <Construct sys="fstm" config="FSTMv2sm" />
+    <Construct sys="fsto" config="FSTOon"/>
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFof"  />
   </Geometry>
 
   <Geometry tag="y2022" comment="STAR initial cut tag">
@@ -436,22 +591,6 @@
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
-  <!-- y2022c / ft2022c are Jason's, ported from STAR Gitea PR #28 (head 6024f8010d,
-       not merged into main as of 2026-10-25). Only the two y2022 tags and the
-       configurations they need are ported; PR #28's y2023c/y2024c/y2025a/y2025b/
-       y2026/y2026a/y2027 tags, the StarDb/FwdGeo alias machinery and the
-       StBFChain "FwdGeo" option are not here. The <Construct> lists are PR #28's
-       verbatim, reformatted one per line.
-       y2022c is the first PRODUCTION tag with a misalignable FST (FSTMv2m to
-       FstmGeoM, 13 Misalign tags): every y2022..y2025 tag before it used FSTMv1
-       with FstmGeo.xml, which has none, so no production MC could carry the
-       survey.
-       Three things come with it: SCON14a (support cone conever=5), FSTOon (the
-       new FSTO outer-support system) and fstmconfig=2, which MIRRORS the wedge
-       mounting parity (modulus2 {1,0,1,...} instead of {0,1,0,...}); see
-       FstmGeoM.xml. The mirror is Flemming's 2026-08-10 "fix wedge position
-       according to actual installation", and it is NOT what our reco constants
-       (kFstzFilp x kFstzDirct) were validated against. -->
   <Geometry tag="y2022c" comment="STAR production tag y2022">
     <Construct sys="cave" config="CAVE06"  />
     <Construct sys="upst" config="UPSTon"  />
@@ -460,7 +599,7 @@
     <Construct sys="scon" config="SCON14a"  />
     <Construct sys="pipe" config="PIPE12ft" />
     <Construct sys="targ" config="TARGv1b" />
-    <Construct sys="tpce" config="TPCEv61" />
+     <Construct sys="tpce" config="TPCEv61" />
     <Construct sys="btof" config="BTOFv8"  />
     <Construct sys="vpdd" config="VPDD08"  />
     <Construct sys="calb" config="CALB02"  />
@@ -477,9 +616,6 @@
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
-  <!-- Forward-tracking twin of y2022c: everything at midrapidity off, simplified
-       and misaligned FST (FSTMv2sm to FstmGeoSM). No xgeometry case for it, so
-       it is a reco/TGeo tag only, like dev2026. -->
   <Geometry tag="ft2022c" comment="y2022 forward tracking geometry">
     <Construct sys="cave" config="CAVE06"  />
     <Construct sys="upst" config="UPSTof"  />
@@ -526,6 +662,7 @@
     <Construct sys="magp" config="MAGPon"  />
     <Construct sys="mutd" config="MUTD16"  />
     <Construct sys="fstm" config="FSTMv1m" />
+    <Construct sys="fsto" config="FSTOon"/>
     <Construct sys="stgm" config="STGCv1" />
     <!-- Construct sys="etof" config="ETOFv14f"  -->
     <Construct sys="wcal" config="WCALv1" simu="1" />
@@ -554,12 +691,45 @@
     <Construct sys="magp" config="MAGPon"  />
     <Construct sys="mutd" config="MUTD16"  />
     <Construct sys="fstm" config="FSTMv1sm" />
+    <Construct sys="fsto" config="FSTOon"/>
     <Construct sys="stgm" config="STGCv1" />
     <!-- Construct sys="etof" config="ETOFv14f"  -->
     <Construct sys="wcal" config="WCALv1" simu="1" />
     <Construct sys="hcal" config="HCALv1" simu="1" />
     <Construct sys="plat" config="PLATon" simu="2" />
     <Construct sys="pres" config="PRESof" simu="2" />
+  </Geometry>
+
+  <!-- dev2026: identical to y2023 except that the FST is built from FstmGeoM,
+       the module that carries the <Misalign> tags. FstmGeo.xml, which every
+       production tag uses, has NONE, so a production tag cannot be misaligned
+       no matter what the chain options say. This tag exists to make a
+       misaligned simulation possible at all, and so that ideal and misaligned
+       can be built from tags that differ in exactly one line. -->
+  <Geometry tag="dev2026" comment="y2023 with the MISALIGNED FST (FSTMv1m), for checking that the simulation really is misaligned">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1"  /> 
+    <Construct sys="tpce" config="TPCEv6"  />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" simu="2" /> 
+    <Construct sys="fstm" config="FSTMv1m" />
+    <Construct sys="stgm" config="STGCv1" />
+    <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
   <Geometry tag="y2021" comment="STAR production tag w/ FCS installation">
@@ -642,8 +812,31 @@
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
-  <Geometry tag="y2020"  check="false" comment="Y2020 rough cut geometry">
+  <Geometry tag="y2021c" comment="STAR production tag w/ FCS installation / Fixed target at 200cm / TPC GG deadzone update">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft"/>
+    <Construct sys="targ" config="TARGv1b"  />
+     <Construct sys="tpce" config="TPCEv61" />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="wcal" config="WCALv1" simu="1" />
+    <Construct sys="hcal" config="HCALv1" simu="1" />
+    <Construct sys="plat" config="PLATon" simu="2" />
+    <Construct sys="pres" config="PRESof" />
+    <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
 
+  <Geometry tag="y2020"  check="false" comment="Y2020 rough cut geometry">
     <Construct sys="cave" config="CAVE06"  />
     <Construct sys="upst" config="UPSTon"  />
     <Construct sys="shld" config="SHLDon"  />
@@ -708,6 +901,26 @@
     <Construct sys="etof" config="ETOFv14f"  />
   </Geometry>
 
+  <Geometry tag="y2020c"  check="false" comment="Y2020b places fixed target at proper z=200.7 position">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b"  />
+ <!-- fixed target geometry -->    <Construct sys="tpce" config="TPCEv61"  />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
+
 <!-- y2019 series geometry tags -->
   <Geometry tag="y2019"   check="false" comment="Y2019 rough cut geometry">
 
@@ -761,6 +974,26 @@
     <!--Construct sys="pipe" config="PIPE12"-->
     <Construct sys="pipe" config="PIPE12ft" />
     <Construct sys="targ" config="TARGv1b"  /> <!-- fixed target geometry -->
+    <Construct sys="tpce" config="TPCEv61"  />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="etof" config="ETOFv14f"  />
+  </Geometry>
+
+  <Geometry tag="y2019c"  check="false" comment="Y2019 rough cut geometry">
+    <Construct sys="cave" config="CAVE06"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12ft" />
+    <Construct sys="targ" config="TARGv1b"  />
     <Construct sys="tpce" config="TPCEv61"  />
     <Construct sys="btof" config="BTOFv8"  />
     <Construct sys="vpdd" config="VPDD08"  />
@@ -885,6 +1118,27 @@
     <Construct sys="targ" config="TARGv1a"  /> <!-- fixed target geometry -->
   </Geometry>
 
+  <Geometry tag="y2018d"  check="false" comment="Y2018b physics production geometry (version A + FXT)">
+    <Construct sys="cave" config="CAVE05"  />
+    <Construct sys="upst" config="UPSTon"  />
+     <Construct sys="shld" config="SHLDon"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="pipe" config="PIPE12"  />
+    <Construct sys="tpce" config="TPCE32a"  />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMin"  />
+    <Construct sys="epdm" config="EPDMv1"  />
+    <Construct sys="fpdm" config="FPDMv4"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+    <Construct sys="etof" config="ETOFv14s"  />
+    <Construct sys="targ" config="TARGv1a"  />
+ <!-- fixed target geometry -->  </Geometry>
+
   <Geometry tag="y2018x"  check="false" comment="Y2018 with experimental TPC">
 
     <Construct sys="cave" config="CAVE05"  />
@@ -929,6 +1183,23 @@
   <Geometry tag="y2017a"  check="false" comment="Y2017a production geometry">
     <Construct sys="cave" config="CAVE05"  />
     <Construct sys="scon" config="SCON14"  />
+    <Construct sys="pipe" config="PIPE12"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="tpce" config="TPCE31"  />
+    <Construct sys="btof" config="BTOFv8"  />
+    <Construct sys="vpdd" config="VPDD08"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMon"  />
+    <Construct sys="fpdm" config="FPDMv4"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD16"  />
+  </Geometry>
+
+  <Geometry tag="y2017b"  check="false" comment="Y2017a production geometry">
+    <Construct sys="cave" config="CAVE05"  />
+    <Construct sys="scon" config="SCON14a"  />
     <Construct sys="pipe" config="PIPE12"  />
     <Construct sys="upst" config="UPSTon"  />
     <Construct sys="tpce" config="TPCE31"  />
@@ -1802,6 +2073,29 @@
     <Construct sys="phmd" config="PHMD02"  />
    </Geometry>
 
+   <Geometry tag="y2011c" check="true" comment="Y2011 production geometry">
+     <Construct sys="cave" config="CAVE04"  />
+    <Construct sys="pipe" config="PIPE12"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="quad" config="QUADof"  />
+    <Construct sys="scon" config="SCON14a"  />
+    <Construct sys="tpce" config="TPCE04r"  />
+    <Construct sys="ftpc" config="FTPC01"  />
+    <Construct sys="supo" config="SUPO01"  />
+    <Construct sys="ftro" config="FTRO01"  />
+    <Construct sys="btof" config="BTOF67"  />
+    <Construct sys="vpdd" config="VPDD07"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMon"  />
+    <Construct sys="fpdm" config="FPDM03at"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD04"  />
+    <Construct sys="phmd" config="PHMD02"  />
+   </Geometry>
+
   <!-- y2010 series geometry tags -->
   <Geometry tag="y2010"  check="true" comment="Y2010 rough cut geometry">
     <Construct sys="cave" config="CAVE04"  />
@@ -1876,6 +2170,28 @@
     <Construct sys="shld" config="SHLDof"  />
     <Construct sys="quad" config="QUADof"  />
     <Construct sys="scon" config="SCON14"  />
+    <Construct sys="tpce" config="TPCE04r"  />
+    <Construct sys="ftpc" config="FTPC01"  />
+    <Construct sys="supo" config="SUPO01"  />
+    <Construct sys="ftro" config="FTRO01"  />
+    <Construct sys="btof" config="BTOF67"  />
+    <Construct sys="vpdd" config="VPDD07"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMon"  />
+    <Construct sys="fpdm" config="FPDM03"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD03"  />
+    <Construct sys="phmd" config="PHMD02"  />
+  </Geometry>
+
+  <Geometry tag="y2010d" check="true" comment="Y2010 production geometry">    <Construct sys="cave" config="CAVE04"  />
+    <Construct sys="pipe" config="PIPE12"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="quad" config="QUADof"  />
+    <Construct sys="scon" config="SCON14a"  />
     <Construct sys="tpce" config="TPCE04r"  />
     <Construct sys="ftpc" config="FTPC01"  />
     <Construct sys="supo" config="SUPO01"  />
@@ -1988,6 +2304,29 @@
     <Construct sys="shld" config="SHLDof"  />
     <Construct sys="quad" config="QUADof"  />
     <Construct sys="scon" config="SCON14"  />
+    <Construct sys="tpce" config="TPCE04r"  />
+    <Construct sys="ftpc" config="FTPC01"  />
+    <Construct sys="supo" config="SUPO01"  />
+    <Construct sys="ftro" config="FTRO01"  />
+    <Construct sys="btof" config="BTOFc7"  />
+    <Construct sys="vpdd" config="VPDD07"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMon"  />
+    <Construct sys="fpdm" config="FPDM03"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD03"  />
+    <Construct sys="phmd" config="PHMDof"  />
+  </Geometry>
+
+  <Geometry tag="y2009e" check="true" comment="Y2009 production geomery">
+    <Construct sys="cave" config="CAVE04"  />
+    <Construct sys="pipe" config="PIPE12"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="quad" config="QUADof"  />
+    <Construct sys="scon" config="SCON14a"  />
     <Construct sys="tpce" config="TPCE04r"  />
     <Construct sys="ftpc" config="FTPC01"  />
     <Construct sys="supo" config="SUPO01"  />
@@ -2122,6 +2461,29 @@
     <Construct sys="shld" config="SHLDof"  />
     <Construct sys="quad" config="QUADof"  />
     <Construct sys="scon" config="SCON14"  />
+    <Construct sys="tpce" config="TPCE04r"  />
+    <Construct sys="ftpc" config="FTPC01"  />
+    <Construct sys="supo" config="SUPO01"  />
+    <Construct sys="ftro" config="FTRO01"  />
+    <Construct sys="btof" config="BTOFb7"  />
+    <Construct sys="vpdd" config="VPDD07"  />
+    <Construct sys="calb" config="CALB02"  />
+    <Construct sys="ecal" config="ECALv6"  />
+    <Construct sys="bbcm" config="BBCMon"  />
+    <Construct sys="fpdm" config="FPDM03"  />
+    <Construct sys="zcal" config="ZCALon"  />
+    <Construct sys="magp" config="MAGPon"  />
+    <Construct sys="mutd" config="MUTD03"  />
+    <Construct sys="phmd" config="PHMDof"  />
+  </Geometry>
+
+  <Geometry tag="y2008f" check="true" comment="All detectors off">
+    <Construct sys="cave" config="CAVE04"  />
+    <Construct sys="pipe" config="PIPE12"  />
+    <Construct sys="upst" config="UPSTon"  />
+    <Construct sys="shld" config="SHLDof"  />
+    <Construct sys="quad" config="QUADof"  />
+    <Construct sys="scon" config="SCON14a"  />
     <Construct sys="tpce" config="TPCE04r"  />
     <Construct sys="ftpc" config="FTPC01"  />
     <Construct sys="supo" config="SUPO01"  />
