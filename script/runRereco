@@ -94,6 +94,20 @@ ln -sf $recotree/StRoot .
 ln -sf $recotree/.${STAR_HOST_SYS} .
 if ( -e $recotree/StarDb ) ln -sf $recotree/StarDb .
 
+# REFIT only works if RECOTREE's sim.C actually declares UseWarmStartRefit, and
+# the failure is SILENT if it does not.  gROOT->ProcessLine("UseWarmStartRefit
+# = false;") against a macro without that global does not error -- CINT creates
+# a new variable and carries on, measured 2026-12-20 -- so sim.C's own
+# hardcoded TrackFitter:refit = true would stand and the job would claim to
+# have run the arm it did not.  fcstrk16 is exactly such a tree: the knob is an
+# fcstrk11 change and no PR carries it yet.  Fail loudly instead.
+if ( ! { grep -q "UseWarmStartRefit" $recotree/StRoot/StFwdTrackMaker/macro/sim/sim.C } ) then
+    echo "FATAL: $recotree has no UseWarmStartRefit in sim.C, so REFIT cannot be"
+    echo "       honoured -- CINT would silently ignore it and run the macro's own"
+    echo "       default.  Use a tree that has the knob, or port it there first."
+    exit 1
+endif
+
 # sim.C is staged by hand rather than loaded by path.  fcstrk11's is the
 # developed 30 KB macro that carries SimLevel / UseCachedGeom / FstmConfig /
 # FttTimeCutMode, while upstream's 9.7 KB sim.C has none of them and hardcodes
