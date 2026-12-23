@@ -117,24 +117,26 @@ Int_t StFstSlowSimMaker::InitRun(Int_t runnumber)
    }
 
    if (mCurrentTimeBinNum < 1 || mCurrentTimeBinNum > kFstNumTimeBins) {
-      LOG_WARN << "StFstSlowSimMaker::InitRun() - bad time bin count "
-               << (int) mCurrentTimeBinNum << ", clamping to " << (int) kFstNumTimeBins << endm;
-      mCurrentTimeBinNum = kFstNumTimeBins;
+      LOG_ERROR << "StFstSlowSimMaker::InitRun() - fstControl.kFstCurrentTimeBinNum is "
+                << (int) mCurrentTimeBinNum << ", outside 1.." << (int) kFstNumTimeBins
+                << " -- fix the database entry" << endm;
+      return kStErr;
    }
 
-   // kFstDefaultTimeBin names which bin the pulse peaks in, and until now this
-   // maker read it and then ignored it: the peak was hardcoded as
-   // mCurrentTimeBinNum/2 where the waveform is built. That agreed with the
-   // database by coincidence of the only two rows that exist -- 9 bins with
-   // default 4, and 3 bins with default 1, and 9/2 == 4, 3/2 == 1 -- so a row
-   // whose peak was anywhere else would have been silently overridden. Use the
-   // field, and range-check it against the bin count that came with it.
+   // kFstDefaultTimeBin names which bin the pulse peaks in. This maker used to
+   // read it and then ignore it, hardcoding the peak as mCurrentTimeBinNum/2
+   // where the waveform is built; that matched the database only by coincidence
+   // of the two rows that exist (9 bins with default 4, 3 bins with default 1,
+   // and 9/2 == 4, 3/2 == 1). The field is used now.
+   //
+   // A peak at or past the last bin is not a configuration this maker can
+   // simulate -- the pulse maximum would fall outside the waveform it builds --
+   // so it is an invalid row rather than something to work around.
    if (mDefaultTimeBin >= mCurrentTimeBinNum) {
-      LOG_WARN << "StFstSlowSimMaker::InitRun() - default time bin "
-               << (int) mDefaultTimeBin << " is outside the " << (int) mCurrentTimeBinNum
-               << " bins of this configuration, falling back to the middle bin "
-               << (int) (mCurrentTimeBinNum / 2) << endm;
-      mDefaultTimeBin = mCurrentTimeBinNum / 2;
+      LOG_ERROR << "StFstSlowSimMaker::InitRun() - fstControl.kFstDefaultTimeBin is "
+                << (int) mDefaultTimeBin << ", not inside the " << (int) mCurrentTimeBinNum
+                << " bins kFstCurrentTimeBinNum declares -- fix the database entry" << endm;
+      return kStErr;
    }
 
    // ---- mapping table: invert elecId -> geoId ------------------------------

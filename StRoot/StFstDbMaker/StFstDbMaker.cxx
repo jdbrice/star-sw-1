@@ -126,8 +126,7 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
 
    if (!mPedNoise) {
       LOG_WARN << "No relevant entry found in 'Calibrations/fst/fstPedNoise' table."
-         " Leaving it unset: it is read only by StFstRawHitMaker, which checks"
-         " for it and will report if this chain needs it." << endm;
+         " Leaving it unset" << endm;
    }
    else {
       mFstDb->setPedNoise(mPedNoise->GetTable());
@@ -139,8 +138,7 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
 
    if (!mGain) {
       LOG_WARN << "No relevant entry found in 'Calibrations/fst/fstGain' table."
-         " Leaving it unset: it is read only by StFstRawHitMaker, which checks"
-         " for it and will report if this chain needs it." << endm;
+         " Leaving it unset" << endm;
    }
    else {
       mFstDb->setGain(mGain->GetTable());
@@ -175,8 +173,7 @@ Int_t StFstDbMaker::InitRun(Int_t runNumber)
 
    if (!mChipConfig) {
       LOG_WARN << "No relevant entry found in 'Calibrations/fst/fstChipConfig' table."
-         " Leaving it unset: it is read only by StFstRawHitMaker, which checks"
-         " for it and will report if this chain needs it." << endm;
+         " Leaving it unset" << endm;
    }
    else {
       mFstDb->setChipStatus(mChipConfig->GetTable());
