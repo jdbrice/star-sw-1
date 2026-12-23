@@ -50,11 +50,58 @@ e5aacf713e  FWDTRK: carry privdonut123's mNdf fix (jdbrice/star-sw-1 PR #22)
 --------------------------------------------------------------------------
 Still owed (carried forward, not yet done)
 
-  * fcstrk11 ERASURE AUDIT.  The mNdf fix was once lost and had to be restored;
-    the standing job is to go back over fcstrk11 and confirm no other useful fix
-    was dropped the same way -- in particular across the bench merge, where 1732
-    lines were removed.  Owed since the morning of 2026-12-22.  Anything found
-    gets committed here first and listed above.
+  * fcstrk11 ERASURE AUDIT -- DONE 2026-12-22, see below.  Two follow-ups left:
+    confirm the StFwdFitQAMaker denominator fix against its original commit, and
+    re-run this audit after the next big merge.
+
+--------------------------------------------------------------------------
+ERASURE AUDIT of the bench merge (2ef16cb86f, 2026-12-15), done 2026-12-22
+
+Question: did merging the integration bench into akio202607 silently drop any
+fix that existed only on the akio202607 side -- the way the mNdf fix was once
+lost?
+
+Method, and why the obvious method is wrong.  Diffing the old akio side against
+the merge result gives 1245 substantive deleted code lines in 67 files, of which
+597 (in 41 files) match nothing anywhere in the tree today.  That number is
+USELESS on its own: line matching cannot tell a deletion from a rewording.  Three
+of the most alarming hits were checked by hand and ALL THREE are still in the
+tree, reworded:
+  - the reversed-field charge flip, "GetFactor() < 0 -> q = -q", is alive at
+    FitterUtils.h:92 refactored into a helper;
+  - the StFwdTrack pack5and3 setters are alive at StFwdTrack.h:170-172 and lost
+    only their temporary "// BBB" marker comments;
+  - GenfitTrackResult's mTrack.reset() is alive at line 195.
+So the audit was redone at SYMBOL level, which is the granularity that matters:
+153 distinct functions are called or defined on deleted lines, and 33 of those
+appear nowhere in StRoot today.  Every one of the 33 traces to an intentional
+change:
+  - FwdGeomUtils retirement (TGeo walking replaced by StFstDb/StFttDb): the
+    Get* TGeo calls, walkFstSensors, getFstSensorOrigin, globalToLocal,
+    localToGlobal, getAnchorMap, fstGlobalSensorIndex, and friends.
+  - FstWedgeAligner retirement (the empirical per-wedge phi fudge, superseded by
+    actually applying the survey): correctPhi, wedgePhiBin.
+  - StFttDb table-driven rewrite: loadStrip*FromFile -> stripCenter()/stripEdges()
+    off the Row*_StripLength tables; buildQuadMatrices/quadToGlobal/
+    agmlQuadLocalToDbLocal -> the getGloablOffset family; layerFromOrientation/
+    layerZOffset -> foilZOffsetFor(), which is the foil-z FIX, not a loss.
+  - FTT point construction: is_Group1..8 were hardcoded fiducial boxes for PAIRED
+    X-by-Y points.  The current maker builds ONE point per cluster with the
+    unmeasured coordinate at the band centre, so there is no pair left to
+    validate.  Design change, recorded, not an erasure.
+
+Then the targeted check that actually answers the question -- the three fixes
+that existed ONLY in fcstrk11 before the merge:
+  1. FTT off-axis gating (the ~40% matched-hit contamination).  PRESENT:
+     kOffAxisNSigma = 3.0, FwdTracker.h:2577, in use in the gate.
+  2. index++ on failed fits.  PRESENT: StFwdTrackMaker.cxx:1083 increments
+     indexTrack BEFORE the "if (nullptr == fwdTrack) continue", so a failed
+     track still advances the index.  This is the fix.
+  3. QA denominator.  NOT CONFIRMED.  The nGood* counters exist and are filled
+     (StFwdFitQAMaker.cxx:449-470, 632), but the specific denominator change
+     could not be pinned down by name.  Check it against its original commit.
+
+VERDICT: no erased fix found in the bench merge.  One item (3) unconfirmed.
   * getGloablOffset rename: 24 occurrences in 11 files.
   * #62 appendAllowed and #94 geometry helpers: absent from fcstrk11.
   * Blind-regression baseline is stale; regenerate under DB geometry.
