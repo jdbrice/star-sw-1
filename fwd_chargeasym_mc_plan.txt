@@ -1,0 +1,69 @@
+================================================================================
+GOAL SET BY AKIO 2026-12-23 -- close out the position-dependent charge asymmetry
+Target: "much better and robust understanding by end of year".
+================================================================================
+
+THE INSIGHT THAT DRIVES THIS
+We have seen position-dependent charge asymmetry in REAL DATA and have never
+checked it in MC.  If MC reproduces it, we have truth-level access to a puzzle
+that has so far only been visible in data -- every input (true charge, true pT,
+true phi, true vertex) is known, so the mechanism is separable.  That is the
+clue.  If MC does NOT reproduce it, the cause is in data-only territory
+(alignment, timing, dead channels) and that is itself a strong statement.
+
+THE OBSERVABLE, fixed by the existing data page
+(FstFttFlipTest/chargeasym/index.html, Run22 forward stream, 44 runs,
+3701 files, pico_fwdstream_full5_20261006):
+
+    A = (N+ - N-) / (N+ + N-)   per DETECTOR QUADRANT, from PlaneUsageQuadCharge
+        i.e. tracks of each charge that used a given plane; quote the FST1 bin,
+        which is on essentially every track.
+    North-south swing = <A>_S - <A>_N    <- the headline number.
+
+  Real-data swings already measured, by track type:
+        Global         +0.0955
+        BLC            +0.3680
+        BLCVtx         +0.3989
+        Primary        +0.3553
+        FCSConstrained +0.3313
+
+  In MC from a single-charge gun the interpretation is cleaner: with charge
+  fraction correct f, A = 1 - 2f, so a random charge gives A ~ 0 in EVERY
+  quadrant.  A nonzero N-S SWING in MC is therefore the smoking gun, and it
+  cannot be a truth-composition effect because the gun fires one species.
+
+DELIVERABLES (next 2-3 days)
+  1. FCSTRK/fcsTrkMomResolution.png  -- pT resolution, REAL DATA and MC
+  2. FCSTRK/fcsTrkMomSignQ.png       -- charge sign,    REAL DATA and MC
+  3. FstFttFlipTest/chargeasym/      -- quadrant asymmetry, REAL DATA and MC
+  All three with XIHE'S ALIGNMENT IN PLACE.
+
+SEEDING-ORDER EXPERIMENT (next few days, separate axis)
+  Current order:  FST seed -> add FTT -> add VTX/BLC.
+  Wanted order:   FST + VTX first -> THEN add FTT.
+  We already did the FST+VTX-first ordering for ZF real data, so the pattern
+  exists; port it to this chain and A/B the two orders.  See
+  project_seeding_order_idea (vertex-constrained seed FIRST, FST-only only for
+  secondaries).
+
+STATISTICS GAP -- THE FIRST REAL BLOCKER
+  A per-quadrant asymmetry needs O(1000+) forward tracks per quadrant.  Every
+  2pi MC sample on disk today is ~100 events:
+        data/ele2pi_pt03_gen/ele2pipt03...fzd        3.56 MB  ~100 ev  (e-, 2pi, pT 0.3)
+        data/ele85_pt03_gen/ele85pt03...fzd          3.50 MB  ~100 ev
+        MC20261216/sim.run20261216...fzd             3.53 MB  ~100 ev  (mu gun)
+        MC20261216/pythia.JPsi.vz0.run20261216...fzd 10.59 MB  (JPsi pythia)
+  100 events gives ~25 tracks/quadrant -> sigma(A) ~ 0.2, which cannot resolve
+  the 0.4 swing we are chasing.  A generation campaign is required, and condor
+  cannot be submitted from inside Singularity -- prepare submit files, akio runs
+  condor_submit.
+
+WHY THIS IS WORTH DOING NOW (from 2026-12-23's measurements)
+  Forward pT is measurable only to ~0.6-1.0 GeV (sagitta vs the MEASURED
+  sigmas), so J/psi daughters at 1-2 GeV sit below 1 sigma and their charge is
+  near a coin toss BY CONSTRUCTION.  That sets the floor the asymmetry sits on:
+  any quadrant structure on top of a coin toss is a real, position-dependent
+  effect and not a resolution artefact.  The field is exonerated, the curvature
+  sign is NOT inverted (44-58% on a pure e- sample is random, not anti-
+  correlated), and StFttPoint::cov() is correct.  So the asymmetry is the
+  remaining live lead.
