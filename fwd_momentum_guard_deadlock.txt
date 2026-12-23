@@ -295,3 +295,84 @@ a defective covariance, but the honest resolution of a 3-point FST plus a
 coarse-but-long-lever FTT.  There is no bug here to fix; improving forward
 momentum needs either a finer FTT point or a real vertex constraint, not a
 covariance correction.
+
+================================================================================
+2026-12-23 (cont 3) -- THE VERTEX LEVER IS NULL, AND THAT MAKES THREE
+================================================================================
+
+Prediction going in: the beamline constraint's default sigma_xy is sqrt(0.1) =
+0.316 cm, which is 2x COARSER than the FTT points' own fine sigma (0.159 cm) and
+16-32x looser than the real RHIC transverse beam (100-200 um).  So the beamline,
+not the FTT, looked like the limiting element on the vertex->FTT lever, and
+tightening it should have bought ~2.2x in effective sigma.  FwdTracker.h:208
+explicitly invites the measurement.
+
+MEASURED, fixed-pT 0.3 electron gun, 200 requested / 100 delivered, both arms,
+TrackFinder:beamlineSigmaXY 0.316 -> 0.015 cm (21x tighter; confirmed applied,
+"sim.C: beamline constraint sigma_xy = 0.015 cm" in vtxtight/run.log and absent
+in vtxdef/run.log):
+
+ type   q_corr        MEDIAN_res      |res|<0.5     nFitPts
+        def / tight   def / tight     def / tight   def / tight
+  0   37.8 / 40.8   -0.976 / -0.977   3.1 /  3.1   3.01 /  3.03
+  1   55.1 / 56.1   -0.850 / -0.869  11.2 / 16.3   4.62 /  4.73
+  2   57.1 / 57.1   -0.846 / -0.846  13.3 / 12.2   6.16 /  6.07
+  4   60.2 / 60.2   -0.673 / -0.677  22.4 / 24.5   7.76 /  8.59
+  5   56.2 / 55.6   -0.713 / -0.713  21.9 / 27.8  11.44 / 11.42
+
+The median residual is IDENTICAL to three decimals on types 2, 4 and 5.  Every
+charge difference is inside the +-5.1% error.  The prediction is REFUTED.
+
+But nFitPts on type 4 went 7.76 -> 8.59 and type 5's n went 32 -> 36, so the
+constraint DID change the fit.  It changed which hits attach and left the
+momentum alone -- which is now the THIRD independent lever to behave exactly
+that way:
+
+      1. the FTT sigma gate      (hits attach on every type, pT unmoved)
+      2. FTT attachment itself   (type 0 -> type 4 helps, but adding more does not)
+      3. the beamline tightness  (nFitPts +0.8, pT unmoved to 3 decimals)
+
+Three levers on the MEASUREMENT CONFIGURATION all move hit attachment and none
+moves the fitted momentum.  That is a pattern, and it points away from the
+measurement configuration entirely.  Note also that type 5 carries 11.4 points
+and still reads -0.713, i.e. pT ~ 0.09 against a truth of 0.30 -- a 3x
+underestimate with ELEVEN points, which hit starvation cannot explain and which
+no amount of re-weighting has touched.  The same median appears on the mu gun,
+so bremsstrahlung is excluded too (muons do not radiate).
+
+NEXT LEAD, and it is no longer the covariances: the fitted momentum appears not
+to respond to the measurements at all.  Worth checking what StFwdTrackMaker
+actually WRITES per track type versus what GenFit returned, and at which plane
+the momentum is read -- the GUARDPROBE already showed fitPt 0.00806 against
+seedPt 0.1 for type 0, so the fit does move off the seed; the question is
+whether anything downstream of the fit does.
+
+MC CHARGE ASYMMETRY -- FIRST LOOK, AND IT IS INCONCLUSIVE BY DESIGN
+fwdChargeAsym.C on the same 100-event e- sample (truth charge -1 on all 100),
+A = (N+ - N-)/(N+ + N-) per quadrant, quadrant from the reco momentum azimuth
+(a PROXY for the detector quadrant the data page uses -- must be cross-checked
+before any one-to-one comparison):
+
+ type   A_Ntop   A_Nbot   A_Stop   A_Sbot    N-S swing
+   0    +0.083   +0.000   +0.360   +0.040    +0.158 +- 0.199
+   1    +0.083   -0.429   -0.130   -0.043    +0.086 +- 0.198
+   2    -0.040   -0.185   +0.167   -0.364    +0.014 +- 0.197
+   4    -0.048   -0.250   -0.083   -0.241    -0.014 +- 0.200
+   5    +0.111   +0.000   +0.000   -0.750    -0.431 +- 0.322
+
+Every swing is consistent with zero at ~1 sigma.  The real-data swings we are
+trying to match are +0.33 to +0.40 (BLC/BLCVtx/Primary), and our error is
++-0.20, so at this statistics we could not see that signal even if it were
+there.  NOTHING is concluded from this table -- it only calibrates the
+requirement.
+
+WHAT THE ASYMMETRY MEASUREMENT ACTUALLY NEEDS
+sigma(A) = 2*sqrt(f(1-f)/N) ~ 1/sqrt(N) at f ~ 0.5, and sigma(swing) ~ sigma(A),
+so with N forward tracks per quadrant:
+      N =  25/quad (100 events, today)  -> sigma(swing) 0.20   useless
+      N = 156/quad (~625 events)        -> sigma(swing) 0.08   5 sigma on a 0.4 swing
+      N = 400/quad (~1600 events)       -> sigma(swing) 0.05   8 sigma
+      N = 500/quad (~2000 events)       -> sigma(swing) 0.045  9 sigma
+Target ~2000 events of the 2pi gun, i.e. 20x what is on disk.  That is a
+generation campaign, and condor cannot be submitted from inside Singularity:
+prepare submit files for akio.
