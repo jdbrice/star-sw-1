@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include <fstream>
 #include <numeric>
+#include <cmath>
 
 #include "StFwdTrackMaker/include/Tracker/FwdHit.h"
 #include "StFttDbMaker/StFttDb.h" // per-quadrant offsets for the quadrant split and the X<->Y mirror test
@@ -173,6 +174,22 @@ class ForwardTrackMaker {
         mFttNoAdd    = mConfig.get<bool>("TrackFitter:fttNoAdd",   false);
         mFstNoAdd    = mConfig.get<bool>("TrackFitter:fstNoAdd",   false);
         mFttDiagMix  = mConfig.get<bool>("TrackFitter:fttDiagMix", false);
+        // See the addFttHits guard. fttSigUMax <= 0 keeps the historical pT
+        // proxy; a positive value replaces it with a cut on the PROJECTED
+        // STATE's positional sigma on the target plane, which is the quantity
+        // Issue #2 was actually about.
+        mFttGuardDiag = mConfig.get<bool>  ("TrackFitter:fttGuardDiag", false);
+        mFttSigUMax   = mConfig.get<double>("TrackFitter:fttSigUMax",   -1.0);
+        // See findFttStripsNearProjectedState. <= 0 keeps the fixed 7.5 cm windows.
+        mFttWindowNSigma = mConfig.get<double>("TrackFitter:fttWindowNSigma", -1.0);
+        if ( mFttWindowNSigma > 0 )
+            LOG_WARN << "FTT search window is SIGMA-SCALED at " << mFttWindowNSigma
+                     << " sigma, clamped at the fixed thresholds" << endm;
+        if ( mFttGuardDiag || mFttSigUMax > 0 )
+            LOG_WARN << "addFttHits guard: fttGuardDiag=" << mFttGuardDiag
+                     << " fttSigUMax=" << mFttSigUMax
+                     << ( mFttSigUMax > 0 ? " cm (sigma gate ACTIVE, pT proxy bypassed)"
+                                          : " (pT proxy still in force)" ) << endm;
         if ( mFstNoAdd )
             LOG_INFO << "FST hits will be FOUND but NEVER ADDED to tracks (TrackFitter:fstNoAdd)" << endm;
         if ( mFttDiagType >= 0 || mFttNoAdd || mFttDiagMix )
@@ -477,7 +494,12 @@ class ForwardTrackMaker {
         /*************************************************************/
         string hitmapSource = mConfig.get<string>("TrackFinder:source", "fst");
         LOG_INFO << "Hitmap Source: " << hitmapSource << endm;
-        mSeedSource = kSeqSeed; // default to FST
+        // This is the value an unrecognised TrackFinder:source falls back to, so it
+        // has to agree with the string default above and with what the warning below
+        // prints.  It used to be kSeqSeed while the comment, the string default and
+        // the warning all said "fst", so a typo in the option silently ran SEQUENTIAL
+        // FST+FTT seeding and the log said otherwise.
+        mSeedSource = kFstSeed;
         if (hitmapSource == "fst")
             mSeedSource = kFstSeed;
         else if (hitmapSource == "ftt")
@@ -487,11 +509,12 @@ class ForwardTrackMaker {
         else if (hitmapSource == "sim")
             mSeedSource = kSimSeed;
         else if (hitmapSource == "NONE"){
-            LOG_INFO << "Seed finding has been disabled, source=NONE!" << endl;
+            LOG_INFO << "Seed finding has been disabled, source=NONE!" << endm;
             return;
         } else {
-            LOG_WARN << "Unknown TrackFinder:source = " << hitmapSource << ", using defalt (fst)" << endl;
+            LOG_WARN << "Unknown TrackFinder:source = " << hitmapSource << ", using default (fst)" << endm;
             hitmapSource = "fst";
+            mSeedSource = kFstSeed;
         }
         LOG_INFO << "Performing Fwd Seed finding with mode: " << hitmapSource << " = " << endm;
         FwdDataSource::McTrackMap_t &mcTrackMap = mDataSource->getMcTracks();
@@ -1381,7 +1404,10 @@ class ForwardTrackMaker {
                     auto msp5 = mTrackFitter->projectToPlane(fcsMidPlane, gtrBLC.mTrack);
                     TVector3 pos5 = msp5.getPos();
                     TVector3 mom5 = msp5.getMom();
-                    if (fabs(mom5.Z()) < 1e-6) { index++; continue; }  // sanity: backward-going
+                    // The straight line below divides by mom5.Z() and steps FORWARD to
+                    // zPlane, so pz must be finite and positive: pz < 0 projects the
+                    // track backwards and still yields a plausible-looking (x,y).
+                    if (!std::isfinite(mom5.Z()) || mom5.Z() < 1e-6) { index++; continue; }
                     double dz = zPlane - pos5.Z();
                     posAtFCS.SetXYZ(pos5.X() + mom5.X() * dz / mom5.Z(),
                                     pos5.Y() + mom5.Y() * dz / mom5.Z(),
@@ -1394,12 +1420,21 @@ class ForwardTrackMaker {
                 }
             }
 
+            // Both the RK extrapolation and the straight-line fallback can hand back a
+            // non-finite position; everything downstream compares against it.
+            if (!std::isfinite(posAtFCS.X()) || !std::isfinite(posAtFCS.Y())) { index++; continue; }
+
             // Find closest ECAL cluster on same side passing dr and optional E/p cuts
             double pMag = gtrBLC.mMomentum.Mag();
             double bestDr = dynMatchDr;
             int bestIc = -1;
             for (int ic = 0; ic < (int)mFcsClusters.size(); ic++) {
                 const auto& cl = mFcsClusters[ic];
+                // A non-finite cluster passes every comparison below -- NaN >= bestDr is
+                // false, so it is not skipped, and it then becomes bestDr, after which
+                // dr >= NaN is false for every later candidate and the window stops
+                // rejecting anything.  Reject it before it can latch.
+                if (!std::isfinite(cl.x) || !std::isfinite(cl.y) || !std::isfinite(cl.e)) continue;
                 if (posAtFCS.X() * cl.x <= 0) continue;  // same North/South side
                 double dx = posAtFCS.X() - cl.x, dy = posAtFCS.Y() - cl.y;
                 double dr = sqrt(dx*dx + dy*dy);
@@ -2137,7 +2172,48 @@ class ForwardTrackMaker {
         // Guard: skip blown-up Kalman states. A degenerate zero-curvature fit can
         // report sigU up to O(1e4) cm, which produces ghost hit associations far
         // (up to ~16 cm) from the real track (Issue #2).
-        if (gtr.mMomentum.Perp() < 0.05) {
+        //
+        // THE pT PROXY IS WRONG, measured 2026-12-21. An FST-only seed is three
+        // hits over 27 cm, where a 1 GeV sagitta is ~81x below sigma_rphi, so the
+        // first fit ALWAYS reports pT ~ 0.006 and this returns before the
+        // projection below is even attempted: 3688 firings in 100 J/psi events,
+        // the largest at pT = 0.049912. The FTT is then never reached, the track
+        // stays FST-only, and the momentum can never recover -- the only tracks
+        // that pass are the ones that did not need the FTT. Issue #2 was about a
+        // blown-up COVARIANCE, not a small pT, so gate on that instead: project
+        // first, read sigma_u/sigma_v off the state (same convention as the FCS
+        // dynamic window above, state = (q/p, u', v', u, v)), and cut there.
+        double probeSigU = -1.0, probeSigV = -1.0;
+        if ( mFttGuardDiag || mFttSigUMax > 0 ) {
+            try {
+                auto pmsp = mTrackFitter->projectToFtt( disk * 4, gtr.mTrack );
+                const auto &pcov = pmsp.getCov();
+                probeSigU = sqrt( std::max( 0.0, (double)pcov(3,3) ) );
+                probeSigV = sqrt( std::max( 0.0, (double)pcov(4,4) ) );
+            } catch ( genfit::Exception &e ) {
+                probeSigU = -2.0;   // extrapolation itself failed
+                probeSigV = -2.0;
+            }
+            if ( mFttGuardDiag )
+                LOG_WARN << "fttGuardDiag disk=" << disk
+                         << " pT=" << gtr.mMomentum.Perp()
+                         << " sigU=" << probeSigU
+                         << " sigV=" << probeSigV
+                         << " nFttOnDisk=" << ( hitmap.count(disk) ? (int)hitmap.at(disk).size() : -1 )
+                         << endm;
+        }
+
+        if ( mFttSigUMax > 0 ) {
+            // Sigma gate: a failed extrapolation (-2) is always rejected; an
+            // over-smeared state is rejected on either in-plane coordinate.
+            if ( probeSigU < 0.0 || probeSigU > mFttSigUMax || probeSigV > mFttSigUMax ) {
+                LOG_WARN << "addFttHits: skipping smeared state sigU=" << probeSigU
+                         << " sigV=" << probeSigV << " (max " << mFttSigUMax
+                         << " cm), pT=" << gtr.mMomentum.Perp() << endm;
+                return 0;
+            }
+        }
+        else if (gtr.mMomentum.Perp() < 0.05) {
             LOG_WARN << "addFttHits: skipping blown-up state pT=" << gtr.mMomentum.Perp() << endm;
             return 0;
         }
@@ -2201,6 +2277,44 @@ class ForwardTrackMaker {
         } catch (genfit::Exception &e) {
             // Failed to project
             LOG_WARN << "Unable to get Ftt projections: " << e.what() << endm;
+        }
+
+        // PURITY DIAGNOSTIC (TrackFitter:fttGuardDiag). chi2 shows contamination
+        // only indirectly; FwdHit::_tid carries the MC track id, so on simulation
+        // the question can be asked outright -- is the sTGC hit we just matched
+        // actually THIS track's?  Compare each accepted hit against the dominant
+        // _tid of the FST seed that made the track.
+        if ( mFttGuardDiag && !hits_near_plane.empty() ) {
+            std::map<int,int> seedTidCount;
+            for ( auto sh : gtr.mSeed ) {
+                FwdHit *fsd = dynamic_cast<FwdHit*>( sh );
+                if ( fsd ) seedTidCount[ fsd->_tid ]++;
+            }
+            int seedTid = -1, bestN = 0;
+            for ( auto kv : seedTidCount )
+                if ( kv.second > bestN ) { bestN = kv.second; seedTid = kv.first; }
+            for ( auto mh : hits_near_plane ) {
+                FwdHit *fmh = dynamic_cast<FwdHit*>( mh );
+                // Position as well as id: StFttPointMaker never fills
+                // StFttPoint::idTruth, so _tid is 0 on the StEvent path and the
+                // id comparison is vacuous. The position lets the purity be
+                // settled geometrically instead, against the g2t crossings
+                // StFwdTrackMaker dumps per event (fttTruthHit).
+                LOG_WARN << "fttPurity disk=" << disk
+                         << " seedTid=" << seedTid
+                         << " hitTid=" << ( fmh ? fmh->_tid : -999 )
+                         << " match=" << ( ( fmh && fmh->_tid == seedTid ) ? 1 : 0 )
+                         << " x=" << ( fmh ? fmh->getX() : -999 )
+                         << " y=" << ( fmh ? fmh->getY() : -999 )
+                         << " z=" << ( fmh ? fmh->getZ() : -999 )
+                         // sigma per coordinate identifies the measured axis: an
+                         // FTT strip measures ONE of x/y and carries the band
+                         // centre in the other, so only the measured coordinate
+                         // may be compared against truth.  sx == sy is a space
+                         // point and measures both.
+                         << " sx=" << ( fmh ? sqrt(fmh->_covmat(0,0)) : -999 )
+                         << " sy=" << ( fmh ? sqrt(fmh->_covmat(1,1)) : -999 ) << endm;
+            }
         }
 
         if ( mFttNoAdd ) return 0;   // diagnostic-only: never put sTGC hits on the track
@@ -2462,6 +2576,39 @@ class ForwardTrackMaker {
         // value during the loop over available_hits.
         const double kOffAxisNSigma = 3.0;
 
+        // SIGMA-SCALED MEASURED-COORDINATE WINDOW (TrackFitter:fttWindowNSigma).
+        // thresholdX/Y are fixed at 7.5 cm whatever the projection is worth, so a
+        // precise state (sigma_u ~ 1 cm, which is what most ACCEPTED states are --
+        // median 0.98 cm, measured 2026-12-21) searches 7.5 cm of sTGC for its
+        // nearest neighbour and will happily take a hit 7 sigma away. The off-axis
+        // coordinate already gets this treatment via kOffAxisNSigma * the hit's own
+        // sigma; this does the same for the MEASURED coordinate, using the track's
+        // uncertainty combined with the hit's.
+        //
+        // The plane normal is (0,0,1) (createAllFttPlanes), so genfit's U/V are
+        // global x/y and cov(3,3)/cov(4,4) are sigma_x^2/sigma_y^2 of the state.
+        //
+        // CLAMPED AT THE EXISTING THRESHOLD, never above it: this may only ever
+        // TIGHTEN the window relative to today, so a state that is already too
+        // smeared to localise does not get a wider net to catch ghosts with.
+        // nSigma <= 0 keeps the fixed windows exactly.
+        double wSigX = thresholdX, wSigY = thresholdY;
+        double wSigPX = thresholdPointX, wSigPY = thresholdPointY;
+        if ( mFttWindowNSigma > 0 ) {
+            double tsx = 0.0, tsy = 0.0;
+            try {
+                const auto &tcov = msp.getCov();
+                tsx = sqrt( std::max( 0.0, (double)tcov(3,3) ) );
+                tsy = sqrt( std::max( 0.0, (double)tcov(4,4) ) );
+            } catch ( ... ) { tsx = tsy = 0.0; }
+            // Floor so the window never collapses below the sTGC's own scale.
+            const double kWinFloor = 0.5;   // cm
+            wSigX  = std::min( thresholdX,      std::max( kWinFloor, mFttWindowNSigma * tsx ) );
+            wSigY  = std::min( thresholdY,      std::max( kWinFloor, mFttWindowNSigma * tsy ) );
+            wSigPX = std::min( thresholdPointX, std::max( kWinFloor, mFttWindowNSigma * tsx ) );
+            wSigPY = std::min( thresholdPointY, std::max( kWinFloor, mFttWindowNSigma * tsy ) );
+        }
+
         // we will find the closest horizontal and vertical strip hits
         // and add them to the found_hits if they pass the threshold
         TLorentzVector lv1, lv2;
@@ -2476,7 +2623,6 @@ class ForwardTrackMaker {
         double horizontalMin_dr = 99;
         double horizontalMin_dp = 99;
         double horizontalMin_dxs = 0, horizontalMin_dys = 0; // signed, for diagnostic histos
-        double horizontalMin_hsx = 0; // matched hit's own along-strip (x) uncertainty
         KiTrack::IHit *horizontalClosest = nullptr;
 
         double verticalMin_dx = 99;
@@ -2484,7 +2630,6 @@ class ForwardTrackMaker {
         double verticalMin_dr = 99;
         double verticalMin_dp = 99;
         double verticalMin_dxs = 0, verticalMin_dys = 0; // signed, for diagnostic histos
-        double verticalMin_hsy = 0; // matched hit's own along-strip (y) uncertainty
         KiTrack::IHit *verticalClosest = nullptr;
 
         // An FTT SPACE POINT: sigma_x == sigma_y, so it carries no strip
@@ -2495,6 +2640,7 @@ class ForwardTrackMaker {
         double pointMin_dy = 99;
         double pointMin_dr = 99;
         double pointMin_dp = 99;
+        double pointMin_sd = 99;   // 2D distance, the single quantity the ranking uses
         int nEqualCov = 0;
         KiTrack::IHit *pointClosest = nullptr;
 
@@ -2650,7 +2796,13 @@ class ForwardTrackMaker {
             // up to ~0.18 rad since the strip spans ~4 cm in x, so gating on dPhi
             // systematically rejected good H-strip hits (and vice versa for V/dx).
             if ( hsx > hsy ){ // horizontal strip
-                if ( sy < horizontalMin_dy ){
+                // Every acceptance cut is applied to THIS candidate before it is
+                // allowed to win. Testing them after the loop let the best-on-dy hit
+                // win and then fail dR or the off-axis cut, discarding a slightly
+                // worse hit that would have passed both.
+                if ( sy < wSigY && fabs(sr) < thresholdR
+                     && fabs(sxs) < kOffAxisNSigma * hsx
+                     && sy < horizontalMin_dy ){
                     horizontalMin_dp = sp;
                     horizontalClosest = h;
                     horizontalMin_dx = sx;
@@ -2658,10 +2810,12 @@ class ForwardTrackMaker {
                     horizontalMin_dr = sr;
                     horizontalMin_dxs = sxs;
                     horizontalMin_dys = sys;
-                    horizontalMin_hsx = hsx;
                 }
             } else if ( hsy > hsx ){ // vertical strip
-                if ( sx < verticalMin_dx ){
+                // Same as the horizontal branch: gate this candidate, then rank.
+                if ( sx < wSigX && fabs(sr) < thresholdR
+                     && fabs(sys) < kOffAxisNSigma * hsy
+                     && sx < verticalMin_dx ){
                     verticalMin_dp = sp;
                     verticalClosest = h;
                     verticalMin_dx = sx;
@@ -2669,17 +2823,25 @@ class ForwardTrackMaker {
                     verticalMin_dr = sr;
                     verticalMin_dxs = sxs;
                     verticalMin_dys = sys;
-                    verticalMin_hsy = hsy;
                 }
             } else {
-                // Space point: keep the closest in BOTH coordinates.
+                // Space point. Ranking on "sx < min_dx AND sy < min_dy" was
+                // order-dependent: a candidate at (0.1, 2.0) latches both minima and
+                // then blocks a later (0.2, 0.2) that passes both windows, because
+                // 0.2 < 0.1 is false. Gate each candidate on the windows first, then
+                // rank the survivors on ONE scalar -- the 2D distance -- so the
+                // outcome no longer depends on the order the hits arrive in.
                 nEqualCov++;
-                if ( sx < pointMin_dx && sy < pointMin_dy ) {
-                    pointMin_dp = sp;
-                    pointClosest = h;
-                    pointMin_dx = sx;
-                    pointMin_dy = sy;
-                    pointMin_dr = sr;
+                if ( sx < wSigPX && sy < wSigPY ) {
+                    double sd = sqrt( sx*sx + sy*sy );
+                    if ( sd < pointMin_sd ) {
+                        pointMin_sd = sd;
+                        pointMin_dp = sp;
+                        pointClosest = h;
+                        pointMin_dx = sx;
+                        pointMin_dy = sy;
+                        pointMin_dr = sr;
+                    }
                 }
             }
 
@@ -2717,8 +2879,7 @@ class ForwardTrackMaker {
         // classification, just never used for gating) instead -- a hit's own sigma
         // is the physically correct scale for "how far off-axis is still plausible
         // for this strip", unlike a fixed global angular or radial constant.
-        if ( horizontalMin_dy < thresholdY && fabs(horizontalMin_dr) < thresholdR
-             && fabs(horizontalMin_dxs) < kOffAxisNSigma * horizontalMin_hsx ) {
+        if ( horizontalClosest ) {
             found_hits.push_back(horizontalClosest);
             LOG_DEBUG << "Adding horizontal strip hit with dPhi = " << horizontalMin_dp << ", dR = " << horizontalMin_dr << ", dx = " << horizontalMin_dx << ", dy = " << horizontalMin_dy << endm;
             if (fwdDiagFill()) hBlindDxMatched_H[disk]->Fill(horizontalMin_dxs);
@@ -2728,8 +2889,7 @@ class ForwardTrackMaker {
         }
 
         // check threshold and add the closest vertical strip hit
-        if ( verticalMin_dx < thresholdX && fabs(verticalMin_dr) < thresholdR
-             && fabs(verticalMin_dys) < kOffAxisNSigma * verticalMin_hsy ) {
+        if ( verticalClosest ) {
             found_hits.push_back(verticalClosest);
             LOG_DEBUG << "Adding vertical strip hit with dPhi = " << verticalMin_dp << ", dR = " << verticalMin_dr << ", dx = " << verticalMin_dx << ", dy = " << verticalMin_dy << endm;
             if (fwdDiagFill()) hBlindDxMatched_V[disk]->Fill(verticalMin_dxs);
@@ -2739,8 +2899,9 @@ class ForwardTrackMaker {
         }
 
         // A space point has no unconstrained direction, so it is gated on both
-        // coordinates with a tighter window than either strip gets.
-        if ( pointClosest && pointMin_dx < thresholdPointX && pointMin_dy < thresholdPointY ) {
+        // coordinates with a tighter window than either strip gets -- applied in the
+        // loop above, so reaching here already means it passed.
+        if ( pointClosest ) {
             found_hits.push_back(pointClosest);
             LOG_DEBUG << "Adding FTT space point with dPhi = " << pointMin_dp << ", dR = " << pointMin_dr
                       << ", dx = " << pointMin_dx << ", dy = " << pointMin_dy << endm;
@@ -2898,7 +3059,10 @@ class ForwardTrackMaker {
     bool mDoTrackFitting = true;
     bool mSaveCriteriaValues = false;
     enum SeedSource { kFstSeed = 0, kFttSeed, kSimSeed, kSeqSeed };
-    int mSeedSource = 1; // 0 = FST, 1 = FTT, 2 = FST+FTT simultaneous, 3 = FST+FTT sequential
+    // Always overwritten in doTrackFinding() from TrackFinder:source, whose default
+    // is "fst".  The initialiser used to be 1 (= kFttSeed), i.e. the opposite of the
+    // real default, which is misleading to anyone reading this for the default.
+    int mSeedSource = kFstSeed;
 
     // Debug diagnostic (2026-07-17): FTT-blind residual histograms. "Blind proj" is
     // the msp used by findFttStripsNearProjectedState -- i.e. the FST+vertex-only
@@ -2941,6 +3105,9 @@ class ForwardTrackMaker {
     }
 
     int  mFttDiagType = -1;   // see fwdDiagFill() above
+    bool   mFttGuardDiag = false;  // log pT/sigU/sigV at the addFttHits guard
+    double mFttSigUMax   = -1.0;   // cm; >0 replaces the pT proxy with a sigma gate
+    double mFttWindowNSigma = -1.0; // >0 scales the FTT measured-coordinate window
     bool mFttNoAdd    = false;
     bool mFstNoAdd    = false;   // see the fstNoAdd note at the top of this file
     static constexpr double kFstBlindDphi = 0.7;   // rad, 40 deg: wider than the

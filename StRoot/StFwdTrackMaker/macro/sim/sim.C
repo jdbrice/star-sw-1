@@ -73,6 +73,23 @@ bool UseSpacePoints = true;
 // anything else set the key first.
 bool UseWarmStartRefit = true;
 
+// addFttHits guard, see FwdTracker.h.  The historical guard refuses any track
+// whose fit reports pT < 0.05, which an FST-only fit NEVER exceeds -- measured
+// 2026-12-21, 3688 firings in 100 J/psi events -- so the FTT is never reached
+// and the momentum can never recover.  FttGuardDiag logs pT/sigU/sigV at the
+// guard without changing behaviour; FttSigUMax > 0 replaces the pT proxy with a
+// cut on the projected state's positional sigma, which is what Issue #2 was
+// about.  Both off by default, so an unchanged run is byte-comparable.
+bool   FttGuardDiag = false;
+double FttSigUMax   = -1.0;
+
+// FTT search window.  thresholdX/Y in findFttStripsNearProjectedState are fixed
+// at 7.5 cm however good the projection is, so a state with sigma_u ~ 1 cm --
+// which is what most ACCEPTED states are -- takes its nearest neighbour out to
+// 7 sigma.  >0 scales the measured-coordinate window by this many sigma of the
+// projected state, CLAMPED at the existing thresholds so it can only tighten.
+double FttWindowNSigma = -1.0;
+
 // FTT time cut, and it MUST NOT be left at the StFttClusterMaker default in
 // simulation.  MEASURED 2026-12-08: at kSimSlow the chain made 25-35 StFttRawHit
 // per event and then ZERO clusters and ZERO points, in all 20 events of the
@@ -845,6 +862,13 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
             outBase.ReplaceAll( ".fzd", "" );
             fwdTrack->setOutputFilename( TString::Format( "%s.output.root", outBase.Data() ).Data() );
 
+            // Seeding, stated explicitly.  It used to be left to the code default
+            // ("fst" in doTrackFinding), which is the same thing -- but the real-data
+            // path (fwd_afterburner_db.C) calls setSeedFindingWithFst() outright, and
+            // two paths that must agree should not agree only by both happening to
+            // take an unstated default.
+            fwdTrack->setSeedFindingWithFst();
+
             // Fitter
             fwdTrack->setFitDebugLvl( 0 );
             fwdTrack->setFitMinIterations( 10 );
@@ -878,7 +902,23 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
             // otherwise not say which arm ran.
             cout << "sim.C: warm-start refit is " << ( UseWarmStartRefit ? "ON" : "OFF" )
                  << " (TrackFitter:refit = " << ( UseWarmStartRefit ? 1 : 0 ) << ")" << endl;
-            fwdTrack->setConfigKeyValue( "TrackFitter:refit", UseWarmStartRefit );
+                        fwdTrack->setConfigKeyValue( "TrackFitter:refit", UseWarmStartRefit );
+
+            // Only set when asked, so an unchanged run writes nothing new.
+            if ( FttGuardDiag ) {
+                cout << "sim.C: addFttHits guard diagnostics ON" << endl;
+                fwdTrack->setConfigKeyValue( "TrackFitter:fttGuardDiag", 1 );
+            }
+            if ( FttSigUMax > 0 ) {
+                cout << "sim.C: addFttHits sigma gate ON, fttSigUMax = "
+                     << FttSigUMax << " cm (pT proxy bypassed)" << endl;
+                fwdTrack->setConfigKeyValue( "TrackFitter:fttSigUMax", FttSigUMax );
+            }
+            if ( FttWindowNSigma > 0 ) {
+                cout << "sim.C: FTT search window sigma-scaled at "
+                     << FttWindowNSigma << " sigma (clamped at the fixed thresholds)" << endl;
+                fwdTrack->setConfigKeyValue( "TrackFitter:fttWindowNSigma", FttWindowNSigma );
+            }
 
             // The measurement type.  Only set when false, so an unchanged run
             // writes nothing new into the config and stays byte-comparable with

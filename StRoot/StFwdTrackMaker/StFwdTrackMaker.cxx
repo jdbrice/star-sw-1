@@ -214,7 +214,6 @@ StFwdTrackMaker::StFwdTrackMaker() : StMaker("fwdTrack"), mEventVertex(0,0,0), m
     
     SetAttr("useFtt",1);                 // Default Ftt on
     SetAttr("useFst",1);                 // Default Fst on
-    SetAttr("useFcs",1);                 // Default Fcs on
     SetAttr("useEpd",1);                 // Default Epd on
     SetAttr("config", "config.xml");     // Default configuration file (user may override before Init())
     SetAttr("fillEvent",1); // fill StEvent
@@ -630,6 +629,30 @@ int StFwdTrackMaker::Make() {
     StEvent *stEvent = static_cast<StEvent *>(GetInputDS("StEvent"));
     if (!stEvent) return kStOk;
 
+    // TRUTH DUMP for the FTT purity study (TrackFitter:fttGuardDiag).
+    // StFttPointMaker never calls StFttPoint::setIdTruth, so FwdHit::_tid is 0
+    // for every FTT hit on the StEvent path and an id-based purity measurement
+    // is vacuous. Dump the geant crossings instead and settle it by distance:
+    // one line per g2t sTGC hit, paired with the fttPurity lines that follow by
+    // log order. Costs nothing unless the knob is on.
+    static int fwdDiagEvent = 0;
+    ++fwdDiagEvent;
+    if ( mFwdConfig.get<bool>( "TrackFitter:fttGuardDiag", false ) ) {
+        St_g2t_fts_hit *g2tFtt = (St_g2t_fts_hit *)GetDataSet("geant/g2t_stg_hit");
+        const int nTruth = g2tFtt ? g2tFtt->GetNRows() : 0;
+        LOG_WARN << "fttTruth ev=" << fwdDiagEvent << " n=" << nTruth << endm;
+        for ( int i = 0; i < nTruth; i++ ) {
+            g2t_fts_hit_st *git = (g2t_fts_hit_st *)g2tFtt->At(i);
+            if ( !git ) continue;
+            LOG_WARN << "fttTruthHit ev=" << fwdDiagEvent
+                     << " tid=" << git->track_p
+                     << " vol=" << git->volume_id
+                     << " x=" << git->x[0]
+                     << " y=" << git->x[1]
+                     << " z=" << git->x[2] << endm;
+        }
+    }
+
     
 
     /**********************************************************************/
@@ -699,8 +722,10 @@ int StFwdTrackMaker::Make() {
     }
 
     /**********************************************************************/
-    // Load FCS
-    LOG_DEBUG << ">>StFwdTrackMaker::loadFcsHits" << endm;
+    // Load EPD.  There is no FCS load here and no useFcs attribute: this maker
+    // never loads FCS hits -- FCS cluster matching lives in its own maker -- and
+    // the attribute had no IAttr() reader anywhere in the tree, so setting it did
+    // nothing while reading like a working switch.
     if ( IAttr("useEpd") ) {
         LOG_DEBUG << ">>StFwdTrackMaker::loadEpdHits" << endm;
         int epdCount = mFwdHitLoader.loadEpdHits( mcTrackMap, epdHitMap, mFcsDb );
@@ -1041,8 +1066,11 @@ void StFwdTrackMaker::FillEvent() {
     // the forward vertices below are APPENDED to whatever that collection already
     // holds -- the TPC vertices, in an afterburner chain. The tracker cannot know
     // that offset, so it stores a position within its own vertex list and the
-    // translation happens here. Only the two vertex-constrained types carry a real
-    // index; kGlobal, kBeamlineConstrained and kPrimaryVertexConstrained use 0 by
+    // translation happens here. Three types carry a real index: the two
+    // vertex-constrained ones, plus kFCSConstrained, which is built from a
+    // kBLCVertexConstrained track and has its DCA taken against that same BLC
+    // vertex -- so it must point at the same StEvent vertex, not at index 0.
+    // kGlobal, kBeamlineConstrained and kPrimaryVertexConstrained use 0 by
     // convention and must not be shifted.
     const size_t nFwdVertices   = mForwardTracker->getVertices().size();
     const size_t vtxIndexOffset = stEvent->numberOfPrimaryVertices();
@@ -1061,7 +1089,8 @@ void StFwdTrackMaker::FillEvent() {
             size_t stEventVtxIndex = fwdTrack->vertexIndex();
             if ( gtr.mTrackType == StFwdTrack::kForwardVertexConstrained )
                 stEventVtxIndex = vtxIndexOffset + gtr.mVertexIndex;
-            else if ( gtr.mTrackType == StFwdTrack::kBLCVertexConstrained )
+            else if ( gtr.mTrackType == StFwdTrack::kBLCVertexConstrained ||
+                      gtr.mTrackType == StFwdTrack::kFCSConstrained )
                 stEventVtxIndex = blcVtxIndex;
 
             if ( stEventVtxIndex > 31 ) {
