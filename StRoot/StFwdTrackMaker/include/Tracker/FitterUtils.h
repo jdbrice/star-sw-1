@@ -104,33 +104,37 @@ class ConstFitSeeder : public FitSeedMaker {
 };
 class GenericFitSeeder : public FitSeedMaker {
     bool isValid = false;
-    // +1 or -1, never 0: the sign the measured bend is multiplied by. Defaults to
-    // the real field map, which is what every seed assumed before the two call
-    // sites started declaring their own configuration.
+    // +1 or -1, never 0: the sign the measured bend is multiplied by. There is no
+    // default -- a seeder cannot be built without saying what field it is seeding
+    // in, because a seeder that guesses is how the charge came out wrong before.
     int mFieldPolarity;
     double mMinSeedPt = kMinSeedPt;
     public:
-        GenericFitSeeder() : mFieldPolarity( fieldPolarity( false ) ) {}
+        explicit GenericFitSeeder( bool zeroB ) : mFieldPolarity( fieldPolarity( zeroB ) ) {}
         virtual ~GenericFitSeeder() {}
 
         // ONE place that maps a field CONFIGURATION to the polarity the seed charge
         // has to assume, so the seeder and the fitter cannot disagree. TrackFitter
         // builds its field two ways (TrackFitter.h): zeroB is no field at all,
         // which has no polarity, so the geometric bend is left alone; otherwise
-        // StarFieldAdaptor carries the real signed map and the run's own factor
-        // decides. StarMagField::setConstBz(true) is covered by the second case:
-        // it makes the map return a positive constant, and GetFactor() is then not
-        // the sign of anything the fitter sees -- the one case where this is still
-        // approximate, and it was approximate before too.
+        // the polarity is the sign of the EFFECTIVE field, sampled at the origin
+        // exactly as StarFieldAdaptor does for its own constant-Bz cache.
+        //
+        // Sampled, and not read off GetFactor(), because the factor is the
+        // configuration and not the field: under StarMagField::setConstBz(true)
+        // the map returns a positive constant whatever sign the factor carries, so
+        // a negative factor there gave the seed the opposite charge to the one the
+        // fitter went on to measure. Field() is what the fitter sees, so it is
+        // what the seed is signed by.
         static int fieldPolarity( bool zeroB ) {
             if ( zeroB ) return 1;
             StarMagField *field = StarMagField::Instance();
-            return ( field && field->GetFactor() < 0 ) ? -1 : 1;
+            if ( !field ) return 1;
+            double origin[3] = { 0., 0., 0. };
+            double b[3]      = { 0., 0., 0. };
+            field->Field( origin, b );
+            return ( b[2] < 0 ) ? -1 : 1;
         }
-
-        // Callers that know their field configuration say so; anyone who does not
-        // gets the real map's polarity, which is what the seeder assumed before.
-        void setFieldPolarity( int polarity ) { mFieldPolarity = ( polarity < 0 ) ? -1 : 1; }
 
         // Seed pT floor, settable so the value can be scanned (TrackFitter:minSeedPt).
         // <= 0 restores the old unfloored behaviour exactly, for A/B.

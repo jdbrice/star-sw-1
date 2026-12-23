@@ -1655,9 +1655,7 @@ class ForwardTrackMaker {
             // create a dummy track result to keep the seeds
             for ( auto seed : trackSeeds ){
                 GenfitTrackResult gtr;
-                GenericFitSeeder gfs;
-                gfs.setFieldPolarity( GenericFitSeeder::fieldPolarity(
-                                          mConfig.get<bool>("TrackFitter:zeroB", false) ) );
+                GenericFitSeeder gfs( mConfig.get<bool>("TrackFitter:zeroB", false) );
                 gfs.setMinSeedPt( mConfig.get<double>( "TrackFitter:minSeedPt",
                                                        GenericFitSeeder::kMinSeedPt ) );
                 TVector3 pos = TVector3( 0, 0, 0);

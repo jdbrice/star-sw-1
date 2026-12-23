@@ -845,9 +845,7 @@ class TrackFitter {
 
         mCurrentTrackSeed = trackSeed;
         // setup the track fit seed parameters
-        GenericFitSeeder gfs;
-        gfs.setFieldPolarity( GenericFitSeeder::fieldPolarity(
-                                  mConfig.get<bool>("TrackFitter:zeroB", false) ) );
+        GenericFitSeeder gfs( mConfig.get<bool>("TrackFitter:zeroB", false) );
         // Seed pT floor; see GenericFitSeeder::kMinSeedPt for why there is one.
         gfs.setMinSeedPt( mConfig.get<double>( "TrackFitter:minSeedPt",
                                                GenericFitSeeder::kMinSeedPt ) );
