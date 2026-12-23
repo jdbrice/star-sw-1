@@ -7,6 +7,7 @@
 #include "StEvent/StFstHit.h"
 #include "StEvent/StFstHitCollection.h"
 #include "StEvent/StFstConsts.h"
+#include "StFstDbMaker/StFstDb.h"
 #include "StEvent/StRnDHitCollection.h"
 
 #include "tables/St_g2t_fts_hit_Table.h"
@@ -487,13 +488,27 @@ void StFstFastSimMaker::FillSilicon(StEvent *event) {
 					}
 				}
 
-			// AHHH the disk is ignored and the wedge is used as 0 - 36
-			// NOTE: disk/wedge/sensor are set in the strip block above, from
-			// the RECONSTRUCTION's wedge numbering. The GEANT wedge
-			// (hits[i]->ladder()) is a different numbering and must not be
-			// written here, or the label and the strip index disagree.
-			if (fHit->getMeanPhiStrip() < 0)
-				fHit->setDiskWedgeSensor(iDisk, iDisk * kFstNumWedgePerDisk + hits[i]->ladder(), hits[i]->wafer());
+			// Fallback for a hit the strip block above could not place.
+			// disk/wedge/sensor must still come out in the RECONSTRUCTION's
+			// numbering, and ladder()/wafer() carry the GEANT volume_id digits,
+			// which are not it: the wedge digit is the phi sector plus one.
+			// So rebuild the id from the digits the hit was given and hand it
+			// to the one decoder, StFstDb's, rather than writing the raw digit
+			// and having the label disagree with the strip index.
+			if (fHit->getMeanPhiStrip() < 0) {
+				const int volIdMC     = 1000 * hits[i]->layer()
+				                      +   10 * hits[i]->ladder()
+				                      +        hits[i]->wafer();
+				const int wedgeFromId  = StFstDb::getWedgeFromG2TVolumeId(volIdMC);
+				const int sensorFromId = StFstDb::getSensorFromG2TVolumeId(volIdMC);
+
+				if (wedgeFromId > 0 && sensorFromId >= 0) {
+					fHit->setDiskWedgeSensor(iDisk, wedgeFromId, sensorFromId);
+				} else {
+					LOG_WARN << "StFstFastSimMaker: volume_id " << volIdMC
+					         << " does not decode; hit left unlabelled" << endm;
+				}
+			}
 			LOG_DEBUG << Form("Adding hit to StFstHitCollection: %d %d %d %f %f %f", fHit->getDisk(), fHit->getWedge(), fHit->getSensor(), hits[i]->position().x(), hits[i]->position().y(), hits[i]->position().z()) << endm;
 			bool added = event->fstHitCollection()->addHit(fHit);
 			LOG_DEBUG << "ST hit added? " << added << endm;

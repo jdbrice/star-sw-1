@@ -1444,21 +1444,22 @@ c          write (*,*) csys, volume_id
 !//______________________________________________________________________________________      
     Integer function g2t_fst_volume_id ( numbv )
       Integer, intent(in) :: numbv(15)
-      Integer             :: disk, wedge, sensor, sector, kslot
+      Integer             :: disk, wedge, sensor, sector, kslot, nlev
       Integer,parameter   :: mapping(3) = (/ 2, 3, 1 /)
-
-      Structure  FSTG { Version }
-      Integer    ifst
+      Logical    warned /.false./
 
       Integer          Iprin,Nvb
       Character(len=4)              cs,cd
       COMMON /AGCHITV/ Iprin,Nvb(8),cs,cd
 
-      USE  /DETM/FSTM/FSTG  stat=ifst
-
       disk   = 0
       wedge  = 0
       sensor = 0
+
+! How many volume levels NUMBV actually carries.  Same quantity as the "nv" at
+! the top of g2t_volume_id, and the thing that tells the two FSTM layouts apart
+! without asking either of them what version it thinks it is.
+      nlev = nvb(1)
 
 ! =============================================================================
 ! FTUS is the sensitive silicon in every FST geometry that is still built, but
@@ -1469,6 +1470,20 @@ c          write (*,*) csys, volume_id
 ! sensor digit (1 inner, 2 and 3 the outer halves, via mapping() below) already
 ! agreed across the two layouts; the wedge was the one that did not.
 !
+! WHICH LAYOUT IS WHICH is decided by the DEPTH of NUMBV, not by a version
+! number.  The flat layout places FTUS straight into FSTM, so NUMBV carries one
+! level; the hierarchical one goes FSTM/FSTD/FSTW/FTUS and carries three.  The
+! test is written so the three-level read can never run on a shorter NUMBV,
+! which is the failure the version test used to allow.
+!
+! It used to test FSTG.version >= 1.2, and that was wrong for FstmGeoSM: the
+! file declares codeversion 1.3 but FILLS FSTG.version with 1 (FstmGeoSM.xml,
+! <Fill name="FSTG">), and the two fields are independent -- FstmGeoM disagrees
+! the other way, codeversion 1.1 against version 1.2.  So every ft* tag
+! (ft2022c, ft2023c, ft2024c, ft2025b, ft2026a -> FSTMv2sm -> FstmGeoSM) read a
+! flat NUMBV with the hierarchical branch.  nvb(1) cannot be filled in wrong by
+! a geometry file.
+!
 ! Safe to change the meaning of the digit because volume_id is NOT stored in the
 ! .fzd -- g2r_get.F:36 recomputes it from NUMBV at reconstruction time, with the
 ! sample's own geometry loaded, so old and new samples both get the branch that
@@ -1477,10 +1492,11 @@ c          write (*,*) csys, volume_id
 ! the hierarchical branch.  Done on geant4star-sl26x-branch in PR #78.
 ! =============================================================================
 
-      IF ( cd=='FTUS' .and. ifst>=0 .and. fstg_version .ge. 1.2 ) then
+      IF ( cd=='FTUS' .and. nlev .ge. 1 .and. nlev .lt. 3 ) then
 
-! FstmGeoM 1.2 / FstmGeoSM 1.3, the misaligned geometries.  FTUS is placed FLAT
-! in FSTM, 108 copies, ncopy = isensor + 3*iwedgem + 36*idisk with isensor 1,2,3,
+! FstmGeoM / FstmGeoSM, the misaligned geometries.  Fewer than three levels in
+! NUMBV, and exactly one in both of them: FTUS is placed FLAT in FSTM, 108
+! copies, ncopy = isensor + 3*iwedgem + 36*idisk with isensor 1,2,3,
 ! and the wedge sits at alphaz = 75 - 30*iwedgem, so sector = 2 - iwedgem.
 ! FstmGeoM.xml:839-905, FstmGeoSM.xml:693-760.
          disk   = ( (numbv(1)-1) / 36 ) + 4
@@ -1489,9 +1505,9 @@ c          write (*,*) csys, volume_id
          sector = mod( 2 - kslot + 12, 12 )
          wedge  = sector + 1
 
-      ELSE IF ( cd=='FTUS' ) then
+      ELSE IF ( cd=='FTUS' .and. nlev .ge. 3 ) then
 
-! FstmGeo 1.0 / FstmGeoS 1.1.  Hierarchical FSTM/FSTD/FSTW/FTUS, so numbv is
+! FstmGeo / FstmGeoS.  Hierarchical FSTM/FSTD/FSTW/FTUS, so numbv is
 ! (FSTD copy, FSTW copy, FTUS copy).  FSTW carries NO ncopy and is placed in two
 ! loops of six --
 !     copies 1-6  at alphaz = 15 + 30*2*iwedge       (even sectors)
@@ -1511,6 +1527,15 @@ c          write (*,*) csys, volume_id
             IF ( disk .eq. 5 ) kslot = kslot + 1
             sector = mod( kslot, 12 )
             wedge  = sector + 1
+         ENDIF
+
+      ELSE IF ( cd=='FTUS' ) then
+
+! nlev < 1.  No layout we build produces this, so say so once and leave the
+! digits at zero rather than reading a NUMBV level that is not there.
+         IF ( .not. warned ) then
+            print *,' G2T_VOL_ID: FTUS with no NUMBV level, nvb(1) =',nlev
+            warned = .true.
          ENDIF
 
       ENDIF
