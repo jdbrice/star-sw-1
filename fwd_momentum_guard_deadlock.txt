@@ -217,3 +217,81 @@ THE ONE NUMBER THAT DECIDES WHAT HAPPENS NEXT:
   calibration/design matter.  If the points deserve ~0.05 mm and something in
   the chain inflates them to 0.2 cm, the reach is 20-60x larger and THAT is the
   bug.  Measure the actual StFttPoint::cov() before anything else.
+
+================================================================================
+2026-12-23 (cont 2) -- MEASURED StFttPoint::cov(), AND TWO CORRECTIONS ABOVE
+================================================================================
+
+Measured with a temporary COVPROBE in StFwdHitLoader (both the FTT point branch
+and the FST StEvent branch), 5 events of the fixed-pT 0.3 electron gun, 66 FTT
+points and 14 FST hits.  Probe REMOVED and the tree rebuilt; git diff clean.
+
+CORRECTION 1 -- THE FST SIGMA ABOVE WAS FROM THE WRONG CALL SITE.
+makeFstCovMat has THREE call sites.  513 and 725 (the GEANT / fast-sim paths)
+take the full-pitch DEFAULTS, which is where dr = 2.875 cm comes from.  Our
+chain (fstSlowSim -> fstCluster -> fstHit -> StEvent) goes through site 608,
+which passes the hit's own positionError() and falls back to pitch/sqrt12 when
+it is unset.  MEASURED: posErrWasZero=1 on all 14 hits, so the fallback fires
+and the values handed to GenFit are
+
+      er   = 0.829941 cm  = kFstStripPitchR   / sqrt12
+      ephi = 0.00118086 rad = kFstStripPitchPhi / sqrt12
+
+So THE /sqrt12 IS ALREADY APPLIED on the path we actually run.  The "missing
+/sqrt12" is real only on the GEANT call sites, and the question of whether
+applying it "goes the wrong way" does not arise for this chain -- there is
+nothing to change here.
+
+CORRECTION 2 -- AND THE SAGITTA TABLE ABOVE USED THE WRONG COORDINATE.
+I compared the sagitta against sigma_r.  Curvature in a solenoid is measured in
+PHI, so the comparison must be against r*ephi.  With ephi = 0.00118 rad that is
+0.118 mm at r=10 and 0.295 mm at r=25 -- not 2.875 cm.  The FST-only line
+therefore reads 0.48 sigma, NOT 0.003 sigma.  Corrected:
+
+  lever arm                              chord    sagitta   vs sigma
+  FST only (z 140-190), sig_phi 0.0177   3.69 cm  0.0085 cm   0.48 x
+  vertex->FTT (z 0-300), FTT fine 0.159 22.16 cm  0.3057 cm   1.92 x
+
+THE FTT COVARIANCE IS CORRECT -- NOT INFLATED, AND NOT A UNIT BUG.
+cov() is filled on 66/66 points (filled=1), so the loader's 0.2 cm fallback
+NEVER fires here.  The diagonals come out EQUAL (cov00 = cov11 = 3.4-5.9), which
+looks alarming and is not: for the diagonal strips StFttClusterPointMaker builds
+a 45-degree-ROTATED covariance,
+      C_diag = (xvar + yvar)/2   on both diagonals
+      C_off  = (xvar - yvar)/2   on both off-diagonals
+so the anisotropy lives ENTIRELY in the off-diagonal, and the eigenvalues are
+C_diag +- C_off = xvar, yvar exactly.  Diagonalising all 66 points:
+
+      DIAGONAL strips (n=33): fine sigma 0.92-2.22 mm (median 1.59 mm)
+                              coarse 0.74-8.50 cm
+      H/V strips      (n=33): fine sigma 0.92-2.67 mm (median 1.59 mm)
+                              coarse 4.64-5.44 cm
+
+The fine eigenvalue sits exactly on the documented cluster-sigma floor,
+pitch/sqrt12 = 3.2/sqrt12 = 0.924 mm.  The mm^2 -> cm^2 conversion is present
+and correct (StFttClusterPointMaker:484, /100 on the matrix and /10 on the
+scalars).  My "if something inflates them 40x, THAT is the bug" conjecture is
+DEAD: nothing inflates them.
+
+SO WHY DOESN'T THE FTT MOVE pT?  It does -- just not enough to see in an A/B.
+In the bending coordinate the FST is ~9x FINER per point than the FTT
+(0.18 mm at r=15 vs 1.59 mm), but the FTT sits on a 6x longer lever and the
+sagitta grows as L^2, so the FTT+vertex configuration wins overall:
+0.48 sigma -> 1.92 sigma, a 4x gain in significance.  That is exactly the
+measured step from type 0 (median -0.98, 3.1% within a factor 1.5, 44% charge)
+to types 4/5 (median -0.70, 22.4%, 57%).  What the earlier sigma-gate A/B asked
+was different: it added MORE FTT hits to tracks that ALREADY had them, i.e. it
+moved ~1.9 sigma to ~2.2 sigma, which is invisible.  Both observations are true
+and consistent.
+
+REACH, recomputed with the MEASURED sigmas (vertex->FTT lever):
+      FTT fine sigma 0.159 cm (median) -> max measurable pT 0.58 GeV
+      FTT fine sigma 0.092 cm (floor)  -> max measurable pT 1.00 GeV
+
+So the headline SURVIVES both corrections: forward pT is measurable only to
+~0.6-1.0 GeV, J/psi daughters at 1-2 GeV sit below 1 sigma, and their charge is
+a coin toss by construction.  What changes is WHERE the limit comes from -- not
+a defective covariance, but the honest resolution of a 3-point FST plus a
+coarse-but-long-lever FTT.  There is no bug here to fix; improving forward
+momentum needs either a finer FTT point or a real vertex constraint, not a
+covariance correction.
