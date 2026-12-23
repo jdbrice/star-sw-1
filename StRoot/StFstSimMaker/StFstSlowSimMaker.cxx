@@ -35,7 +35,8 @@ StFstSlowSimMaker::StFstSlowSimMaker(const char *name)
      mFstDb(0), mFstCollectionPtr(0), fAdc(0), mRndGen(0),
      mDefaultTimeBin(4), mCurrentTimeBinNum(kFstNumTimeBins),
      mHitEff(1.0), mAdcPerGev(0.), mStripSource(kStripFromConsts),
-     mNHitsSeen(0), mNHitsUsed(0), mNHitsBadGeo(0), mNModuleMismatch(0), mNSensorMismatch(0)
+     mNHitsSeen(0), mNHitsUsed(0), mNHitsBadGeo(0), mNModuleMismatch(0), mNSensorMismatch(0),
+     mNOuterHits(0)
 {
    mMappingGeomVec.resize(kFstNumElecIds, -1);
 
@@ -319,9 +320,17 @@ Int_t StFstSlowSimMaker::Make()
    // side of an IDEAL sector boundary from the module it actually crossed,
    // which is exactly what a misalignment table does -- and exactly the case
    // where taking the module from phi instead of volume_id would be wrong.
+   // The denominator is OUTER hits, not all hits: an inner hit has no second
+   // half to be wrong about, so it can never contribute. Reported, because a
+   // bare count cannot be told apart from a plausible one -- the gap is about
+   // two strips of 128, so boundary ambiguity alone should be a few percent of
+   // the outer hits, and anything near half of them is a systematic swap.
    if (mNSensorMismatch > 0)
       LOG_INFO << "StFstSlowSimMaker::Make() - sensor from volume_id disagreed with the "
-               << "phi guess for " << mNSensorMismatch << " hits (volume_id wins)" << endm;
+               << "phi guess for " << mNSensorMismatch << " of " << mNOuterHits
+               << " outer hits ("
+               << (mNOuterHits ? 100.0 * mNSensorMismatch / mNOuterHits : 0.0)
+               << "%, volume_id wins; expect a few % from the gap alone)" << endm;
 
    if (mNModuleMismatch > 0)
       LOG_INFO << "StFstSlowSimMaker::Make() - module from volume_id disagreed with "
@@ -431,6 +440,8 @@ Bool_t StFstSlowSimMaker::getStripsFromConsts(Double_t x, Double_t y, Double_t z
       // Prefer the volume_id digit: the guess is made without the gap term and
       // so is ambiguous for strips right at the inter-sensor gap, which is the
       // one place it matters.
+      mNOuterHits++;
+
       const Int_t sensorFromGuess = (guess < kFstNumPhiSegPerWedge / 2) ? 1 : 2;
       sensor = (sensorIn == 1 || sensorIn == 2) ? sensorIn : sensorFromGuess;
 

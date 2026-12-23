@@ -112,6 +112,7 @@ protected:
    Long64_t  mNHitsSeen, mNHitsUsed, mNHitsBadGeo;
    mutable Long64_t mNModuleMismatch;  //!< volume_id module != phi-derived module; 0 in an ideal geometry
    mutable Long64_t mNSensorMismatch;  //!< volume_id sensor != phi-guessed sensor; 0 in an ideal geometry
+   mutable Long64_t mNOuterHits;       //!< hits on an OUTER sensor -- the denominator mNSensorMismatch is a fraction OF
 
 private:
 
