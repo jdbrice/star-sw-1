@@ -1,0 +1,38 @@
+================================================================================
+PR  --  branch fwd-seed-polarity-effective-field, base main, 1 commit
+TITLE: FWDTRK: sign the seed by the field it is seeded in, and only once
+================================================================================
+
+Follow-up to #119, addressing both non-blocking points from the review there.
+
+**1. Seed polarity from the effective field, not the configuration.**
+`fieldPolarity()` keyed on `StarMagField::GetFactor() < 0`. That is the factor
+that was requested, not the field the fitter integrates. Under
+`setConstBz(true)`, `StarMagField::BField()` returns a hardcoded `B[2] = +5.0`
+and returns *before* the factor is applied at all (StarMagField.cxx:477), so a
+negative factor signed the seed `-1` while the fitter measured a bend in +5.0 kG.
+The polarity is now sampled at the origin through `Field()` itself, exactly as
+`StarFieldAdaptor` already does for its own constant-Bz cache. An ordinary
+negative factor, which `GetFactor()` handled correctly, stays correct.
+
+**2. `zeroB` through the constructor.** Both call sites default-constructed the
+seeder and then overwrote the polarity, computing it twice in the default
+configuration. `GenericFitSeeder` now takes `zeroB`, has no default constructor,
+and `setFieldPolarity()` is removed -- so a seeder cannot be built without
+declaring what field it is seeding in, and the double computation cannot return.
+Both call sites become one line.
+
+**Breaking, narrowly and on purpose:** `GenericFitSeeder gfs;` no longer
+compiles. There is no such caller on main -- the two in `TrackFitter.h` and
+`FwdTracker.h` are the only constructions in the tree, and `setFieldPolarity()`
+had no other caller. A branch that default-constructed one was guessing its
+polarity, so failing at compile time is the point rather than the cost.
+
+Three files, +11/-12. Mechanism, the quoted StarMagField branch and the
+scope-difference note are in the commit message.
+
+--------------------------------------------------------------------------------
+PUSH:
+  cd /star/u/akio/fcstrk13/star-sw
+  git push star fwd-seed-polarity-effective-field
+--------------------------------------------------------------------------------
