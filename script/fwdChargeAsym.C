@@ -1,9 +1,11 @@
 #include <iostream>
 #include "TFile.h"
 #include "TTree.h"
+#include "TChain.h"
 #include "TBranch.h"
 #include "TClonesArray.h"
 #include "TVector3.h"
+#include "TMath.h"
 #include "TString.h"
 #include "TSystem.h"
 #include "TROOT.h"
@@ -46,9 +48,16 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
     // Direct TTree access, same as fwdTruthCmp.C: the muMcTrack/muFwdTrack
     // enums are NOT visible in CINT, and StMuDstMaker is not needed.
 
-    TFile *fIn = new TFile(fname);
-    TTree *tr  = (TTree*)fIn->Get("MuDst");
-    if ( tr == 0 ) { cout << "NO MuDst TREE in " << fname << endl; return; }
+    // TChain so a whole pT point can be measured at once: fname may be a single
+    // file or a wildcard such as ".../pt0.3/mudst/*.MuDst.root".  The campaign
+    // splits each pT across four 500-event jobs, and the asymmetry has to be
+    // computed on the SUM -- per-job tables are each too thin to read.
+    TChain *tr = new TChain("MuDst");
+    int nAdded = tr->Add(fname);
+    if ( nAdded == 0 || tr->GetEntries() == 0 ) {
+        cout << "NO MuDst entries matched " << fname << endl; return;
+    }
+    cout << "chained " << nAdded << " file(s), " << tr->GetEntries() << " entries" << endl;
 
     TClonesArray *fwdTracks = new TClonesArray("StMuFwdTrack");
     tr->GetBranch("FwdTrack")->SetAutoDelete(kFALSE);
@@ -65,6 +74,14 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
     int nMinus[8][4];
     for ( int it = 0; it < 8; it++ )
         for ( int iq = 0; iq < 4; iq++ ){ nPlus[it][iq] = 0; nMinus[it][iq] = 0; }
+
+    // FST wedge-by-wedge: 12 wedges of 30 deg, indexed off the mean FST seed
+    // point's azimuth. Separate from the quadrant split because the wedge and
+    // top/bottom asymmetries have been seen to behave differently by track type.
+    int wPlus[8][12];
+    int wMinus[8][12];
+    for ( int iw0 = 0; iw0 < 8; iw0++ )
+        for ( int iw1 = 0; iw1 < 12; iw1++ ){ wPlus[iw0][iw1] = 0; wMinus[iw0][iw1] = 0; }
 
     int nEvtUsed = 0;
     int nTruthNeg = 0, nTruthPos = 0;
@@ -95,10 +112,13 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
 
             // Mean of the track's own seed points, exactly as the data page does.
             double sx = 0.0, sy = 0.0; int nsp = 0;
+            double fx = 0.0, fy = 0.0; int nfst = 0;
             for ( unsigned int ia = 0; ia < ftk->mFSTPoints.size(); ia++ ){
                 sx += ftk->mFSTPoints[ia].mXYZ.X();
                 sy += ftk->mFSTPoints[ia].mXYZ.Y();
-                nsp++;
+                fx += ftk->mFSTPoints[ia].mXYZ.X();
+                fy += ftk->mFSTPoints[ia].mXYZ.Y();
+                nsp++; nfst++;
             }
             for ( unsigned int ib = 0; ib < ftk->mFTTPoints.size(); ib++ ){
                 sx += ftk->mFTTPoints[ib].mXYZ.X();
@@ -114,6 +134,16 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
 
             if ( (int)ftk->charge() > 0 ) nPlus[ty][iq]++;
             else                          nMinus[ty][iq]++;
+
+            if ( nfst > 0 ){
+                double wphi = TMath::ATan2( fy/nfst, fx/nfst ) * TMath::RadToDeg();
+                if ( wphi < 0 ) wphi += 360.0;
+                int iw = (int)( wphi / 30.0 );
+                if ( iw < 0 )  iw = 0;
+                if ( iw > 11 ) iw = 11;
+                if ( (int)ftk->charge() > 0 ) wPlus[ty][iw]++;
+                else                          wMinus[ty][iw]++;
+            }
         }
     }
 
@@ -124,7 +154,7 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
     cout << "A = (N+ - N-)/(N+ + N-) per quadrant; truth is a single species, so a" << endl;
     cout << "random charge gives A ~ 0 everywhere and a nonzero SWING is the signal." << endl;
     cout << endl;
-    printf(" %-8s %10s %10s %10s %10s   %12s\n","type","A_Ntop","A_Nbot","A_Stop","A_Sbot","N-S swing");
+    printf(" %-8s %10s %10s %10s %10s   %12s  %14s\n","type","A_Ntop","A_Nbot","A_Stop","A_Sbot","N-S swing","top-bot swing");
     for ( int kt = 0; kt < 8; kt++ ){
         int tot = 0;
         for ( int kq = 0; kq < 4; kq++ ) tot += nPlus[kt][kq] + nMinus[kt][kq];
@@ -140,13 +170,45 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
             } else { A[lq] = 0; eA[lq] = 0; }
         }
         // north = quadrants 0,1 ; south = 2,3
-        double aN = 0.5*(A[0] + A[1]);
-        double aS = 0.5*(A[2] + A[3]);
+        // quadrants: 0=Ntop 1=Nbot 2=Stop 3=Sbot
+        double aN = 0.5*(A[0] + A[1]);     // north = 0,1
+        double aS = 0.5*(A[2] + A[3]);     // south = 2,3
         double swing = aS - aN;
         double eSwing = 0.5*sqrt(eA[0]*eA[0]+eA[1]*eA[1]+eA[2]*eA[2]+eA[3]*eA[3]);
-        printf(" %-8s %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f   %+.4f+-%.4f\n",
-               fwdTypeName(kt), A[0],eA[0], A[1],eA[1], A[2],eA[2], A[3],eA[3], swing, eSwing);
+        double aTop = 0.5*(A[0] + A[2]);   // top    = 0,2
+        double aBot = 0.5*(A[1] + A[3]);   // bottom = 1,3
+        double tbSwing  = aTop - aBot;
+        double eTbSwing = eSwing;          // same four terms, same weights
+        printf(" %-8s %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f   %+.4f+-%.4f  %+.4f+-%.4f\n",
+               fwdTypeName(kt), A[0],eA[0], A[1],eA[1], A[2],eA[2], A[3],eA[3],
+               swing, eSwing, tbSwing, eTbSwing);
     }
+    // ---- FST wedge-by-wedge -------------------------------------------------
+    cout << endl;
+    cout << " FST wedge-by-wedge A (12 x 30 deg, from the mean FST seed point):" << endl;
+    printf(" %-8s", "type");
+    for ( int hw = 0; hw < 12; hw++ ) printf(" w%-5d", hw);
+    printf("   %8s\n", "max|A|/sig");
+    for ( int pt2 = 0; pt2 < 8; pt2++ ){
+        int tw = 0;
+        for ( int qw = 0; qw < 12; qw++ ) tw += wPlus[pt2][qw] + wMinus[pt2][qw];
+        if ( tw == 0 ) continue;
+        printf(" %-8s", fwdTypeName(pt2));
+        double worst = 0.0;
+        for ( int rw = 0; rw < 12; rw++ ){
+            int np2 = wPlus[pt2][rw], nm2 = wMinus[pt2][rw];
+            int ns2 = np2 + nm2;
+            if ( ns2 > 0 ){
+                double a2 = (double)(np2 - nm2)/(double)ns2;
+                double f2 = (double)np2/(double)ns2;
+                double e2 = 2.0*sqrt( f2*(1.0-f2)/(double)ns2 );
+                printf(" %+5.2f ", a2);
+                if ( e2 > 0 && fabs(a2)/e2 > worst ) worst = fabs(a2)/e2;
+            } else printf("   .   ");
+        }
+        printf("   %6.1f\n", worst);
+    }
+
     cout << endl;
     cout << " raw counts (q+ / q-) per quadrant:" << endl;
     for ( int mt = 0; mt < 8; mt++ ){

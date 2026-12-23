@@ -270,3 +270,55 @@ WHAT IS AND IS NOT ESTABLISHED
     that would is the same measurement with misalignment and Xihe's alignment.
   Also still open: the gun is single-species at fixed pT, the data a full
     physics mix, so a composition-driven asymmetry remains untested.
+
+================================================================================
+TOP/BOTTOM AND WEDGE-BY-WEDGE, pT 0.3, 2000 events (akio: the swing is only one
+of the asymmetries we have seen; FST wedge-by-wedge and top/bottom differ by
+track type, so a N-S null does not cover them)
+================================================================================
+
+TOP-BOTTOM swing = <A>top - <A>bot, from the same four quadrants:
+  Global   -0.0280 +- 0.0451    0.6 sigma
+  BLC      +0.0050 +- 0.0450    0.1 sigma
+  Primary  +0.0045 +- 0.0447    0.1 sigma
+  BLCVtx   +0.0632 +- 0.0447    1.4 sigma
+  FCSTRK   -0.0227 +- 0.0760    0.3 sigma
+  FwdVtx   +0.7858 +- 0.1650    4.8 sigma     <-- the one exception
+So the FOUR high-statistics types show no top/bottom asymmetry either, which
+extends the N-S null rather than contradicting it.
+
+THE FwdVtx EXCEPTION, stated with its caveats.
+Its quadrants are Ntop +0.250, Nbot -0.286, Stop +0.647, Sbot -0.389 -- top
+positive, bottom negative, a clean split, raw counts Ntop 20/12, Nbot 15/27,
+Stop 14/3, Sbot 11/25.  It survives a look-elsewhere penalty over the 12 swings
+examined (p = 1.9e-6, x12 -> 2.3e-5, ~4.2 sigma equivalent).  BUT FwdVtx is the
+RAVE forward-vertex type, which is already on record as pathological: ~0.03
+vertices per event and EVERY vertex with nTrk = 1.  127 tracks in 2000 events.
+So the honest reading is that this is a property of a broken track type, not
+evidence of a detector-level charge asymmetry -- and it is MC, where no
+misalignment exists to produce one.  Worth understanding; not worth reporting as
+a charge-asymmetry observation.
+
+FST WEDGE-BY-WEDGE A (12 x 30 deg, from the mean FST seed point):
+ type     w0     w1     w2     w3     w4     w5     w6     w7     w8     w9     w10    w11   max|A|/sig
+ Global  -0.04  +0.15  -0.06  -0.16  -0.04  +0.12  +0.19  -0.11  +0.03  +0.05  +0.11  -0.15     2.4
+ BLC     -0.05  -0.05  +0.04  -0.16  +0.03  +0.05  +0.02  -0.06  +0.03  +0.03  +0.01  -0.19     2.4
+ Primary -0.17  -0.07  -0.19  -0.24  -0.14  +0.03  -0.22  -0.10  -0.17  +0.03  -0.08  -0.28     3.6
+ FwdVtx  +0.00  +0.67  +1.00  +0.80  +0.11  -0.08  -0.09  -0.40  -0.60  +0.00  -0.60  -0.73     4.2
+ BLCVtx  -0.06  -0.09  -0.16  -0.05  -0.18  +0.03  -0.20  -0.09  -0.26  -0.03  -0.07  -0.24     3.5
+ FCSTRK  -0.14  -0.22  -0.33  +0.50  -0.19  +0.01  -0.14  -0.18  -0.57  +0.85  -0.03  +0.00     5.7
+
+72 cells were examined (6 types x 12 wedges), so the penalty is large:
+  BLCVtx max 3.5 sigma -> p 4.7e-4, x72 = 0.033       NOT significant
+  Primary max 3.6, Global/BLC 2.4                      NOT significant
+  FCSTRK max 5.7 sigma -> p 1.2e-8, x72 = 8.6e-7       survives
+  FwdVtx max 4.2                                        same broken type as above
+FCSTRK's w9 = +0.85 and w8 = -0.57 on ~56 tracks/wedge is the only wedge
+structure that survives the trials penalty.  FCSTRK is the FCS-constrained type,
+so an FCS acceptance or matching effect is the first thing to check before
+anything is claimed; it is NOT yet a charge-asymmetry result.
+
+NET: for the four track types that carry real statistics, MC shows no N-S
+asymmetry, no top/bottom asymmetry, and no wedge structure that survives the
+look-elsewhere penalty.  The two exceptions both sit in track types with known
+problems (FwdVtx RAVE) or an obvious alternative explanation (FCSTRK acceptance).
