@@ -216,3 +216,57 @@ Three further caveats that bound this result:
     N/S labels were swapped.
   - FwdVtx (type 3) has only ~40 tracks in 2000 events and its +-0.165 error
     makes it uninformative either way.
+
+================================================================================
+FULL CAMPAIGN RESULT, all 10 jobs, 5000 events (2026-12-23)
+================================================================================
+
+(A) THE pT SCAN CONFIRMS THE SAGITTA REACH ARGUMENT, QUANTITATIVELY.
+Charge-correct fraction (truth is q- on every track, so 50% = coin toss):
+
+ type       pT 0.3        pT 1          pT 2
+ Global    49.6+-1.1     48.8+-1.1     49.1+-1.6
+ BLC       51.3+-1.1     49.9+-1.1     49.6+-1.6
+ Primary   56.7+-1.1     50.3+-1.1     50.5+-1.6
+ BLCVtx    55.9+-1.1     49.1+-1.1     50.1+-1.6
+ FCSTRK    55.6+-1.9     49.1+-1.9     47.6+-2.8
+
+At pT 0.3 the vertex-constrained types sit 5-6 sigma above chance (Primary
++6.1, BLCVtx +5.4, FCSTRK +2.9).  At pT 1 and pT 2 every type collapses onto
+50.0 -- a pure coin toss.  The median residual degrades in step:
+     BLCVtx  -0.677 -> -0.911 -> -0.950      |res|<0.5  18.8% -> 7.3% -> 6.6%
+     FCSTRK  -0.640 -> -0.898 -> -0.937                 23.0% -> 8.7% -> 7.3%
+This was a PRE-SPECIFIED, falsifiable prediction from the sagitta calculation
+(reach 0.58-1.0 GeV), and it holds: forward charge information exists below
+~0.5 GeV and is GONE by 1 GeV.  So "J/psi daughters at 1-2 GeV have random
+charge by construction" is now MEASURED, not inferred.
+Note Global never beats chance even at pT 0.3 (49.6%), exactly as the FST-only
+0.48-sigma line predicted.
+
+(B) NO POSITION-DEPENDENT ASYMMETRY AT ANY pT.
+ N-S swing:        pT 0.3            pT 1              pT 2
+ Global      +0.0052+-0.0451   -0.0055+-0.0445   +0.0111+-0.0637
+ BLC         -0.0229+-0.0450   +0.0251+-0.0445   +0.0719+-0.0637
+ Primary     +0.0139+-0.0447   +0.0492+-0.0445   -0.0454+-0.0637
+ BLCVtx      +0.0204+-0.0447   +0.0653+-0.0445   -0.0563+-0.0637
+ FCSTRK      +0.0755+-0.0760   +0.1299+-0.0765   -0.2007+-0.1121
+Largest excursions are FCSTRK at 1.7 sigma (pT 1) and 1.8 sigma (pT 2), with
+OPPOSITE signs -- noise.  Data is +0.33..+0.40 on BLC/Primary/BLCVtx.
+
+AND A LOGICAL LIMIT ON (B) THAT MUST BE STATED WITH IT:
+the asymmetry test only means anything where the charge is measured at all.
+At pT 1 and 2 the charge is a coin toss, so A is ~0 in every quadrant TRIVIALLY
+and those two rows cannot test anything.  pT 0.3 is the only point carrying real
+charge information (56%), and that is where the swing is measured to be zero at
++-0.045.  So the honest statement is: "at the one pT where MC can measure charge
+at all, it shows no position dependence, while data shows +0.33..+0.40."
+
+WHAT IS AND IS NOT ESTABLISHED
+  Established: the reach argument (A) -- predicted, then confirmed on an
+    independent axis.  And MC-with-ideal-geometry has no N-S swing (B).
+  NOT established: that the data swing has an alignment origin.  This MC cannot
+    show a misalignment effect because it has none, so (B) is CONSISTENT with an
+    alignment/timing/dead-channel cause but does not demonstrate it.  The test
+    that would is the same measurement with misalignment and Xihe's alignment.
+  Also still open: the gun is single-species at fixed pT, the data a full
+    physics mix, so a composition-driven asymmetry remains untested.

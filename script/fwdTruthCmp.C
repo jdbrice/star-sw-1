@@ -29,9 +29,13 @@ void fwdTruthCmp( TString df = "sim.MuDst.root", TString tag = "arm" ){
     // own it dlopens with undefined StFttDb::X_shift_QuadC, because the chain
     // normally loads libStFttDbMaker first. Nothing here needs it.
 
-    TFile *fIn = new TFile(df);
-    TTree *tr  = (TTree*)fIn->Get("MuDst");
-    if ( tr == 0 ) { cout << "NO MuDst TREE in " << df << endl; return; }
+    // TChain so a whole pT point (4 x 500-event jobs) is measured at once; df
+    // may be one file or a wildcard.
+    TChain *tr = new TChain("MuDst");
+    int nAdded = tr->Add(df);
+    if ( nAdded == 0 || tr->GetEntries() == 0 ) {
+        cout << "NO MuDst entries matched " << df << endl; return; }
+    cout << "chained " << nAdded << " file(s), " << tr->GetEntries() << " entries" << endl;
 
     TClonesArray *fwdTracks = new TClonesArray("StMuFwdTrack");
     tr->GetBranch("FwdTrack")->SetAutoDelete(kFALSE);
