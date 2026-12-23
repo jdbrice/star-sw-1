@@ -15,6 +15,7 @@
 #include "TF1.h"
 #include "TRandom3.h"
 #include "TMath.h"
+#include "TGeoMatrix.h"
 
 #include "tables/St_g2t_fts_hit_Table.h"
 #include "tables/St_g2t_track_Table.h"
@@ -353,6 +354,17 @@ Int_t StFstSlowSimMaker::Make()
  * duplication argument for doing the strip lookup from TGeo instead.
  */
 //____________________________________________________________________________
+// Fold a degree value onto (-180, 180]. sensorShape() states its azimuthal
+// limits on a 360-centred branch (the wedge bisector at 360), and ATan2 returns
+// (-pi, pi]; this puts the two on the same branch before they are differenced.
+static inline Double_t fstFoldDeg(Double_t d)
+{
+   while (d >   180.0) d -= 360.0;
+   while (d <= -180.0) d += 360.0;
+   return d;
+}
+
+//______________________________________________________________________________
 Bool_t StFstSlowSimMaker::getStripsFromConsts(Double_t x, Double_t y, Double_t z,
                                               Int_t disk, Int_t moduleIn, Int_t sensorIn,
                                               Int_t &wedge, Int_t &sensor,
@@ -394,69 +406,98 @@ Bool_t StFstSlowSimMaker::getStripsFromConsts(Double_t x, Double_t y, Double_t z
 
    wedge = moduleIdx + (disk - 1) * 12;
 
-   // ---- phi strip ----------------------------------------------------------
-   const Double_t pitch = kFstStripPitchPhi;
-   const Double_t sgn   = kFstzFilp[disk - 1] * kFstzDirct[moduleIdx - 1];
+   // ---- which half, and which strip: from the sensor's OWN local frame -----
+   //
+   // Inside a wedge the geometry is FIXED. The inner sensor spans the wedge;
+   // the two outer halves sit half a gap either side of the bisector and run
+   // outward; and a 1 degree gap is 1 degree, never minus 1. The mounting flip
+   // belongs to the PLACEMENT, applied once, which is what
+   // StFstDb::sensorPlacement() carries:
+   //
+   //      global = Rz(azimuth) * Rx(flip) * local + T(0,0,z)
+   //
+   // with the flip from wedgeOrientation(). So transform the hit into the
+   // sensor's own frame and read the half and the strip off the fixed local
+   // limits sensorShape() owns.
+   //
+   // This replaces a THIRD formulation of the strip-to-phi relation -- rebuilt
+   // here from kFstphiStart/kFstphiStop, an sgn = kFstzFilp*kFstzDirct, a
+   // disk==2 branch, and a gap term whose SIGN depended on the very answer
+   // being searched for. That circularity is why the outer half was ambiguous
+   // enough to want the volume_id digit as a tie-break; in the local frame the
+   // gap is present, so there is nothing left to break a tie about and the
+   // digit goes back to being a pure cross-check.
+   //
+   // The rotation is common to all three sensors of a wedge -- AGML gives the
+   // three FTUS copies one wedge_xrot and one wedge_zrot, and only z differs --
+   // so the inner sensor's matrix yields the correct local azimuth for an outer
+   // hit as well.
+   const Bool_t isInner = (rStrip < kFstNumRStripsPerWedge / 2);
 
-   Double_t phiInner = 0., phiOuter = 0.;
+   TGeoHMatrix mSensor = StFstDb::sensorPlacement(disk, wedge, isInner ? 0 : 1);
 
-   if (disk == 1 || disk == 3) {
-      phiInner = kFstphiStart[moduleIdx - 1] * TMath::Pi() / 6.0
-               + 0.5 * kFstzDirct[moduleIdx - 1] * pitch;
-      phiOuter = kFstphiStop[moduleIdx - 1] * TMath::Pi() / 6.0
-               - 0.5 * kFstzDirct[moduleIdx - 1] * pitch;
-   }
-   else {   // disk 2 is mounted the other way round
-      phiInner = kFstphiStop[moduleIdx - 1] * TMath::Pi() / 6.0
-               - 0.5 * kFstzDirct[moduleIdx - 1] * pitch;
-      phiOuter = kFstphiStart[moduleIdx - 1] * TMath::Pi() / 6.0
-               + 0.5 * kFstzDirct[moduleIdx - 1] * pitch;
-   }
+   Double_t globalXYZ[3] = {x, y, z};
+   Double_t localXYZ[3]  = {0., 0., 0.};
 
-   // put phi on the same branch as phiInner/phiOuter before differencing
-   Double_t phiRef = 0.5 * (phiInner + phiOuter);
+   mSensor.MasterToLocal(globalXYZ, localXYZ);
 
-   while (phi - phiRef >  TMath::Pi()) phi -= TMath::TwoPi();
-   while (phi - phiRef < -TMath::Pi()) phi += TMath::TwoPi();
+   // Signed azimuth from the wedge bisector, in degrees to match sensorShape().
+   const Double_t dPhiDeg  = TMath::ATan2(localXYZ[1], localXYZ[0]) * TMath::RadToDeg();
+   const Double_t pitchDeg = kFstStripPitchPhi * TMath::RadToDeg();
 
-   if (rStrip < kFstNumRStripsPerWedge / 2) {
-      // inner sensor: phi = phiInner + sgn*phiStrip*pitch
+   Double_t lo1 = 0., hi1 = 0., lo2 = 0., hi2 = 0., rLo = 0., rHi = 0.;
+
+   if (isInner) {
       sensor = 0;
 
-      const Double_t f = (phi - phiInner) / (sgn * pitch);
+      if (!StFstDb::sensorShape(0, lo1, hi1, rLo, rHi)) return kFALSE;
 
-      phiStrip = (Int_t) TMath::Floor(f + 0.5);
+      lo1 = fstFoldDeg(lo1);                 // -15 deg
+      hi1 = fstFoldDeg(hi1);                 // +15 deg
+
+      phiStrip = (Int_t) TMath::Floor((dPhiDeg - lo1) / pitchDeg);
    }
    else {
-      // outer: phi = phiOuter - sgn*phiStrip*pitch -/+ sgn*0.5*gap
-      // The gap term depends on which outer sensor we are on, and which sensor
-      // we are on depends on phiStrip, so resolve it in two passes. The gap is
-      // ~2 strips wide, so only strips right at the boundary are ambiguous.
-      const Double_t f0 = (phiOuter - phi) / (sgn * pitch);
-
-      Int_t guess = (Int_t) TMath::Floor(f0 + 0.5);
-
-      // sensor 1 <- phiStrip 0-63, sensor 2 <- phiStrip 64-127 (from fstMapping).
-      // Prefer the volume_id digit: the guess is made without the gap term and
-      // so is ambiguous for strips right at the inter-sensor gap, which is the
-      // one place it matters.
       mNOuterHits++;
 
-      const Int_t sensorFromGuess = (guess < kFstNumPhiSegPerWedge / 2) ? 1 : 2;
-      sensor = (sensorIn == 1 || sensorIn == 2) ? sensorIn : sensorFromGuess;
+      if (!StFstDb::sensorShape(1, lo1, hi1, rLo, rHi)) return kFALSE;
+      if (!StFstDb::sensorShape(2, lo2, hi2, rLo, rHi)) return kFALSE;
 
-      if ((sensorIn == 1 || sensorIn == 2) && sensorIn != sensorFromGuess)
+      lo1 = fstFoldDeg(lo1);  hi1 = fstFoldDeg(hi1);   // -15.5 .. -0.5 deg
+      lo2 = fstFoldDeg(lo2);  hi2 = fstFoldDeg(hi2);   //  +0.5 .. +15.5 deg
+
+      // Which half, by CONTAINMENT in the local limits -- no sign convention of
+      // our own. A hit that falls in neither is inside the gap or a rounding
+      // step off an edge; give it the nearer half and let the strip range check
+      // below reject it if it is really outside the silicon.
+      if      (dPhiDeg >= lo1 && dPhiDeg <= hi1) sensor = 1;
+      else if (dPhiDeg >= lo2 && dPhiDeg <= hi2) sensor = 2;
+      else sensor = (TMath::Abs(dPhiDeg - 0.5 * (lo1 + hi1)) <
+                     TMath::Abs(dPhiDeg - 0.5 * (lo2 + hi2))) ? 1 : 2;
+
+      // The volume_id digit is now a CROSS-CHECK, not the answer. It should
+      // agree with the local frame in an ideal geometry; see the header.
+      if ((sensorIn == 1 || sensorIn == 2) && sensorIn != sensor)
          mNSensorMismatch++;
 
-      const Double_t gapTerm = (sensor == 1)
-                             ? -sgn * 0.5 * kFstStripGapPhi
-                             : +sgn * 0.5 * kFstStripGapPhi;
+      // The wedge-level phiStrip runs the OTHER WAY to the local azimuth, and
+      // sensor 1 -- the half BELOW the bisector -- owns 64-127 while sensor 2
+      // owns 0-63. Both facts are MEASURED, not assumed: closing this inverse
+      // against StFstDb::stripPosition() over all 128 candidates gives
+      // phiStrip = 127 - (ascending-from-lo numbering) on every outer hit, with
+      // a sub-pitch residual once the right strip is picked. Hence k counted
+      // DOWN from the sensor's upper limit, and the (2 - sensor) offset.
+      //
+      // generateRawHit() depends on this: geoId carries phiStrip and not the
+      // sensor id, so the half has to be implicit in the strip number.
+      const Double_t hi = (1 == sensor) ? hi1 : hi2;
 
-      const Double_t f = (phiOuter + gapTerm - phi) / (sgn * pitch);
+      const Int_t k = (Int_t) TMath::Floor((hi - dPhiDeg) / pitchDeg);
 
-      phiStrip = (Int_t) TMath::Floor(f + 0.5);
+      if (k < 0 || k >= kFstNumPhiSegPerWedge / 2) return kFALSE;   // in the gap
+
+      phiStrip = k + (2 - sensor) * (kFstNumPhiSegPerWedge / 2);
    }
-
    if (phiStrip < 0 || phiStrip >= kFstNumPhiSegPerWedge) return kFALSE;
 
    return kTRUE;
