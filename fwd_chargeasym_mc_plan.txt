@@ -67,3 +67,57 @@ WHY THIS IS WORTH DOING NOW (from 2026-12-23's measurements)
   sign is NOT inverted (44-58% on a pure e- sample is random, not anti-
   correlated), and StFttPoint::cov() is correct.  So the asymmetry is the
   remaining live lead.
+
+================================================================================
+THE CAMPAIGN IS PREPARED (2026-12-23).  AKIO RUNS condor_submit.
+================================================================================
+
+    condor_submit condor/submit_chargeasym_20261223.txt
+
+10 jobs, 5000 events total, output under
+/gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt{0.3,1,2}/{fzd,mudst,log}
+(log/ directories already created -- condor HOLDS a job whose Log path does not
+exist at submit time).
+
+    pT 0.3 : runs 101-104, 500 ev each = 2000   asymmetry + resolution
+    pT 1   : runs 201-204, 500 ev each = 2000   J/psi daughter regime
+    pT 2   : runs 301-302, 500 ev each = 1000   well above the reach
+
+Why the pT points: the sagitta analysis says forward pT is measurable only to
+~0.6-1.0 GeV.  0.3 is below that (and matches every measurement so far), 1 is at
+the edge and is where J/psi daughters live, 2 is well above.  If the reach
+argument is right, the charge-correct fraction should fall toward 50% across
+that scan -- which is a falsifiable prediction, independent of the asymmetry.
+
+Job script: script/runEle2piMom (NEW).  Gun genElectron2pi.C with numPerEvent=1,
+then StRoot/StFwdTrackMaker/macro/sim/sim.C.  Two traps it handles explicitly:
+  - the tree root's sim.C is a symlink to script/sim.C, a DIFFERENT file from
+    StRoot/StFwdTrackMaker/macro/sim/sim.C.  Every measurement used the StRoot
+    one, so the script symlinks that path explicitly.
+  - the gun writes ele2pi_np1.pt<%g>.<tag>.vz0.run<N>.fzd, which is NOT the
+    <stem>.run<N>.<tag>.<ideal|misalign>.<sdt>.fzd convention sim.C reads the
+    stamp back from, so the script renames before reconstructing.  %g drops
+    trailing zeros (1.0 -> 1), so it GLOBS for the gun's output rather than
+    predicting the spelling.
+  - LD_LIBRARY_PATH is prepended with the tree's lib dir, or a scratch-dir
+    root4star silently runs the DEV libraries.
+
+SMOKE TESTED end to end at 3 events before the submit file was written: gun ->
+rename -> reco -> MuDst moved, exit 0, and script/fwdChargeAsym.C read the
+result back with truth charge -3/-3.  The errors it prints are the known ones
+(the FTT chamber-plane 8-of-16 disagreement is the documented misalign pairing
+note, not a new fault).
+
+GEOMETRY CAVEAT, carried deliberately: gun misalign=0 against the misalign1
+fGeom cache.  That pairing is not self-consistent, but it is EXACTLY what every
+2026-12-23 number came from, so the campaign reproduces them instead of adding a
+second variable.  Xihe's alignment is a SEPARATE axis still to be added -- it is
+not in these jobs.
+
+ANALYSIS MACROS now in the tree (they were on gpfs, which has the 540-day fuse):
+    script/fwdChargeAsym.C   quadrant asymmetry A and the N-S swing
+    script/fwdTruthCmp.C     fitted vs truth pT and charge, per track type
+STILL OWED on fwdChargeAsym.C: it bins the quadrant by the azimuth of the RECO
+MOMENTUM, while the data page uses the DETECTOR quadrant from
+PlaneUsageQuadCharge.  Cross-check the proxy before comparing any number here
+one-to-one with the data page.

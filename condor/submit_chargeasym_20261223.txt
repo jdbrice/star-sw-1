@@ -1,0 +1,82 @@
+# Position-dependent charge asymmetry + pT resolution campaign, 2026-12-23.
+# 2pi e- gun, ONE e- per event, fixed pT, eta 2.5-4.0, vz=0.
+# Gun misalign=0 (ideal) against the misalign1 fGeom cache -- the SAME pairing
+# every 2026-12-23 measurement used; see script/runEle2piMom's header.
+#
+# Target: sigma(N-S swing) ~ 0.045 at pT 0.3, against the +0.33..+0.40 swing the
+# real-data page reports, so MC can confirm or exclude the effect at ~9 sigma.
+#   pT 0.3 : 4 x 500 = 2000 events   (asymmetry + resolution; matches all prior work)
+#   pT 1   : 4 x 500 = 2000 events   (J/psi daughter regime, above the ~0.6-1.0 GeV reach)
+#   pT 2   : 2 x 500 = 1000 events   (well above reach; charge should be fully random)
+# Reco runs ~1 s/event, so a 500-event job is roughly 10-20 min including the gun.
+#
+# Run numbers are the gun's random seed AND what makes the filename unique, so
+# they are all distinct and start at 101 to avoid the existing run1 sample.
+# WORKDIR is passed as an argument (the proven pattern in this directory), so no
+# Initialdir is needed -- the job cds to $SCRATCH and symlinks from WORKDIR.
+#
+# Submit with:  condor_submit condor/submit_chargeasym_20261223.txt
+Executable   = /bin/env
+Universe     = vanilla
+notification = never
+getenv       = True
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 101 0.3 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run101.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run101.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run101.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 102 0.3 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run102.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run102.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run102.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 103 0.3 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run103.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run103.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run103.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 104 0.3 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run104.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run104.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt0.3/log/pt0.3.run104.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 201 1 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run201.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run201.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run201.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 202 1 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run202.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run202.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run202.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 203 1 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run203.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run203.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run203.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 204 1 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run204.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run204.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt1/log/pt1.run204.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 301 2 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2/log/pt2.run301.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2/log/pt2.run301.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2/log/pt2.run301.log
+Queue
+
+Arguments = "singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif /star/u/akio/fcstrk11/star-sw-fwd/script/runEle2piMom 500 302 2 /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2 /star/u/akio/fcstrk11/star-sw-fwd"
+Log = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2/log/pt2.run302.log
+Output = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2/log/pt2.run302.log
+Error = /gpfs01/star/pwg_tasks/FwdCalib/akio/chargeasym_20261223/pt2/log/pt2.run302.log
+Queue

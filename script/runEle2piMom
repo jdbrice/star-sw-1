@@ -1,0 +1,124 @@
+#!/bin/csh
+# 2pi electron gun -> sim.C reconstruction, for the position-dependent charge
+# asymmetry + pT resolution campaign.  See fwd_chargeasym_mc_plan.txt.
+#
+# Usage: runEle2piMom NEV RUN PT OUTDIR WORKDIR
+#   NEV     number of events
+#   RUN     run number (1-based; the gun's random seed AND what makes the output
+#           filename unique, so every job MUST get a distinct one)
+#   PT      fixed transverse momentum in GeV (0.3, 1, 2, ...)
+#   OUTDIR  full path to the output directory (fzd/ and mudst/ created under it)
+#   WORKDIR full path to the STAR working tree
+#
+# GEOMETRY PAIRING -- deliberate, and it is NOT self-consistent.  The gun is run
+# misalign=0 (ideal) while the reconstruction reads WORKDIR/fGeom.root, which is
+# the misalign1 cache.  That is the exact pairing every measurement of
+# 2026-12-23 used, so the campaign reproduces them rather than introducing a
+# second variable; sim.C prints its own NOTE about the mismatch.  Do not "fix"
+# one side alone -- see the UseDbFttGeom note at the top of sim.C.
+#
+# sim.C: symlinked from StRoot/StFwdTrackMaker/macro/sim/sim.C EXPLICITLY.  The
+# tree root also carries a sim.C, but it points at script/sim.C, which is a
+# DIFFERENT file.  The StRoot one is what every measurement used.
+
+set nev=$1
+set run=$2
+set pt=$3
+set outdir=$4
+set workdir=$5
+
+echo "runEle2piMom: nev=$nev run=$run pt=$pt"
+echo "runEle2piMom: outdir=$outdir"
+echo "runEle2piMom: workdir=$workdir"
+
+if ( "$nev" == "" || "$run" == "" || "$pt" == "" || "$outdir" == "" || "$workdir" == "" ) then
+    echo "ERROR: usage: runEle2piMom NEV RUN PT OUTDIR WORKDIR"
+    exit 1
+endif
+
+# === Scratch working directory ===
+set tmpdir=${SCRATCH}/ele2pi_mom.pt${pt}.run${run}
+if ( ! -e $tmpdir ) mkdir -p $tmpdir
+cd $tmpdir
+echo "runEle2piMom: tmpdir=$tmpdir"
+
+# === Symlink the resources the two macros load by bare filename ===
+foreach f (fGeom.root genElectron2pi.C bfc.C)
+    if ( ! -e $f && -e $workdir/$f ) ln -sf $workdir/$f
+end
+if ( ! -e sim.C ) ln -sf $workdir/StRoot/StFwdTrackMaker/macro/sim/sim.C sim.C
+if ( ! -e StRoot && -e $workdir/StRoot ) ln -sf $workdir/StRoot
+if ( ! -e .${STAR_HOST_SYS} && -e $workdir/.${STAR_HOST_SYS} ) then
+    ln -sf $workdir/.${STAR_HOST_SYS}
+endif
+
+# A scratch-dir root4star otherwise silently runs the DEV libraries.
+setenv LD_LIBRARY_PATH ${workdir}/.${STAR_HOST_SYS}/lib:${LD_LIBRARY_PATH}
+
+mkdir -p $outdir
+mkdir -p $outdir/fzd
+mkdir -p $outdir/mudst
+
+pwd
+ls -la
+
+# === csh-safe quoted arguments (same construct as script/runsim) ===
+set tagq = '"'y2022c'"'
+set sdtq = '"'20211112.000004'"'
+set nullq = '""'
+
+# === Step 1: GEANT 2pi electron gun, ONE e- per event ===
+# genElectron2pi(nevents, seed, numPerEvent, tag, sdt, misalign, ptGeV, etaMin, etaMax)
+# numPerEvent=1 keeps one truth track per event, which is what the pT-resolution
+# half needs (idTruth is broken on these samples, so matching is BY EVENT).
+echo "runEle2piMom: running the 2pi electron gun..."
+root4star -b -q "genElectron2pi.C($nev,$run,1,$tagq,$sdtq,0,$pt,2.5,4.0)"
+set gen_status=$status
+echo "runEle2piMom: gun exit status=$gen_status"
+
+# The gun names its output ele2pi_np1.pt<%g>.<tag>.vz0.run<seed>.fzd.  %g drops
+# trailing zeros (1.0 -> 1), so GLOB for it rather than predict the spelling.
+set fzdgen=`ls ele2pi_np1.*.vz0.run${run}.fzd |& head -1`
+if ( "$fzdgen" == "" || ! -e "$fzdgen" ) then
+    echo "ERROR: the gun produced no fzd"
+    ls -la
+    exit 1
+endif
+echo "runEle2piMom: gun wrote $fzdgen"
+
+# sim.C reads the geometry stamp back off the input name, and the stamp has to
+# come LAST, so rename into the <stem>.run<N>.<tag>.<ideal|misalign>.<sdt>.fzd
+# convention before reconstructing.
+set stem=ele2pi_np1_pt${pt}
+set fzdname=${stem}.run${run}.y2022c.ideal.sdt20211112.000004.fzd
+/bin/mv $fzdgen $fzdname
+echo "runEle2piMom: reconstructing $fzdname"
+
+/bin/cp $fzdname $outdir/fzd/
+
+# === Step 2: reconstruction through sim.C ===
+# sim(inFile, n, sdt, geomCache, fstmConfig, useDbFttGeom, geomTag, misalign)
+# Empty sdt/geomCache/geomTag and -1 misalign = exactly the drv.C calls used for
+# every 2026-12-23 measurement; fstmConfig 0 lets sim.C read the mounting parity
+# off the cache name (y2022c -> 2).
+set fzdq = '"'${fzdname}'"'
+root4star -b -q "sim.C($fzdq,$nev,$nullq,$nullq,0,-1,$nullq,-1)"
+set bfc_status=$status
+echo "runEle2piMom: reco exit status=$bfc_status"
+
+pwd
+ls -la
+
+# === Collect the MuDst ===
+set mudstname=${stem}.run${run}.MuDst.root
+set mudst_found=`ls *.MuDst.root |& head -1`
+if ( "$mudst_found" != "" && -e "$mudst_found" ) then
+    echo "runEle2piMom: moving $mudst_found -> $outdir/mudst/$mudstname"
+    /bin/mv $mudst_found $outdir/mudst/$mudstname
+else
+    echo "WARNING: no MuDst.root found"
+    exit 1
+endif
+
+echo "runEle2piMom: done."
+ls -la $outdir/mudst/
