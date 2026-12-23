@@ -219,14 +219,58 @@ THE BUG WORTH REMEMBERING, independent of the PR:
   is correct.  Every .fzd generated in this tree is stamped y2022c, so no
   sample here is contaminated -- but an ft* sample from anywhere would be.
 
+MEASURED 2026-12-23, closing two of the three owed items.  Logs under
+/gpfs01/star/pwg_tasks/FwdCalib/akio/data/fstmcfg_20261223 and
+/gpfs01/star/pwg_tasks/FwdCalib/akio/data/fstmparity_20261223.
+
+  * nvb(1) CONFIRMED BY PRINT = 1 for the flat layout (y2022c), with
+    numbv(2:4) all zero -- so main's branch really did reach mapping(numbv(3))
+    with numbv(3)=0, one element before the array.  numbv(1) in 1..108 matches
+    ncopy = isensor + 3*iwedgem + 36*idisk.  The hierarchical depth of 3 is
+    still only read off the XML: see the dead end below.
+  * mNSensorMismatch ANSWERED, and it is a real defect.  Committed c89e19fdf3
+    here / 9a40b878da on the branch, which is the DENOMINATOR only.
+        y2022c, ideal, fstmConfig 2, 40 events, 58 g2t hits / 25 outer:
+        25 of 25 outer hits (100%) disagree; 43% if divided by all hits.
+    Per-hit probe: sensorFromGuess = 3 - sensorIn in all 25, every disk, every
+    module -- a clean swap of the two outer halves.  NOT the 180 deg flip
+    (modulus2 touches half the wedges, would be ~50% with parity dependence)
+    and NOT a digit rotation (no sensorIn=0 rows).  fstMapping wants sensor 1
+    <- phiStrip 0-63; digit 2 is ncopy 2 at outersilicon_phi1(1)/phi2(1)
+    (FstmGeoM.xml:913), which is the 64-127 half.  The two outer digits are in
+    the opposite order to the DB convention.
+    PARITY settled from the XML, no second sample needed: wholewedge 2.0
+    overrides only rmax and modulus2 off 1.0 (FstmGeoM.xml:455-470), and
+    outersilicon is a different structure that FSTG_fstmconfig never selects,
+    so the ncopy->local-half assignment is parity independent and the swap
+    holds for 1.0 too.
+    NOT FIXED: getStripsFromConsts prefers the digit, so every slow-sim outer
+    hit takes the wrong half and its gap term the wrong sign.  That collides
+    with the gap-sign work, so it wants real data, not a review-time guess.
+
+TWO DEAD ENDS, recorded so they are not retried:
+  * FstmConfig in sim.C CANNOT move mNSensorMismatch.  getStripsFromConsts
+    builds phiInner/phiOuter/sgn from kFstphiStart/kFstphiStop/kFstzFilp/
+    kFstzDirct -- all compile-time StFstConsts -- so the reco parity knob does
+    not reach that comparison at all.  The cfg1 arm returns an identical count
+    by construction.  The parity question needs a different GEOMETRY, not a
+    different knob.
+  * gen.C CANNOT build dev2022m.  "DETP GEOM dev2022m field=-5.0" comes back as
+        Warning: DETP GEOM overwritten
+        Unknown command left => DEV2022MFIELD  1  13
+    the tag running into the next token, then "STOP You better stop here to
+    avoid problems" -- and root4star still EXITS 0 having written a ZERO-BYTE
+    .fzd.  dev2026 is worse: not a BFC word at all, "Invalid Option dev2026.
+    !! ABORT !!" (it is in StarGeo.xml but not GeometryDbAliases.h).  y2022c
+    builds fine, so this is specific to dev2022m, not a tag-length rule --
+    dev2022sm is longer and has working samples on disk from October.
+    => a zero-byte .fzd with exit 0 is the signature; check the file size.
+
 STILL OWED on #77:
-  * Confirm nvb(1) by PRINT, not by reading the XML nesting.  Expect 1 for the
-    flat layout and 3 for the hierarchical.  The dispatch is written so a wrong
-    guess cannot send a short NUMBV down the long path, but the values are
-    asserted, not measured.
-  * mNSensorMismatch on y2022c under fstmconfig 1 and 2, which is review point
-    3 (outer-sensor digit across the two wholewedge parities).  One pair of jobs
-    covers this and the nvb(1) confirmation together.
+  * nvb(1) = 3 for the HIERARCHICAL layout is still unmeasured, because no
+    wholewedge-1.0 sample could be generated (see the dead end above).  Would
+    need dev2022sm, which also drags in FstmGeoSM-vs-FstmGeoM and a beginTime
+    of 20221210 against our sdt20211112 lane.
   * StFstSlowSimMaker still keeps its own sector->module loop.  Its comment says
     it was waiting on #41, which has now MERGED, so collapsing it into
     StFstDb::moduleFromSector() is unblocked -- separate commit, not this PR.

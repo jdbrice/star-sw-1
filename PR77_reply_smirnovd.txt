@@ -32,11 +32,17 @@ That last case is the one the version test used to allow: on main it reaches
 `FSTG` structure and its `USE` are gone from the function, which also retires
 the earlier question about making that `USE` unconditional.
 
-One caveat I want on the record: the literal depths (1 for flat, 3 for
-hierarchical) are read off the XML nesting and off which `numbv` elements each
-branch consumes -- not off a print from a running job. The dispatch is built so a
-surprise cannot misroute a short NUMBV, but I would rather confirm the two values
-than assert them, and the job that does it is the same one point 3 needs.
+**MEASURED**, 40 events of the 2 pi mu+ gun on y2022c, with a temporary print in
+`g2t_fst_volume_id`:
+
+    FSTPROBE cd=FTUS nvb(1)=1  numbv(1:4)= 4  0 0 0
+    FSTPROBE cd=FTUS nvb(1)=1  numbv(1:4)=42  0 0 0
+    FSTPROBE cd=FTUS nvb(1)=1  numbv(1:4)=77  0 0 0
+
+`nvb(1) = 1` for the flat layout, and `numbv(2:4)` are all zero -- so the old
+branch really was reaching `mapping(numbv(3))` with `numbv(3) = 0`, one element
+before the array. `numbv(1)` in 1..108 matches
+`ncopy = isensor + 3*iwedgem + 36*idisk`.
 
 **2. StFstFastSimMaker.** Fixed. The fallback now rebuilds the id from the digits
 the hit already carries -- `layer()`, `ladder()` and `wafer()` are set from
@@ -56,11 +62,45 @@ it could not share the decoder before. Instance call sites are unaffected.
 waiting on #41, which has since merged, so collapsing it is a separate change
 rather than something to fold in here.
 
-**3. Outer sensor digit across wholewedge 1.0 and 2.0.** Not answered yet, and I
-do not want to answer it from the XML alone. The sensor digit is the one part of
-the id that both layouts already agreed on before this PR, so the mounting parity
-should not reach it -- but "should not" is exactly what point 1 just cost us, so
-it needs the measurement. I will run `mNSensorMismatch` on y2022c under both
-`fstmconfig` 1 and 2 and post the table, together with the `nvb(1)` confirmation
-from point 1, since one pair of jobs covers both. Happy for you to hold the merge
-on that.
+**3. Outer sensor digit across wholewedge 1.0 and 2.0.** You were right to ask,
+and the answer is that it is **not** valid -- in either configuration.
+
+`mNSensorMismatch` had no denominator, so I gave it one first: outer hits, since
+an inner hit has no second half to be wrong about. 40 events of the 2 pi mu+ gun,
+y2022c, **ideal** geometry, `fstmConfig` 2, 58 g2t hits of which 25 outer:
+
+    sensor from volume_id disagreed with the phi guess for 25 of 25 outer
+    hits (100%, volume_id wins; expect a few % from the gap alone)
+
+Against all hits that same data reads 43%, which is why the denominator matters.
+The header says this counter is 0 in an ideal geometry and the comment beside it
+says the only expected disagreements are strips inside the ~2-strip gap, so 100%
+is a systematic.
+
+A per-hit probe over all 25 gives `sensorFromGuess = 3 - sensorIn` without
+exception, on every disk and every module -- a clean swap of the two outer
+halves. Not the 180 degree flip: `wholewedge modulus2` applies that to only half
+the wedges, so it would give ~50% with a module-parity dependence. Not a rotation
+of the digit either: that would leave some outer hits at `sensorIn = 0`, and there
+are none. Along a single track at fixed phi both quantities flip together with
+disk (guess ~43, ~84, ~44 -- the disk-2 reversal), so the disk branch is fine.
+
+`fstMapping` has sensor 1 <- phiStrip 0-63 and sensor 2 <- 64-127, which is what
+`sensorFromGuess` implements. Digit 2 is ncopy 2, placed at
+`outersilicon_phi1(1)/phi2(1)` (FstmGeoM.xml:913), and that is the 64-127 half.
+So the two outer digits are in the opposite order to the DB convention.
+
+On your parity question specifically, no second sample is needed: wholewedge 2.0
+overrides only `rmax` and `modulus2` off 1.0 (FstmGeoM.xml:455-470), and
+`outersilicon` -- which carries `phi1(1..2)/phi2(1..2)` and therefore fixes which
+local half each ncopy is -- is a separate structure that `FSTG_fstmconfig` does
+not select. All three FTUS copies rotate with the wedge, so the flip moves both
+halves coherently; it changes which global phi a local half sits at, not which
+ncopy it is. The swap is identical in 1.0.
+
+I have **not** fixed the swap on this branch. `getStripsFromConsts` prefers the
+digit, so the consequence is that every slow-sim outer hit takes the wrong half
+and its gap term the wrong sign -- that lands on the gap-sign question and ought
+to be settled against real data, not by picking a side inside a review fix. The
+commit here only makes the number legible and changes no reconstruction output.
+Tell me if you would rather it went in here than as a follow-up.
