@@ -133,3 +133,87 @@ NEXT, and it is NOT the guard:
   (fitter distrusts the only hits it has), and the field actually seen by GenFit.
   The field has been "excluded" before -- re-examine that, because a factor ~10
   in pT is not a resolution effect.
+
+================================================================================
+2026-12-23 (cont) -- FIELD EXONERATED, SIGN NOT INVERTED, AND THE REAL LIMIT
+================================================================================
+
+FIELD, measured with data/fstmcfg_20261223/bzscan.C (StarMagField kMapped,
+factor -1, as the chain reports: "Measured Full Field Reversed, Scale = -1"):
+
+      z=0    Bz = -4.9798 kG     ratio 1.0000
+      z=150  Bz = -4.9834        ratio 1.0007     <- the whole FST
+      z=250  Bz = -4.8822        ratio 0.9804
+      z=300  Bz = -4.2211        ratio 0.8476     <- the FTT
+      z=350  Bz = -2.2752        ratio 0.4654
+
+Scale and sign are right and agree with the gun's field=-5.0.  TrackFitter's
+fieldFstConstBz=true (default) replaces the map with Bz(origin) for |z|<250,
+r<50 -- and that is a GOOD approximation: the real field is within 0.07% of the
+origin value across the FST.  The field is NOT the factor-10 pT error.
+
+COVARIANCE WEIGHTS, from source:
+      FST  makeFstCovMat: dr = kFstStripPitchR = 2.875 cm   (FULL pitch, no
+           /sqrt12; delta_align_r/phi are computed and then UNUSED -- they are
+           the two 'unused variable' warnings StFwdHitLoader prints)
+           dphi = 0.00409 rad -> r*dphi = 0.10 cm at r=25
+      FTT  sigXY = 0.2 cm fallback, else StFttPoint::cov() when
+           StFttClusterPointMaker filled it
+
+So FTT is ~14x BETTER weighted than FST in r, not worse.  "FTT covmat too large
+to matter" is FALSE as stated, which makes the null result worse, not better:
+the FTT carries the dominant weight and still moves pT by nothing.  Applying
+/sqrt12 to FST (2.875 -> 0.83 cm) narrows FTT's advantage 14x -> 4x without
+inverting it; it cannot fix the momentum either (see below).
+
+SIGN, settled on the fixed-pT sample
+(data/ele2pi_pt03_reco/reco/ele2pipt03.run1.y2022c.ideal.MuDst.root,
+100 events, mean truth pT 0.30003, truth charge -1 on ALL 100):
+
+ type   n    q_corr        median_res  |res|<0.5  nFitPts
+  0    98   43.9+-5.1%      -0.983       3.1%      2.99
+  1    98   57.1+-5.1%      -0.895      10.2%      4.58
+  2    98   55.1+-5.1%      -0.859      12.2%      5.92
+  4    98   58.2+-5.1%      -0.694      22.4%      8.01
+  5    33   57.6+-8.7%      -0.715      24.2%     11.55
+
+A systematic sign inversion on a pure e- sample would read q_corr ~ 0%; random
+reads 50%.  44-58% is RANDOM.  The curvature sign is NOT flipped -- the
+curvature is simply not measured.  (Do not go looking for a sign bug.)
+
+THE REAL LIMIT -- SAGITTA vs MEASUREMENT ERROR, pT 0.3 GeV, eta 3.3,
+B 0.498 T, R = 200.8 cm, sagitta = L^2/(8R) with L the TRANSVERSE chord:
+
+  lever arm                            chord    sagitta   sagitta/sigma
+  FST only (z 140-190), sig_r 2.875    3.69 cm  0.0085 cm    0.003 x
+  FST only, with /sqrt12 (0.83 cm)     3.69 cm  0.0085 cm    0.010 x
+  FST -> FTT (z 140-300), sig 0.2      11.8 cm  0.0870 cm    0.43  x
+  VERTEX -> FTT (z 0-300), sig 0.2     22.2 cm  0.3057 cm    1.53  x
+
+That is the whole story, and the measured hierarchy follows it exactly: type 0
+(FST only, 300x below noise) has median -0.98 and 44% charge; the vertex-
+constrained types (4,5) reach median -0.70 and 22-24% within a factor 1.5.
+FST-only momentum is not a bug to be fixed -- it is information-theoretically
+impossible at these errors, and /sqrt12 moves it from 0.003 to 0.010 of what
+would be needed.
+
+AND THE pT REACH, vertex->FTT lever, FTT sigma 0.2 cm:
+
+      pT 0.3  sagitta/sigma 1.53     pT 1.0  0.46
+      pT 0.5                0.92     pT 1.5  0.31
+                                     pT 2.0  0.23
+      ---> max pT with sagitta >= sigma:  0.46 GeV
+
+So above ~0.5 GeV the forward charge is a coin toss BY CONSTRUCTION.  J/psi
+daughters at 1-2 GeV sit at 0.46-0.23 sigma, which is precisely the
+position-dependent charge asymmetry that corrupts J/psi.  It is not a defect
+waiting to be found in the fitter.
+
+THE ONE NUMBER THAT DECIDES WHAT HAPPENS NEXT:
+  the reach scales linearly with the FTT point sigma.  0.2 cm is the LOADER'S
+  FALLBACK.  The measured FTT cluster sigma on record is 1.87 mm of charge
+  WIDTH with a noise bound of 0.03-0.09 mm.  If StFttPoint::cov() really carries
+  ~0.2 cm, forward momentum above 0.5 GeV is impossible and that is a
+  calibration/design matter.  If the points deserve ~0.05 mm and something in
+  the chain inflates them to 0.2 cm, the reach is 20-60x larger and THAT is the
+  bug.  Measure the actual StFttPoint::cov() before anything else.
