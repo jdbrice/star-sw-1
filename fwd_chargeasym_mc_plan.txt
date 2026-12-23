@@ -169,3 +169,50 @@ Primary sits at ~3 sigma with the OPPOSITE sign, which is the kind of thing that
 looks like a discovery and usually is not: with six track types and 100 events,
 selecting the largest discrepancy after the fact is a multiple-comparison trap.
 Do not quote it.  The campaign is what settles every row.
+
+================================================================================
+RESULT, pT 0.3, 2000 EVENTS (4 condor jobs, 2026-12-23): MC SHOWS NO SWING
+================================================================================
+ type      MC swing (2000 ev)    data swing   MC vs 0    data vs MC
+ Global    +0.0052 +- 0.0451       +0.0955    0.1 sig     2.0 sig
+ BLC       -0.0229 +- 0.0450       +0.3680    0.5 sig     8.7 sig
+ Primary   +0.0139 +- 0.0447       +0.3553    0.3 sig     7.6 sig
+ FwdVtx    +0.1469 +- 0.1650        (n/a)     0.9 sig       --
+ BLCVtx    +0.0204 +- 0.0447       +0.3989    0.5 sig     8.5 sig
+ FCSTRK    +0.0755 +- 0.0760       +0.3313    1.0 sig     3.4 sig
+
+Every MC swing is consistent with ZERO, and the errors are the +-0.045 the
+campaign was sized for.  The real-data swing is EXCLUDED at 7.6-8.7 sigma on the
+three big ones (BLC, Primary, BLCVtx) and 3.4 sigma on FCSTRK.  Global's data
+value is the small one (+0.0955) and sits 2.0 sigma away, i.e. not resolved.
+
+SO THE POSITION-DEPENDENT CHARGE ASYMMETRY IS NOT REPRODUCED IN MC.
+
+What MC DOES show is different and worth keeping: a UNIFORM charge bias with no
+position dependence.  Primary reads A = -0.121/-0.159/-0.141/-0.112 across the
+four quadrants, BLCVtx -0.069/-0.186/-0.102/-0.112, i.e. all four negative by
+roughly the same amount.  Negative A means more q- than q+, and the truth IS q-,
+so the fit gets the sign right about 56% of the time -- a little better than
+chance, flat in position.  Data has a large N-S SWING on top of its own offset;
+MC has the offset and no swing.
+
+WHAT THAT MEANS, AND THE HONEST LIMITS
+This MC is on IDEAL gun geometry (misalign=0 gun against the misalign1 cache)
+and carries NO Xihe alignment.  So it cannot, by construction, show an asymmetry
+whose origin is misalignment -- and finding none is therefore CONSISTENT with an
+alignment/timing/dead-channel origin rather than a geometry-or-field one.  That
+is a real narrowing (the field is already exonerated and the curvature sign is
+already shown not to be inverted), but it is not proof: the test that would
+settle it is the SAME measurement with misalignment and with Xihe's alignment in
+place.  If a misaligned MC reproduces the +0.33..+0.40 swing, the cause is found.
+
+Three further caveats that bound this result:
+  - the gun is a SINGLE SPECIES at FIXED pT 0.3; the data page is a full physics
+    mix over a broad pT range, so a composition- or pT-driven asymmetry is not
+    something this sample can produce.  The pT 1 and pT 2 points address part of
+    that and are still landing.
+  - quadrant assignment uses the data page's own convention (mean of the track's
+    FST+FTT seed points, North = x<0), fixed earlier today; before that fix the
+    N/S labels were swapped.
+  - FwdVtx (type 3) has only ~40 tracks in 2000 events and its +-0.165 error
+    makes it uninformative either way.
