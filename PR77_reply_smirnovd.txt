@@ -1,0 +1,66 @@
+================================================================================
+REPLY -- post on PR #77, after pushing fwd-fst-g2t-volumeid
+================================================================================
+
+Thanks -- both issues are real and both are now fixed on the branch. Taking them
+in turn.
+
+**1. FstmGeoSM's version.** You are right, and it is worse than a latent risk: it
+is a live bug, and it is on main today. `codeversion` and `FSTG.version` are
+independent fields and neither M file keeps them in step --
+
+    FstmGeo.xml      codeversion  -      FSTG.version 1.0    hierarchical
+    FstmGeoS.xml     codeversion 1.1     FSTG.version 1.1    hierarchical
+    FstmGeoM.xml     codeversion 1.1     FSTG.version 1.2    flat
+    FstmGeoSM.xml    codeversion 1.3     FSTG.version 1      flat  <- wrong branch
+
+so every `ft*` tag (`ft2022c`, `ft2023c`, `ft2024c`, `ft2025b`, `ft2026a`, all
+`FSTMv2sm` -> `FstmGeoSM`) has been reading a one-level NUMBV with the
+three-level decoder. `y2022c` is not affected -- it is `FSTMv2m` -> `FstmGeoM`,
+which fills 1.2 -- which is why nothing we have generated here showed it.
+
+Switched to `nvb(1)` as you suggest. It is already used that way at the top of
+the same file (`nv = nvb(1)`, with the ECAL blocks checking level counts against
+it). Written so the three-level read can never run on a shorter NUMBV:
+
+    nlev >= 1 and nlev < 3   flat
+    nlev >= 3                hierarchical
+    otherwise                print once, digits left at zero
+
+That last case is the one the version test used to allow: on main it reaches
+`mapping(numbv(3))` with `numbv(3)` unset. With the version no longer read, the
+`FSTG` structure and its `USE` are gone from the function, which also retires
+the earlier question about making that `USE` unconditional.
+
+One caveat I want on the record: the literal depths (1 for flat, 3 for
+hierarchical) are read off the XML nesting and off which `numbv` elements each
+branch consumes -- not off a print from a running job. The dispatch is built so a
+surprise cannot misroute a short NUMBV, but I would rather confirm the two values
+than assert them, and the job that does it is the same one point 3 needs.
+
+**2. StFstFastSimMaker.** Fixed. The fallback now rebuilds the id from the digits
+the hit already carries -- `layer()`, `ladder()` and `wafer()` are set from
+`volume_id/1000`, `(volume_id%1000)/10` and `volume_id%10` at the top of the
+loop, so `1000*layer() + 10*ladder() + wafer()` is the hit's own id exactly --
+and hands it to `StFstDb`. An id that does not decode leaves the hit unlabelled
+and says so, instead of writing a wrong label.
+
+To make that reachable, the four `get*FromG2TVolumeId()` and the private
+`moduleFromSector()` are now `static`. They are arithmetic on the id digits and
+on `kFstphiStart/kFstphiStop` and touch no DB table, and the fast simulator has
+no `StFstDb` instance -- it runs in chains without `StFstDbMaker`, which is why
+it could not share the decoder before. Instance call sites are unaffected.
+
+`StFstSlowSimMaker` still builds its own sector->module table instead of calling
+`moduleFromSector()`. I left that alone on purpose: its comment says it was
+waiting on #41, which has since merged, so collapsing it is a separate change
+rather than something to fold in here.
+
+**3. Outer sensor digit across wholewedge 1.0 and 2.0.** Not answered yet, and I
+do not want to answer it from the XML alone. The sensor digit is the one part of
+the id that both layouts already agreed on before this PR, so the mounting parity
+should not reach it -- but "should not" is exactly what point 1 just cost us, so
+it needs the measurement. I will run `mNSensorMismatch` on y2022c under both
+`fstmconfig` 1 and 2 and post the table, together with the `nvb(1)` confirmation
+from point 1, since one pair of jobs covers both. Happy for you to hold the merge
+on that.

@@ -1,0 +1,60 @@
+================================================================================
+COMMENT -- for Dmitri, on the branch-indexing change (#116/#117 follow-up)
+================================================================================
+
+The "ignore rebuilding merge branches when only the target branch changed"
+option is working. Counting builds whose cause is "Branch indexing" across all
+42 branch jobs:
+
+    12-21 00:39     23
+    12-21 12:39     29
+    12-22 02:39     29
+    12-22 09:39      2
+    since then       0     (22 hours)
+
+So the fleet-wide sweep is gone. At ~3 h a build on two executors that is
+roughly 7.5 executor-hours recovered per sweep, and the sweeps were running
+about every 14 hours.
+
+Two things worth saying alongside that, because the queue today still looks bad
+and it would be easy to read it as the fix not working:
+
+1. The 12-22 02:39 sweep is STILL DRAINING. Those 29 builds were queued before
+   the option took effect; some are only starting now. The queue depth you see
+   today is pre-fix work, not new work.
+
+2. The remaining load is hand merges of main into PR branches. On 12-22 there
+   were eight (14:25 covmat-guard, 14:25 add-gates, 14:26 epd-hit-search,
+   14:27 fst-g2t-volumeid, 14:30 planar-selectable, 19:06 root6-units,
+   19:07 star-agents, 20:48 fstdb-alignment-writer, 20:48 reuse-global-fit),
+   each of which correctly triggers one full rebuild. That is ~24 executor-hours
+   on its own, and it now dominates what is left.
+
+   The suggestion: the multibranch job already builds the PR merged with main --
+   its checkout fetches
+
+       +refs/pull/N/head:refs/remotes/origin/PR-N  +refs/heads/main:refs/remotes/origin/main
+
+   and main is only needed in that workspace for the merge. So merging main into
+   a PR branch by hand does not give CI anything it was not already testing; it
+   just spends one build per branch to re-test the same merge. Worth reserving
+   for branches where there is a real conflict to resolve, or for the moment just
+   before merging.
+
+   I am not sure whether that is deliberate (keeping branches current for human
+   reviewers, or working around something), so this is a question as much as a
+   suggestion.
+
+3. Separately, the binding constraint is still two executors against ~3 h
+   builds. fwd-ci-cache-key-and-ccache is aimed at the build time rather than
+   the trigger count, and would multiply whatever the trigger fixes buy.
+
+One more datum while I was in the logs: the ~15 jobs showing FAILURE from
+12-21 13:02-13:04 are all one Gitea outage, not code --
+
+    ssh: connect to host gitea.sdcc.bnl.gov port 22: No route to host
+    GiteaHttpStatusException: HTTP 503/Service Unavailable
+
+They failed at checkout, before any compile. #76, #83, #98, #90, #24, #57, #60,
+#75, #82, #112, #116, #118 are all that one minute. Only #85 and #109 are real
+build failures.

@@ -178,3 +178,67 @@ STILL OWED, raised by this work:
     a 16-84% band (+3.8, +21.9) excluding truth -3.33 outright, while no 2 pi
     azimuth bin shows significant structure at the same eta.  Fixed-phi charge
     results are systematically wrong, not merely noisy.
+
+================================================================================
+255ee4b87f  --  PR #77 review answers (FSTM layout dispatch + fast sim decoder)
+================================================================================
+
+NOT fork-only.  This commit is a MIRROR of two commits already made on
+fcstrk13's fwd-fst-g2t-volumeid, which is PR #77's branch:
+
+    6189b30172  FWDTRK: tell the two FSTM layouts apart by NUMBV depth, not by
+                FSTG.version
+    ca7390851d  FWDTRK: the FST fast simulator shares StFstDb's volume_id
+                decoder
+
+Both answer smirnovd's review of #77 and are merge blockers on it, so they go
+out on #77 itself, not on a new branch.  fcstrk13 is at ca7390851d, two commits
+ahead of star/fwd-fst-g2t-volumeid, UNPUSHED.  Push with
+
+    cd /star/u/akio/fcstrk13/star-sw
+    git push star fwd-fst-g2t-volumeid
+
+Note the branch was fast-forwarded first: smirnovd merged main into it himself
+at 2026-12-22 14:27 (ea56a81c25), so the local branch was 56 behind before
+these two commits were made on top.
+
+Reply text to post after pushing: PR77_reply_smirnovd.txt.
+
+THE BUG WORTH REMEMBERING, independent of the PR:
+  FstmGeoSM.xml declares codeversion 1.3 but FILLS FSTG.version with 1, and the
+  two fields are independent (FstmGeoM disagrees the other way, codeversion 1.1
+  against version 1.2).  So the pre-existing "fstg_version >= 1.2" gate in
+  g2t_fst_volume_id -- which is on MAIN, not something this PR introduced --
+  sent every ft* tag down the wrong branch:
+
+      ft2022c, ft2023c, ft2024c, ft2025b, ft2026a  ->  FSTMv2sm -> FstmGeoSM
+      one-level NUMBV read with the three-level decoder, reaching
+      mapping(numbv(3)) with numbv(3) unset
+
+  y2022c is NOT affected: FSTMv2m -> FstmGeoM, version 1.2, flat branch, which
+  is correct.  Every .fzd generated in this tree is stamped y2022c, so no
+  sample here is contaminated -- but an ft* sample from anywhere would be.
+
+STILL OWED on #77:
+  * Confirm nvb(1) by PRINT, not by reading the XML nesting.  Expect 1 for the
+    flat layout and 3 for the hierarchical.  The dispatch is written so a wrong
+    guess cannot send a short NUMBV down the long path, but the values are
+    asserted, not measured.
+  * mNSensorMismatch on y2022c under fstmconfig 1 and 2, which is review point
+    3 (outer-sensor digit across the two wholewedge parities).  One pair of jobs
+    covers this and the nvb(1) confirmation together.
+  * StFstSlowSimMaker still keeps its own sector->module loop.  Its comment says
+    it was waiting on #41, which has now MERGED, so collapsing it into
+    StFstDb::moduleFromSector() is unblocked -- separate commit, not this PR.
+
+ALSO IN THIS BATCH, no code:
+  PR116_reply_indexing_followup.txt -- comment for smirnovd on the branch
+  indexing change.  The option WORKS (indexing-caused builds: 23 / 29 / 29 on
+  the 12-21 and 12-22 sweeps, then 2, then 0 for 22 hours).  I first read the
+  12-22 afternoon queue as a Jenkins bug firing PR events fleet-wide on a push
+  to main; it is NOT.  Every one of those events had a real push behind it --
+  smirnovd hand-merged main into eight PR branches between 14:25 and 20:48.
+  The comment therefore proposes something different: the multibranch job
+  already builds the PR MERGED with main (its checkout fetches
+  +refs/heads/main into the PR workspace), so hand-merging main into a PR
+  branch buys no CI signal and costs one ~3 h build per branch.
