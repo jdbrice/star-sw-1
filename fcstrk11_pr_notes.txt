@@ -266,6 +266,12 @@ TWO DEAD ENDS, recorded so they are not retried:
     dev2022sm is longer and has working samples on disk from October.
     => a zero-byte .fzd with exit 0 is the signature; check the file size.
 
+#77 now carries FOUR commits (was three): the FstmGeoSM.xml FSTG.version 1 -> 1.3
+label fix was added 2026-12-23 at Dmitri's first review point, as ce52223b84.
+Mirrored here. Safe because nothing reads the field once the nvb(1) dispatch
+lands, the XML branches only on FSTG_fstmconfig, and version is type="float".
+AGML chain rebuilt to verify the value reaches both generated exports.
+
 NEW, NEEDS ITS OWN PR -- e4edfcdd32 "the slow sim reads the FST strip off the
 sensor's own local frame" (fcstrk11 only; NOT on the #77 branch, which is based
 before #41 and has no sensorPlacement/sensorShape).
