@@ -322,3 +322,66 @@ NET: for the four track types that carry real statistics, MC shows no N-S
 asymmetry, no top/bottom asymmetry, and no wedge structure that survives the
 look-elsewhere penalty.  The two exceptions both sit in track types with known
 problems (FwdVtx RAVE) or an obvious alternative explanation (FCSTRK acceptance).
+
+================================================================================
+MISALIGNMENT INJECTION BY GEN/RECO GEOMETRY MISMATCH (akio's design, 2026-12-23)
+================================================================================
+akio: "run MC with misalign ON and Xihe's table installed, then run reco with
+ideal geometry -> misalignment to the extent Xihe's alignment can find.  Or run
+MC with ideal geometry + reco with Xihe's table -> same amount, reverse
+direction."
+
+This is the right experiment and better than waiting for a misaligned sample:
+the two arms have OPPOSITE SIGN, so a charge asymmetry that appears and then
+REVERSES between them is very hard to explain as anything but misalignment,
+while a null in both bounds the effect.  A single nonzero number could be many
+things; a sign flip could not.
+
+  arm A : gen misaligned (AGML Misalign tags + table), reco ideal
+  arm B : gen ideal (THE .fzd WE ALREADY HAVE), reco with the survey applied
+Arm B needs NO regeneration -- all 10 campaign .fzd files were kept (154 MB
+under chargeasym_20261223/pt*/fzd/), so it is a re-reco only.
+
+MECHANISM BUILT AND VERIFIED (sim.C): new file-scope toggle
+      int ApplyFstSurvey = -1;    // -1 leave default (OFF), 0 off, 1 on
+which calls StFstHitMaker::SetApplySurvey(), and that also sets
+StFstDb::setApplySurvey() so the fit planes agree.  Two traps hit on the way:
+  - GetMaker("fstHit") SILENTLY RETURNS 0.  BigFullChain.h:1570 leaves the NAME
+    field empty for the fstHit option, so nothing is registered under that name.
+    Use chain->GetMakerInheritsFrom("StFstHitMaker").  The first version looked
+    like it worked and did nothing; it only showed up because the toggle prints
+    a WARNING when the maker is not found.
+  - sim.C carries no #includes, so gSystem->Load("libStFstHitMaker") has to come
+    before the cast or CINT aborts silently on the first unknown method.
+
+BUT ARM B IS CURRENTLY A NO-OP, AND SO IS ARM A: THE TABLE IS NOT THERE.
+With ApplyFstSurvey=1 the log says the survey is ON and then:
+      StFstDb::sensorPlacement: no survey matrix for wedge N sensor M;
+      returning the nominal placement
+for 108 DISTINCT wedge/sensor combinations -- i.e. ALL of them.  Zero FST survey
+matrices load at sdt20211112.000004; the TPC's own survey tables load fine in
+the same job, so it is specific to the FST rows.  Every sensor falls back to
+nominal, nothing moves, and the "injection" injects nothing.
+
+AND BOTH ARMS NEED THE SAME ROWS.  The AGML Misalign tags in FstmGeoSM.xml
+(lines 696, 760-761, 772-774) and StFstDb's survey matrices read the SAME FOUR
+TABLES:
+      Geometry/fst/fstOnTpc
+      Geometry/fst/fstSensorOnWedge
+      Geometry/fst/fstWedgeOnHss
+      Geometry/fst/hssOnFst
+So "Xihe's table installed" is not a detail of arm A -- it is the single
+ingredient the whole experiment is blocked on, in either direction.
+
+OPEN QUESTION FOR AKIO: where is Xihe's alignment table?  It is referenced
+throughout the notes as pending ("behind Xihe's alignment", Alignment_xihe.pdf
+slide 13) but no rows are installed in a lane this chain reads.  Needed: the DB
+lane and timestamp, or a file to load into those four tables.  Once that exists,
+arm B is a one-line re-reco of .fzd already on disk and arm A is a regeneration.
+
+NOTE ALSO, for interpreting the null already measured: the FTT half of this
+injection IS already in place.  sim.C's note says StFttDb serves survey-like
+chamber z while the sample's GEANT hits are ideal, which is a ~0.3 cm FTT
+mismatch (8 of 16 chamber z, worst -0.291 cm) -- and the 5000-event campaign
+carried it and showed no asymmetry.  So a ~3 mm FTT-z misalignment is already
+bounded as not producing the swing.  The FST side is the untested one.

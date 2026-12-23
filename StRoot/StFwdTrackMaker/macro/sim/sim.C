@@ -156,6 +156,21 @@ int FttTimeCutMax  =  9999;
 // over both.
 int FstmConfig = 0;
 
+// Apply the FST SURVEY in reco.  -1 = leave StFstHitMaker's own default (OFF),
+// 0 = explicitly off, 1 = on.
+//
+// On an MC sample this is a MISALIGNMENT INJECTION, not a correction, and that
+// is what it is here for.  StFstHitMaker::SetApplySurvey()'s own note says a hit
+// placed at the pure nominal geometry matches the GEANT hit to better than
+// 0.4 mm while the survey would move it ~3 mm, so switching it on in MC moves
+// the hit away from the particle that made it by a KNOWN amount.  Reconstructing
+// an ideal-geometry sample with the survey on therefore gives a controlled
+// misalignment of the survey's own size -- and with the opposite sign to
+// generating misaligned and reconstructing ideal.  A charge asymmetry that
+// appears here and REVERSES between the two arms is hard to explain as anything
+// but misalignment; one that appears in neither bounds the effect.
+int ApplyFstSurvey = -1;
+
 // Where the FTT chamber geometry comes from in RECO.
 //  -1 = leave StFttDb alone (its own default, the DB survey tables)
 //   0 = StFttDb::setUseDbGeometry(false), the hardcoded table
@@ -789,6 +804,28 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
     }
 
     gSystem->Load("StFwdUtils.so");
+
+    // Apply (or not) the FST survey -- see ApplyFstSurvey at the top.
+    if ( ApplyFstSurvey == 0 || ApplyFstSurvey == 1 ) {
+        // sim.C carries no #includes, so CINT needs the dictionary before the
+        // cast -- and it aborts SILENTLY on the first unknown method, which
+        // would look like the toggle having had no effect.
+        gSystem->Load( "libStFstHitMaker" );
+        // NOT GetMaker("fstHit"): BigFullChain.h:1570 leaves the NAME field empty
+        // for this option, so nothing is registered under "fstHit" and the lookup
+        // silently returns 0.  Ask by CLASS instead.
+        StFstHitMaker *fstHitMkr =
+            (StFstHitMaker*) chain->GetMakerInheritsFrom( "StFstHitMaker" );
+        if ( fstHitMkr ) {
+            fstHitMkr->SetApplySurvey( ApplyFstSurvey == 1 );
+            cout << "sim.C: FST survey in reco is "
+                 << ( ApplyFstSurvey == 1 ? "ON (a ~3 mm MISALIGNMENT INJECTION on an "
+                                            "ideal-geometry sample)" : "explicitly OFF" ) << endl;
+        } else {
+            cout << "sim.C: WARNING ApplyFstSurvey was set but there is no fstHit maker "
+                    "in this chain -- nothing applied." << endl;
+        }
+    }
 
     // Configure FST FastSim -- only exists at kSimFast
     if (SimLevel == kSimFast){
