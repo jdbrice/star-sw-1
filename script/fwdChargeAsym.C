@@ -1,17 +1,32 @@
+#include <iostream>
+#include "TFile.h"
+#include "TTree.h"
+#include "TBranch.h"
+#include "TClonesArray.h"
+#include "TVector3.h"
+#include "TString.h"
+#include "TSystem.h"
+#include "TROOT.h"
+#include "StMuDSTMaker/COMMON/StMuFwdTrack.h"
+#include "StMuDSTMaker/COMMON/StMuMcTrack.h"
+using namespace std;
+
 // Position-dependent charge asymmetry in MC.
 //   A = (N+ - N-)/(N+ + N-) per quadrant, matching
 //   FstFttFlipTest/chargeasym/index.html.  Headline = north-south swing.
-// NOTE: the data page takes the quadrant from PlaneUsageQuadCharge (the DETECTOR
-// quadrant of the plane the track used).  Here we bin by the azimuth of the reco
-// momentum, which for a forward track from vz=0 tracks the hit position closely.
-// It is a PROXY; it must be cross-checked against the detector quadrant before
-// any number here is compared one-to-one with the data page.
+// Quadrant convention taken VERBATIM from StFwdResidualMaker.cxx:353-361, which
+// is what fills PlaneUsageQuadCharge for the real-data page:
+//     mean (x,y) over every FST+FTT SEED POINT the track used, then
+//     North = x < 0, South = x >= 0 ;  top = y > 0, bottom = y <= 0
+//     quad 0=Ntop 1=Nbot 2=Stop 3=Sbot
+// NOT the momentum azimuth: an earlier version of this macro binned on momentum
+// and, worse, labelled x>=0 as North, which SWAPS N and S and therefore flips
+// the sign of the swing.  StMuFwdTrack carries mFSTPoints/mFTTPoints, so the
+// real definition is available here and no proxy is needed.
 void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
 
-    gSystem->Load( "libStarRoot.so" );
-    gSystem->Load( "libStarClassLibrary.so" );
-    gROOT->LoadMacro("$STAR/StRoot/StMuDSTMaker/COMMON/macros/loadSharedLibraries.C");
-    loadSharedLibraries();
+    // Libraries are loaded by the driver (script/runFwdChargeAsym.C) before this
+    // macro is compiled, so nothing is loaded here.
     // Direct TTree access, same as fwdTruthCmp.C: the muMcTrack/muFwdTrack
     // enums are NOT visible in CINT, and StMuDstMaker is not needed.
 
@@ -62,13 +77,24 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
             int ty = ftk->trackType();
             if ( ty < 0 || ty > 7 ) continue;
 
-            TVector3 pmom = ftk->momentum();
-            double px = pmom.X(), py = pmom.Y();
-            if ( px == 0 && py == 0 ) continue;
+            // Mean of the track's own seed points, exactly as the data page does.
+            double sx = 0.0, sy = 0.0; int nsp = 0;
+            for ( unsigned int ia = 0; ia < ftk->mFSTPoints.size(); ia++ ){
+                sx += ftk->mFSTPoints[ia].mXYZ.X();
+                sy += ftk->mFSTPoints[ia].mXYZ.Y();
+                nsp++;
+            }
+            for ( unsigned int ib = 0; ib < ftk->mFTTPoints.size(); ib++ ){
+                sx += ftk->mFTTPoints[ib].mXYZ.X();
+                sy += ftk->mFTTPoints[ib].mXYZ.Y();
+                nsp++;
+            }
+            if ( nsp == 0 ) continue;
+            double mx = sx / nsp, my = sy / nsp;
             int iq = 3;
-            if      ( px >= 0 && py >= 0 ) iq = 0;   // Ntop
-            else if ( px >= 0 && py <  0 ) iq = 1;   // Nbot
-            else if ( px <  0 && py >= 0 ) iq = 2;   // Stop
+            if      ( mx <  0 && my >  0 ) iq = 0;   // Ntop
+            else if ( mx <  0 && my <= 0 ) iq = 1;   // Nbot
+            else if ( mx >= 0 && my >  0 ) iq = 2;   // Stop
 
             if ( (int)ftk->charge() > 0 ) nPlus[ty][iq]++;
             else                          nMinus[ty][iq]++;
