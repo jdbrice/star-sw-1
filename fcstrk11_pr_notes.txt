@@ -1,0 +1,60 @@
+fcstrk11 -> PR collection notes
+===============================
+
+What this file is for.  fcstrk11 is the working tree: things get committed here
+as they are made, mixed, without waiting for a PR to be shaped.  fcstrk13 is
+where PRs are staged.  fcstrk16 is main plus merged PRs -- the future main.  So
+a commit here is NOT self-describing about where it should end up, and this file
+is the record of that.  Keep it current in the same commit as the work, or the
+next person re-derives it from diffs.
+
+Disposition values:
+  PR-BOUND     -- belongs upstream, not yet staged in fcstrk13
+  SPLIT        -- the commit mixes PR-bound and local work; hunks listed
+  LOCAL ONLY   -- must never go in a PR of ours; reason given
+  FORK ONLY    -- lives in a fork-only directory (script/, www/, bfctest/ ...)
+  STAGED #N    -- already carried on an fcstrk13 branch for PR #N
+
+--------------------------------------------------------------------------
+2026-12-22
+
+e5aacf713e  FWDTRK: carry privdonut123's mNdf fix (jdbrice/star-sw-1 PR #22)
+            LOCAL ONLY.  The fix is privdonut123's and the PR is theirs; we
+            carry it so fcstrk11 numbers are not taken against NDF = 0.  Do not
+            submit.  Was UNCOMMITTED in the work tree until today.
+
+7c9dcd02ad  FWDTRK: FST slow sim -- kFstDefaultTimeBin + bad bin count
+            PR-BOUND.  Two files, StFstSlowSimMaker.cxx and StFstDbMaker.cxx.
+            NOTE FOR CI: StFstSimMaker and StFstDbMaker are NOT in
+            warnoff_dirs.txt, so anything here must build clean under -Werror
+            -O2, which the local cons build does not prove.
+
+2205c9be8e  FWDTRK: seed-source plumbing + FTT guard knobs + FTT truth dump
+            SPLIT.
+              PR-BOUND hunks -- the seed-source plumbing:
+                FwdTracker.h    : kSeqSeed -> kFstSeed fallback; mSeedSource set
+                                  in the unknown-source else branch; "defalt" ->
+                                  "default"; two endl -> endm; dead member
+                                  initialiser 1 -> kFstSeed
+                StFwdTrackMaker.cxx : remove SetAttr("useFcs",1) and the orphaned
+                                  "// Load FCS" comment + loadFcsHits log line
+                sim.C           : explicit setSeedFindingWithFst()
+              LOCAL hunks -- FttGuardDiag, FttSigUMax, FTT window nsigma, and the
+                g2t sTGC truth dump.  Diagnostics for the FTT guard study; both
+                knobs default off.  Do not ship until the guard question is
+                settled, since the right default is still open.
+
+81eda32eb2  FWDTRK: genElectron2pi -- settable pT and eta, pT in the filename
+            FORK ONLY.  script/ is not an upstream directory.
+
+--------------------------------------------------------------------------
+Still owed (carried forward, not yet done)
+
+  * fcstrk11 ERASURE AUDIT.  The mNdf fix was once lost and had to be restored;
+    the standing job is to go back over fcstrk11 and confirm no other useful fix
+    was dropped the same way -- in particular across the bench merge, where 1732
+    lines were removed.  Owed since the morning of 2026-12-22.  Anything found
+    gets committed here first and listed above.
+  * getGloablOffset rename: 24 occurrences in 11 files.
+  * #62 appendAllowed and #94 geometry helpers: absent from fcstrk11.
+  * Blind-regression baseline is stale; regenerate under DB geometry.
