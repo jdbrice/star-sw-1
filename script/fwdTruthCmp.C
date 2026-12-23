@@ -2,6 +2,22 @@
 // One forward MC track per event (pid 5, mu+, pT uniform 0-1), so matching is
 // by EVENT -- idTruth is broken on this sample and is deliberately not used.
 // Pattern follows StRoot/StFwdTrackMaker/macro/qa/mudst.C.
+// Track-type numbering is StFwdTrack::StFwdTrackType (StFwdTrack.h:188):
+//   0 kGlobal   1 kBeamlineConstrained (BLC)   2 kPrimaryVertexConstrained (Primary)
+//   3 kForwardVertexConstrained (FwdVtx)       4 kBLCVertexConstrained (BLCVtx)
+//   5 kFCSConstrained (FCSTRK)
+// The real-data charge-asymmetry page is written in those NAMES, so print them
+// here too -- comparing a bare index against that page is how a mislabel happens.
+static const char* fwdTypeName(int t){
+   if (0 == t) return "Global";
+   if (1 == t) return "BLC";
+   if (2 == t) return "Primary";
+   if (3 == t) return "FwdVtx";
+   if (4 == t) return "BLCVtx";
+   if (5 == t) return "FCSTRK";
+   return "?";
+}
+
 void fwdTruthCmp( TString df = "sim.MuDst.root", TString tag = "arm" ){
 
     gSystem->Load( "libStarRoot.so" );
@@ -85,15 +101,15 @@ void fwdTruthCmp( TString df = "sim.MuDst.root", TString tag = "arm" ){
     cout << "events " << nEvt << ", with a forward truth track " << nTruth
          << "  (mean truth pT " << (nTruth? sTruthPt/nTruth : 0)
          << ", truth charge +" << nQplus << " / -" << nQminus << ")" << endl;
-    cout << " type    n   q_corr+-err   MEDIAN_res   |res|<0.5   mean_res   nFitPts" << endl;
+    cout << " type       n   q_corr+-err   MEDIAN_res   |res|<0.5   mean_res   nFitPts" << endl;
     for ( int ik = 0; ik < 6; ik++ ){
         if ( nTrk[ik] == 0 ) continue;
         double qf  = 100.0*nQok[ik]/nTrk[ik];
         double qe  = 100.0*TMath::Sqrt( 0.25/nTrk[ik] );
         double med = 0.0, half = 0.5;
         hRes[ik]->GetQuantiles( 1, &med, &half );
-        printf("  %d   %4d   %5.1f+-%4.1f%%   %+8.3f     %5.1f%%   %+9.3f    %5.2f\n",
-               ik, nTrk[ik], qf, qe, med, 100.0*nGood[ik]/nTrk[ik],
+        printf(" %-8s %4d   %5.1f+-%4.1f%%   %+8.3f     %5.1f%%   %+9.3f    %5.2f\n",
+               fwdTypeName(ik), nTrk[ik], qf, qe, med, 100.0*nGood[ik]/nTrk[ik],
                sRes[ik]/nTrk[ik], (double)nPts[ik]/nTrk[ik]);
     }
 }

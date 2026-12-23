@@ -121,3 +121,51 @@ STILL OWED on fwdChargeAsym.C: it bins the quadrant by the azimuth of the RECO
 MOMENTUM, while the data page uses the DETECTOR quadrant from
 PlaneUsageQuadCharge.  Cross-check the proxy before comparing any number here
 one-to-one with the data page.
+
+================================================================================
+BLOCKER FOUND 2026-12-23 WHILE THE JOBS RAN: NO picoDst FROM MC
+================================================================================
+Deliverables 1 and 2 (FCSTRK/fcsTrkMomResolution.png, FCSTRK/fcsTrkMomSignQ.png)
+are produced by FCSTRK/plot_fcstrk_mom.C, which reads a picoMatch match.root
+built by picoMatch.C from a picoDst.  The MC campaign produces NO picoDst:
+sim.C sets RunPicoDstMaker = false and the note at sim.C:35-50 says why -- it is
+not a preference but a CRASH.  StPicoDstMaker takes the YEAR from the run
+number, a genfzd .fzd carries run = 1, that decodes to 1999, and it SIGSEGVs
+retrieving an MTD table that does not exist for that year.  It dies on the first
+event, AFTER the MuDst has already been written, so the loss is silent unless
+the exit code is checked -- and piping through `tr -d '\000'` hides it, because
+the shell reports tr's exit.  Our campaign uses runs 101-104/201-204/301-302,
+which do not decode to a real year either.
+
+So the MC half of those two plots cannot be made the way the real-data half is.
+THE PLAN: do not try to make a picoDst.  The quantities those plots need are
+q/pT and Delta(q/pT) for the per-event highest-|pT| track, for BLCVtx and
+FCSTRK, and every one of them is available from the MuDst (StMuFwdTrack gives
+charge and momentum, StMuMcTrack the truth).  Write a macro that reads the MC
+MuDsts and writes a file with the SAME histogram names plot_fcstrk_mom.C already
+expects -- hQPtSelBLCVtx, hQPtSelFCSTRK, hDqPtSelBLCVtx, hDqPtSelFCSTRK,
+hNTrkPerEvtBLCVtx, hNTrkPerEvtFCSTRK -- so the EXISTING plot macro runs on MC
+unchanged.  Same double-Gaussian fitter, same binning, same style, so the MC and
+data panels are directly comparable instead of merely similar.
+
+TRACK TYPE NAMES -- fixed in both macros 2026-12-23.
+StFwdTrack::StFwdTrackType (StFwdTrack.h:188) is
+   0 kGlobal  1 kBeamlineConstrained  2 kPrimaryVertexConstrained
+   3 kForwardVertexConstrained  4 kBLCVertexConstrained  5 kFCSConstrained
+i.e. Global / BLC / Primary / FwdVtx / BLCVtx / FCSTRK.  Everything reported
+before 2026-12-23 was labelled by bare INDEX against a data page written in
+names; both macros now print the names.  Note type 5 = kFCSConstrained is the
+"FCSTRK" of the FCSTRK/ pages, and type 3 (FwdVtx) is the rare RAVE one -- 4-5
+tracks per 100 events, consistent with the 0.03/event on record.
+
+FIRST SIDE-BY-SIDE, 100 events, NOTHING CONCLUDED (errors are +-0.19 to +-0.32):
+    type      MC swing            data swing
+    Global    -0.234 +- 0.199     +0.0955
+    BLC       -0.205 +- 0.193     +0.3680
+    Primary   -0.304 +- 0.194     +0.3553
+    BLCVtx    +0.143 +- 0.200     +0.3989
+    FCSTRK    +0.431 +- 0.322     +0.3313
+Primary sits at ~3 sigma with the OPPOSITE sign, which is the kind of thing that
+looks like a discovery and usually is not: with six track types and 100 events,
+selecting the largest discrepancy after the fact is a multiple-comparison trap.
+Do not quote it.  The campaign is what settles every row.

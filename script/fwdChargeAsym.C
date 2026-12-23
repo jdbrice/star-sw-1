@@ -23,6 +23,22 @@ using namespace std;
 // and, worse, labelled x>=0 as North, which SWAPS N and S and therefore flips
 // the sign of the swing.  StMuFwdTrack carries mFSTPoints/mFTTPoints, so the
 // real definition is available here and no proxy is needed.
+// Track-type numbering is StFwdTrack::StFwdTrackType (StFwdTrack.h:188):
+//   0 kGlobal   1 kBeamlineConstrained (BLC)   2 kPrimaryVertexConstrained (Primary)
+//   3 kForwardVertexConstrained (FwdVtx)       4 kBLCVertexConstrained (BLCVtx)
+//   5 kFCSConstrained (FCSTRK)
+// The real-data charge-asymmetry page is written in those NAMES, so print them
+// here too -- comparing a bare index against that page is how a mislabel happens.
+static const char* fwdTypeName(int t){
+   if (0 == t) return "Global";
+   if (1 == t) return "BLC";
+   if (2 == t) return "Primary";
+   if (3 == t) return "FwdVtx";
+   if (4 == t) return "BLCVtx";
+   if (5 == t) return "FCSTRK";
+   return "?";
+}
+
 void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
 
     // Libraries are loaded by the driver (script/runFwdChargeAsym.C) before this
@@ -108,7 +124,7 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
     cout << "A = (N+ - N-)/(N+ + N-) per quadrant; truth is a single species, so a" << endl;
     cout << "random charge gives A ~ 0 everywhere and a nonzero SWING is the signal." << endl;
     cout << endl;
-    printf(" type %10s %10s %10s %10s   %12s\n","A_Ntop","A_Nbot","A_Stop","A_Sbot","N-S swing");
+    printf(" %-8s %10s %10s %10s %10s   %12s\n","type","A_Ntop","A_Nbot","A_Stop","A_Sbot","N-S swing");
     for ( int kt = 0; kt < 8; kt++ ){
         int tot = 0;
         for ( int kq = 0; kq < 4; kq++ ) tot += nPlus[kt][kq] + nMinus[kt][kq];
@@ -128,8 +144,8 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
         double aS = 0.5*(A[2] + A[3]);
         double swing = aS - aN;
         double eSwing = 0.5*sqrt(eA[0]*eA[0]+eA[1]*eA[1]+eA[2]*eA[2]+eA[3]*eA[3]);
-        printf("  %2d  %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f   %+.4f+-%.4f\n",
-               kt, A[0],eA[0], A[1],eA[1], A[2],eA[2], A[3],eA[3], swing, eSwing);
+        printf(" %-8s %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f %+.3f+-%.3f   %+.4f+-%.4f\n",
+               fwdTypeName(kt), A[0],eA[0], A[1],eA[1], A[2],eA[2], A[3],eA[3], swing, eSwing);
     }
     cout << endl;
     cout << " raw counts (q+ / q-) per quadrant:" << endl;
@@ -137,7 +153,7 @@ void fwdChargeAsym(TString fname = "sim.MuDst.root", TString tag = ""){
         int tot2 = 0;
         for ( int mq = 0; mq < 4; mq++ ) tot2 += nPlus[mt][mq] + nMinus[mt][mq];
         if ( tot2 == 0 ) continue;
-        printf("  %2d   Ntop %d/%d   Nbot %d/%d   Stop %d/%d   Sbot %d/%d\n", mt,
+        printf(" %-8s Ntop %d/%d   Nbot %d/%d   Stop %d/%d   Sbot %d/%d\n", fwdTypeName(mt),
                nPlus[mt][0],nMinus[mt][0], nPlus[mt][1],nMinus[mt][1],
                nPlus[mt][2],nMinus[mt][2], nPlus[mt][3],nMinus[mt][3]);
     }
