@@ -209,6 +209,7 @@ public:
         this->mNFailedPoints            = 99; 
         this->mNumFitPoints             = 0;
         this->mChi2                     = -1;
+        this->mNdf                      = 0;
         this->mDCA                      = TVector3(99, 99, 99); // default DCA
         this->mPV                       = TVector3(0, 0, 0); // default primary vertex
         this->mPval                     = 0.0; // default p-value
@@ -231,6 +232,7 @@ public:
             this->mNFailedPoints            = 99;
             this->mCharge                   = 0;
             this->mChi2                     = -1;
+            this->mNdf                      = 0;
             return;
         }
         try {
@@ -247,6 +249,10 @@ public:
             mNFailedPoints           = mTrack->getFitStatus()->getNFailedPoints();
             mCharge                  = mTrack->getFitStatus()->getCharge();
             mChi2                    = mTrack->getFitStatus()->getChi2();
+            // mNdf was declared but never assigned anywhere, so every forward track was
+            // written with NDF = 0 and any chi2/ndf cut silently never fired.
+            // Fix from privdonut123, jdbrice/star-sw-1 PR #22.
+            mNdf                     = mTrack->getFitStatus()->getNdf();
 
             if ( mIsFitConverged ){
                 mMomentum = mTrack->getCardinalRep()->getMom( mTrack->getFittedState(0, mTrack->getCardinalRep()) );
@@ -262,6 +268,7 @@ public:
             this->mNFailedPoints            = 99;
             this->mCharge                   = 0;
             this->mChi2                     = -1;
+            this->mNdf                      = 0;
         } catch ( std::exception &e ) {
             // getFitStatus() throws std::out_of_range, which is not a
             // genfit::Exception and so is not caught above.
@@ -274,6 +281,7 @@ public:
             this->mNFailedPoints            = 99;
             this->mCharge                   = 0;
             this->mChi2                     = -1;
+            this->mNdf                      = 0;
         }
     }
 
