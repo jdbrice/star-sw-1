@@ -105,3 +105,76 @@ VERDICT: no erased fix found in the bench merge.  One item (3) unconfirmed.
   * getGloablOffset rename: 24 occurrences in 11 files.
   * #62 appendAllowed and #94 geometry helpers: absent from fcstrk11.
   * Blind-regression baseline is stale; regenerate under DB geometry.
+
+================================================================================
+7a88185aa3  FWDTRK: seed pT floor, beamline sigma knob, and what the curvature
+            chase measured                                      [SPLIT]
+================================================================================
+Disposition: SPLIT.  Two independent, self-contained pieces plus fork-only
+plumbing.  Neither depends on the other and neither should wait for the other.
+
+PR-BOUND #1 -- the seed pT floor.  A real defect with a measured size, and the
+smallest change that removes it.
+  StRoot/StFwdTrackMaker/include/Tracker/FitterUtils.h
+    - GenericFitSeeder::kMinSeedPt = 0.1 (new constexpr, beside kMaxSeedPt)
+    - mMinSeedPt member + setMinSeedPt()
+    - the floor applied beside the existing kMaxSeedPt cap in makeSeed()
+  StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h
+    - setupTrack(): gfs.setMinSeedPt( TrackFitter:minSeedPt )
+  StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h
+    - the no-fitting dummy-seed path: the same setMinSeedPt call, so the two
+      GenericFitSeeder call sites cannot disagree
+  The defect: the seeder's FST-only (first,*,last) triple spans ~2.9 cm in xy at
+  forward eta and carries no curvature, so it hands GenFit a MEDIAN seed pT of
+  0.0022 GeV/c for a 1.0 GeV/c track, 92-96% of seeds under 0.05 GeV/c.  The
+  kNoCurvature sentinel catches only area == 0; nearly collinear is the normal
+  case and passes as a measurement.
+  Be honest in the PR text about what it buys: NOT momentum (45x better seed ->
+  spread 15.3 -> 15.6 BLC, 13.1 -> 14.5 BLCVtx, i.e. unchanged), but the hit
+  search, because addFttHits skips anything under kMinPtForHitSearch = 0.05 and
+  a 0.0022 GeV/c seed never clears it.  Global 77 -> 82 of 100 at truth pT 0.3.
+  Note for the PR: kMinPtForHitSearch is OUR guard, not upstream's (upstream
+  main has no pT guard at all -- see project_fwd_ftt_guard_lockin), so frame the
+  hit-search gain as relief of a local lock-in, not an upstream bug fix.
+
+PR-BOUND #2 -- TrackFinder:beamlineSigmaXY.  Pure knob-ification of a bare
+literal, default unchanged (sqrt(0.1)), changes no result.
+  StRoot/StFwdTrackMaker/include/Tracker/FwdTracker.h, the mBeamlineHit block.
+  Worth upstreaming on its own: the value is 3.16 mm against a ~1.2 mm sagitta,
+  so anyone studying forward momentum will want to move it.  Carries the
+  measurement that moving it 32x does NOT help, so nobody repeats the arm.
+
+FORK ONLY -- the A/B plumbing.  Do not PR; upstream's sim.C has none of the
+neighbouring toggles and runRereco is a fork script (script/ is a FORK dir).
+  StRoot/StFwdTrackMaker/macro/sim/sim.C   MinSeedPt, BeamlineSigmaXY toggles
+  script/runRereco                          MINSEEDPT (arg 8), BLSIGXY (arg 7),
+                                            each with the fail-loudly grep guard
+
+Samples and arms, all under /gpfs01/star/pwg_tasks/FwdCalib/akio/data:
+  ele2pi_pt1_reco, ele2pi_pt03_reco            baseline (unfloored, sigma 0.316)
+  ele2pi_pt1_blstight, ele2pi_pt03_blstight    beamline sigma_xy = 0.01 cm
+  ele2pi_pt1_seedfloor, ele2pi_pt03_seedfloor  seed floor 0.1 GeV/c
+  ele85_pt03_reco                              fixed phi = 85 deg, for contrast
+  Each reco dir has curv.txt + curv.C, the per-event dump (truth pT/q/phi/eta,
+  three pure-geometry curvature triples, fitted q/pT and nFitPoints per type).
+
+STILL OWED, raised by this work:
+  * PERSIST THE MOMENTUM COVARIANCE.  StFwdTrack.h:128 has "error on pT upper
+    and lower 1-sigma values / add access to cov matrix" as a TODO with no
+    field behind it, and StMuFwdTrack has no accessor either.  So sigma(q/p)
+    cannot be read from any output file, and that single number is what
+    separates "the fit is doing its best with mis-weighted inputs" from "the
+    fit is broken".  This is the next instrument to build, before more arms.
+  * makeFstCovMat uses the FULL strip pitch as sigma for r and phi instead of
+    pitch/sqrt(12), so every FST variance is 12x too large, and only ONE of its
+    three call sites (StFwdHitLoader.cxx:608, the StEvent-hit path) divides by
+    sqrt(12); 513 and 725 take the inflated defaults.  Matters through the
+    FST-vs-FTT RELATIVE weighting, since a uniform scaling of every covariance
+    leaves a least-squares result untouched.  UNTESTED -- the leading remaining
+    lead.  Collides with the Xihe covariance work, see
+    project_fst_covmat_missing_sqrt12.
+  * Re-measure every charge number previously quoted from ele85/ele43 at 2 pi.
+    At phi = 85 deg BLCVtx gives median q/pT = +11.5 with 91% wrong-signed and
+    a 16-84% band (+3.8, +21.9) excluding truth -3.33 outright, while no 2 pi
+    azimuth bin shows significant structure at the same eta.  Fixed-phi charge
+    results are systematically wrong, not merely noisy.
