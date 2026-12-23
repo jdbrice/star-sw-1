@@ -266,7 +266,12 @@ TWO DEAD ENDS, recorded so they are not retried:
     dev2022sm is longer and has working samples on disk from October.
     => a zero-byte .fzd with exit 0 is the signature; check the file size.
 
-#77 now carries FOUR commits (was three): the FstmGeoSM.xml FSTG.version 1 -> 1.3
+#77 now carries FIVE commits. Added 2026-12-23: the FstmGeoSM.xml version fix
+(ce52223b84) and the moduleFromSector() switch (e1500b2c16, StFstDb.h +
+StFstSlowSimMaker -- #41 unblocked it, 41 InitRun lines become 14, behaviour
+verified identical). Both mirrored here. Original note on the version fix:
+
+#77 carried FOUR commits (was three): the FstmGeoSM.xml FSTG.version 1 -> 1.3
 label fix was added 2026-12-23 at Dmitri's first review point, as ce52223b84.
 Mirrored here. Safe because nothing reads the field once the nvb(1) dispatch
 lands, the XML branches only on FSTG_fstmconfig, and version is type="float".
@@ -312,9 +317,7 @@ STILL OWED on #77:
     wholewedge-1.0 sample could be generated (see the dead end above).  Would
     need dev2022sm, which also drags in FstmGeoSM-vs-FstmGeoM and a beginTime
     of 20221210 against our sdt20211112 lane.
-  * StFstSlowSimMaker still keeps its own sector->module loop.  Its comment says
-    it was waiting on #41, which has now MERGED, so collapsing it into
-    StFstDb::moduleFromSector() is unblocked -- separate commit, not this PR.
+  * (DONE 2026-12-23, as e1500b2c16 on #77 -- the sector->module collapse.)
 
 ALSO IN THIS BATCH, no code:
   PR116_reply_indexing_followup.txt -- comment for smirnovd on the branch
