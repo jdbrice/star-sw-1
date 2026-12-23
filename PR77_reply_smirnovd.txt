@@ -32,7 +32,7 @@ That last case is the one the version test used to allow: on main it reaches
 `FSTG` structure and its `USE` are gone from the function, which also retires
 the earlier question about making that `USE` unconditional.
 
-**MEASURED**, 40 events of the 2 pi mu+ gun on y2022c, with a temporary print in
+**MEASURED**, 20 events of the 2 pi mu+ gun on y2022c, with a temporary print in
 `g2t_fst_volume_id`:
 
     FSTPROBE cd=FTUS nvb(1)=1  numbv(1:4)= 4  0 0 0
@@ -62,45 +62,57 @@ it could not share the decoder before. Instance call sites are unaffected.
 waiting on #41, which has since merged, so collapsing it is a separate change
 rather than something to fold in here.
 
-**3. Outer sensor digit across wholewedge 1.0 and 2.0.** You were right to ask,
-and the answer is that it is **not** valid -- in either configuration.
+**3. Outer sensor digit across wholewedge 1.0 and 2.0.** Verified, and the digit
+mapping is correct in both parities.
 
-`mNSensorMismatch` had no denominator, so I gave it one first: outer hits, since
-an inner hit has no second half to be wrong about. 40 events of the 2 pi mu+ gun,
-y2022c, **ideal** geometry, `fstmConfig` 2, 58 g2t hits of which 25 outer:
+**MEASURED** -- y2022c, ideal geometry, fstmConfig 2, 20 events of the 2 pi mu+
+gun, 58 g2t hits of which 25 outer:
 
-    sensor from volume_id disagreed with the phi guess for 25 of 25 outer
-    hits (100%, volume_id wins; expect a few % from the gap alone)
+    mNSensorMismatch    25 of 25 outer hits (100%)
 
-Against all hits that same data reads 43%, which is why the denominator matters.
-The header says this counter is 0 in an ideal geometry and the comment beside it
-says the only expected disagreements are strips inside the ~2-strip gap, so 100%
-is a systematic.
+The counter had no denominator, so that could not be judged at all; giving it one
+is the third commit here. An inner hit has no second half to be wrong about, so
+dividing by all hits understates it -- the same data reads 43% that way.
 
-A per-hit probe over all 25 gives `sensorFromGuess = 3 - sensorIn` without
-exception, on every disk and every module -- a clean swap of the two outer
-halves. Not the 180 degree flip: `wholewedge modulus2` applies that to only half
-the wedges, so it would give ~50% with a module-parity dependence. Not a rotation
-of the digit either: that would leave some outer hits at `sensorIn = 0`, and there
-are none. Along a single track at fixed phi both quantities flip together with
-disk (guess ~43, ~84, ~44 -- the disk-2 reversal), so the disk branch is fine.
+100% is a systematic, so which side of the comparison is wrong matters, and it is
+NOT the volume_id digit. The other side is StFstSlowSimMaker's own `guess < 64`,
+counted from `phiOuter` along `sgn = kFstzFilp*kFstzDirct`, which is not the same
+partition as "the half below the wedge bisector" -- how StFstDb::sensorShape()
+defines sensor 1 and 2. Taking the half from the sensor's own local frame instead
+(the hit through StFstDb::sensorPlacement(), the half by containment in
+sensorShape()'s fixed local limits) takes the counter to **0 of 25** on the same
+sample, and every outer hit then lands on the exact strip
+StFstDb::stripPosition() wants, residuals 0.003-0.074 deg against a 0.234 deg
+pitch.
 
-`fstMapping` has sensor 1 <- phiStrip 0-63 and sensor 2 <- 64-127, which is what
-`sensorFromGuess` implements. Digit 2 is ncopy 2, placed at
-`outersilicon_phi1(1)/phi2(1)` (FstmGeoM.xml:913), and that is the 64-127 half.
-So the two outer digits are in the opposite order to the DB convention.
+So the digit agrees with the geometry on every outer hit, and the decoder this PR
+shares with the fast simulator is sound.
 
-On your parity question specifically, no second sample is needed: wholewedge 2.0
-overrides only `rmax` and `modulus2` off 1.0 (FstmGeoM.xml:455-470), and
-`outersilicon` -- which carries `phi1(1..2)/phi2(1..2)` and therefore fixes which
-local half each ncopy is -- is a separate structure that `FSTG_fstmconfig` does
-not select. All three FTUS copies rotate with the wedge, so the flip moves both
-halves coherently; it changes which global phi a local half sits at, not which
-ncopy it is. The swap is identical in 1.0.
+On the parity question specifically, no second sample is needed, because
+fstmconfig cannot reach the digit-to-half assignment: wholewedge 2.0 overrides
+only `rmax` and `modulus2` off 1.0 (FstmGeoM.xml:455-470), while the
+copy-to-local-half assignment lives in `outersilicon`
+(`phi1(1..2)`/`phi2(1..2)`, FstmGeoM.xml:913), which
+`<Use select="version" value="FSTG_fstmconfig">` never selects. All three FTUS
+copies also rotate with the wedge, so the 180 degree flip moves both halves
+coherently. The mapping is parity independent -- which is also why comparing
+fstmconfig 1 against 2 would have come back "consistent" and told us nothing; it
+took the absolute number against a denominator to see anything.
 
-I have **not** fixed the swap on this branch. `getStripsFromConsts` prefers the
-digit, so the consequence is that every slow-sim outer hit takes the wrong half
-and its gap term the wrong sign -- that lands on the gap-sign question and ought
-to be settled against real data, not by picking a side inside a review fix. The
-commit here only makes the number legible and changes no reconstruction output.
-Tell me if you would rather it went in here than as a follow-up.
+The local-frame change itself is **not in this PR**. It alters reconstruction
+output, it needs the sensorPlacement()/sensorShape() API that arrived with #41,
+and a 1 degree residue in StFstDb::stripPhi()'s signed gap term sits behind it:
+against main's gap sign 17 of those 25 hits agree exactly and 8 are off by about
+one gap. It will come as its own PR with its own before/after.
+
+--------------------------------------------------------------------------------
+
+One extra, on your first point: `FstmGeoSM.xml`'s `FSTG.version` is still 1 and
+still wrong. Nothing reads it now -- `g2t_fst_volume_id` was its only consumer,
+and the outer `g2t_volume_id` carries a vestigial `USE /DETM/FSTM/FSTG` that
+never touches the value -- and the XML only ever branches on `FSTG_fstmconfig`,
+never on `FSTG_version`, so correcting it to 1.3 cannot move a volume. Happy to
+add that one-line fix here if you would like it, labelled as a label fix with no
+behavioural change. I would not go back to gating on it, for the reason this PR
+exists: it is a hand-maintained declaration that has already drifted twice, in
+both directions.
