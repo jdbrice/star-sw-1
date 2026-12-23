@@ -1,0 +1,86 @@
+================================================================================
+THE FORWARD MOMENTUM / CHARGE DEADLOCK  --  measured 2026-12-23, fcstrk11
+================================================================================
+Sample: y2022c ideal, fstmConfig 2, 20 events of the 2 pi mu+ gun,
+        /gpfs01/star/pwg_tasks/FwdCalib/akio/MC20261216/sim.run20261216.y2022c.
+        ideal.sdt20211112.000004.fzd
+Arms:   /gpfs01/star/pwg_tasks/FwdCalib/akio/data/fstmcfg_20261223/{cfg2,sigu}
+        cfg2 = default (pT proxy guard);  sigu = FttSigUMax 12.0 (sigma gate)
+Probe:  temporary GUARDPROBE at the addFttHits guard, printing seed vs fitted
+        state.  REMOVED afterwards; FwdTracker.h is back to HEAD.
+
+--------------------------------------------------------------------------------
+1.  "blown-up state" IS A MISDIAGNOSIS.
+--------------------------------------------------------------------------------
+Of 56 tracks reaching the addFttHits guard, 56 (100%) had CONVERGED fits, and
+the type-0 (Global, FST-only) ones converged FULLY with a GOOD chi2:
+
+    GUARDPROBE type=0 seedPt=0.1 seedQ=-1 fitPt=0.00805688 fitQ=1
+               conv=1 full=1 chi2=1.6603 nPts=3 nFail=0 nFstSeed=3 nFttSeed=0
+
+Nothing blows up.  3 FST points against a 5-parameter helix is UNDERDETERMINED
+(ndf <= 1), so the fit cannot fail: it converges confidently onto a huge
+curvature, i.e. pT = 8 MeV/c, 12x BELOW its own floored seed, and takes whatever
+charge the geometry hands it.
+
+    tracks at the guard         56
+    fit converged               56 (100%)
+    fitPt < 0.05, FTT skipped   25 (45%)
+    CHARGE FLIPPED vs seed      31 (55%)
+    mean seedPt / fitPt         14.4540 / 0.5264 GeV
+    mean chi2 / nPts            35.86 / 5.1
+    mean FTT hits ON SEED       0.38
+
+55% charge flip is a coin toss.  That IS the position-dependent charge asymmetry
+that corrupts J/psi -- not a separate bug downstream.
+Note also the seed itself is bimodal garbage: floored at 0.1 for high curvature,
+~14 GeV mean because near-collinear triples return tiny curvature.  Consistent
+with the quantised FST dr/dz already on record.
+
+--------------------------------------------------------------------------------
+2.  THE DEADLOCK IS CIRCULAR, AND THE FTT HITS ARE SITTING RIGHT THERE.
+--------------------------------------------------------------------------------
+For the very track above, with FttGuardDiag on:
+
+    fttGuardDiag disk=0 pT=0.00805688 sigU=1.07416 sigV=9.24243  nFttOnDisk=1
+    fttGuardDiag disk=1 pT=0.00805688 sigU=2.69635 sigV=10.399   nFttOnDisk=4
+    fttGuardDiag disk=2 pT=0.00805688 sigU=5.12929 sigV=11.1577  nFttOnDisk=4
+    fttGuardDiag disk=3 pT=0.00805688 sigU=8.00029 sigV=11.508   nFttOnDisk=3
+
+FTT hits exist on all four disks.  The guard is the only thing excluding them:
+
+    FST-only fit  ->  pT collapses to ~8 MeV/c
+                  ->  addFttHits sees pT < 0.05 and refuses to search
+                  ->  no FTT, no lever arm, pT can never recover
+
+The FTT is needed to measure pT; a measurable pT is required to go and look for
+the FTT.  Nothing breaks the loop from inside.
+
+--------------------------------------------------------------------------------
+3.  THE SIGMA GATE ALREADY BYPASSES IT -- FOR ONE OF THREE GUARDS.
+--------------------------------------------------------------------------------
+FttSigUMax > 0 replaces the pT proxy at addFttHits (FwdTracker.h:2254), and those
+sigU 1-8 cm / sigV 9.2-11.5 cm states pass a 12 cm threshold.  Gating on
+extrapolation uncertainty is the right criterion anyway: an underdetermined fit
+has a huge covariance even though it "converged", which is exactly what the pT
+proxy was reaching for and missing.
+
+But the sibling guards are NOT bypassed, and one still fires:
+
+    FwdTracker.h:2254  addFttHits  -- bypassed by FttSigUMax
+    FwdTracker.h:2427  addFstHits  -- pT proxy, NOT bypassed (did not fire here)
+    FwdTracker.h:2977  addEpdHits  -- pT proxy, NOT bypassed, fired 26 times
+
+In the sigma-gate arm: 30 skipped by the sigma gate, 26 by addEpdHits' pT proxy.
+
+--------------------------------------------------------------------------------
+NOT YET MEASURED -- the next step
+--------------------------------------------------------------------------------
+Whether attaching the FTT actually RECOVERS pT and charge.  Everything above is
+the entering state at the guard; the outcome needs fitted pT and charge compared
+against the gun's truth pT, per track, both arms.  Until that is done, "the guard
+is the blocker" is established but "removing it fixes the momentum" is NOT.
+
+Do not reach for kMinSeedPt: FitterUtils.h:63-69 records that raising the median
+seed 45x left the fitted q/pT spread unchanged (BLC 15.3 -> 15.6 GeV^-1), and
+says in terms not to cite it as a momentum fix.  The seed is not the limit.
