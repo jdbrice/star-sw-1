@@ -1,0 +1,84 @@
+================================================================================
+CI JOBS 123 / 125 WITH THE PROPOSED FORWARD CHOPTS -- run 2026-12-23
+================================================================================
+Question asked: do the proposed option changes
+      job 123   ftt              ->  ftt,fst,FwdTrack
+      job 125   epdhit,FwdTrack  ->  epdhit,ftt,fst,FwdTrack
+actually run?  Answer: YES, both, with no FATAL and no abort.
+
+  job   chopts as run                                         events   wall     per ev
+  125   pp2022,StiCA,BEmcChkStat,epdhit,ftt,fst,FwdTrack       20/20   15m27s    46 s
+  123   pp2022,StiCA,BEmcChkStat,ftt,fst,FwdTrack,
+            -picowrite,-hitfilt,-evout                         13/20   28m22s   131 s
+
+125 completed cleanly -- bfc's own line is "Total events processed :20 and not
+completed: 0", exit 0.
+123 was NOT a failure: exit 124 is the `timeout` I imposed (1700 s) firing after
+13 events.  It was running normally when killed; 20 events needs ~44 min.
+Both loaded all eleven forward libraries (StFstRawHit/Cluster/Hit/Db/Util,
+StFttRawHit/HitCalib/Cluster/Point/Db, StFwdTrackMaker).  The only forward
+messages are the routine per-track ones -- "FitTrack is nullptr or fit did not
+converge, setting seed only" (3 in 123, 26 in 125) and "CANNOT GET DCA" (1, 9) --
+which are normal operation, not chain errors, and they confirm StFwdTrackMaker
+is actually attempting fits on real data rather than idling.
+
+INPUTS ARE SUBSTITUTES, and this limits the claim.
+      123:  /star/rcf/test/daq/2022/010/23010027/st_physics_23010027_raw_1000015.daq
+      125:  /star/rcf/test/daq/2023/194/24194033/st_physics_24194033_raw_1700002.daq
+The joblist's own input files are not reachable from here and /star/rcf/test
+carries only one day per run year.  Both substitutes are st_physics, NOT st_fwd:
+no forward-triggered daq is reachable anywhere in this container.  So this shows
+the CHAIN RUNS and the forward makers execute and fit; it does NOT reproduce job
+123's forward occupancy, and no forward hit or track count from these runs should
+be quoted as evidence the forward reconstruction is doing useful work on a
+forward-triggered file.
+
+THE EARLIER FAILURE WAS MINE, NOT THE OPTIONS.  A first attempt died exit 134
+with "BFC:FATAL - problem with loading of libStSvtDbMaker".  Cause: I had
+prepended this tree's lib dir to LD_LIBRARY_PATH, and its July-built
+libStDbUtilities.so / libStTpcDb.so shadowed DEV's.  The control run with the
+UNMODIFIED job-123 chopts failed IDENTICALLY, so the new options were never
+implicated.  Against pure DEV everything loads.  Note the tension with the
+standing rule "always prepend the tree lib dir": that rule is for running OUR
+makers, and it is actively harmful for a full pp chain.
+
+STILL RUNNING: the same two files with the ORIGINAL chopts, to give the
+INCREMENTAL cost of adding fst/FwdTrack rather than just the absolute runtime.
+That delta is the number the CI-load discussion actually needs.
+
+--------------------------------------------------------------------------------
+INCREMENTAL COST -- the number the CI-load discussion needs
+--------------------------------------------------------------------------------
+Each file was then re-run with the ORIGINAL chopts, so the delta is measured on
+the SAME input rather than inferred.  Per-event "Real Time" with the first event
+dropped (it carries initialization):
+
+  job   original          with forward      delta mean   delta median
+  123   116.7 s/ev        112.0 s/ev        -4.7 s/ev    -2.5 s/ev
+  125    23.0 s/ev         36.8 s/ev       +13.8 s/ev    +9.9 s/ev
+
+JOB 123's CHANGE IS FREE.  Adding fst,FwdTrack to a chain that ALREADY decodes
+ftt costs nothing measurable -- the delta is negative, i.e. noise.  On this input
+the TPC dominates at ~115 s/ev and the forward makers are a rounding error.
+
+JOB 125's CHANGE IS NOT FREE, and the configured event count is what makes it
+matter.  tests/joblist.json sets nevents = 50 for job 123 but nevents = 200 for
+job 125, NOT the 20 used for this smoke test.  Scaling the measured delta:
+
+      job 123 at  50 ev :  no measurable change   (baseline ~97 min)
+      job 125 at 200 ev :  +33 to +46 min         (baseline ~77 min)
+
+So adding ftt,fst to job 125 roughly HALVES ITS THROUGHPUT -- 77 min becomes
+110-123 min per run.  That is the single most important output of this exercise,
+and it argues that if the forward makers go into job 125 its nevents should come
+down at the same time; 200 events of forward reconstruction is not a smoke test.
+Set against the standing CI problem -- indexing rebuilding ~50 PRs every ~2 days
+at 7.5 executor-hours on ONE executor (#116, #117) -- a +45 min per-run addition
+is not absorbable without a compensating cut.
+
+AND THESE DELTAS ARE LOWER BOUNDS.  Both substitutes are st_physics with little
+real forward occupancy, so StFwdTrackMaker has few hits to fit.  On a genuine
+st_fwd file with real forward multiplicity the fitting cost goes UP, not down.
+The deltas also do not transfer as absolute runtimes: the 2022 substitute for
+job 123 is a high-occupancy physics file and is almost certainly slower than
+whatever CI really feeds that job.
