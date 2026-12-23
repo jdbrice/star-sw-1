@@ -196,10 +196,22 @@ class ForwardTrackMaker {
             LOG_INFO << "FST-blind diagnostic: fttDiagType=" << mFttDiagType
                      << " fttNoAdd=" << mFttNoAdd << " fttDiagMix=" << mFttDiagMix << endm;
 
+        // Beamline constraint point.  The transverse sigma is the whole value of
+        // this point: it anchors the longest lever arm the fit has, so it sets a
+        // floor on the sagitta measurement.  For reference, a 1 GeV/c track at
+        // eta 3.3 bends by a sagitta of ~1.2 mm over the vertex-to-FTT span, so a
+        // transverse sigma of 3.16 mm (the variance 0.1 cm^2 used here since the
+        // beginning) is 2.7x the entire quantity being measured -- the constraint
+        // is looser than the signal and contributes nothing but noise.  The real
+        // RHIC transverse beam size is 100-200 um.  Left at the historical value
+        // by default so this changes no result on its own; raise or lower it with
+        // TrackFinder:beamlineSigmaXY [cm] to measure what it is worth.
+        const double blSigXY = mConfig.get<double>( "TrackFinder:beamlineSigmaXY", sqrt(0.1) );
         mBeamlineHit.setXYZDetId( 0, 0, 0, kTpcId );
-        mBeamlineHit._covmat(0,0) = 0.1;
-        mBeamlineHit._covmat(1,1) = 0.1;
+        mBeamlineHit._covmat(0,0) = blSigXY * blSigXY;
+        mBeamlineHit._covmat(1,1) = blSigXY * blSigXY;
         mBeamlineHit._covmat(2,2) = 100*100;
+        LOG_INFO << "Beamline constraint: sigma_xy = " << blSigXY << " cm" << endm;
     } //initialize
 
     // Set measured beamline from DB (call each event from StFwdTrackMaker::Make).
@@ -1646,6 +1658,8 @@ class ForwardTrackMaker {
                 GenericFitSeeder gfs;
                 gfs.setFieldPolarity( GenericFitSeeder::fieldPolarity(
                                           mConfig.get<bool>("TrackFitter:zeroB", false) ) );
+                gfs.setMinSeedPt( mConfig.get<double>( "TrackFitter:minSeedPt",
+                                                       GenericFitSeeder::kMinSeedPt ) );
                 TVector3 pos = TVector3( 0, 0, 0);
                 TVector3 mom = TVector3( 0, 0, 0 ); // default momentum
                 int q = 0; // default charge

@@ -848,6 +848,9 @@ class TrackFitter {
         GenericFitSeeder gfs;
         gfs.setFieldPolarity( GenericFitSeeder::fieldPolarity(
                                   mConfig.get<bool>("TrackFitter:zeroB", false) ) );
+        // Seed pT floor; see GenericFitSeeder::kMinSeedPt for why there is one.
+        gfs.setMinSeedPt( mConfig.get<double>( "TrackFitter:minSeedPt",
+                                               GenericFitSeeder::kMinSeedPt ) );
         mCurrentSeedCharge = 0; // explicitly reset because a zero charge indicates a failed seed
         gfs.makeSeed(   trackSeed,
                         mCurrentSeedPosition,

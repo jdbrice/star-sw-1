@@ -16,6 +16,15 @@
 #              StBFChain/BigFullChain.h and PR #90 content.
 #     LABEL    short name used in the log filenames.  Defaults to the part of
 #              the .fzd basename before the first dot.
+#     BLSIGXY  beamline constraint transverse sigma [cm].  -1 (default) keeps
+#              sim.C's historical sqrt(0.1) = 3.16 mm.  A positive value
+#              overrides it, which is the A/B knob for how much the BLC and
+#              Primary momentum resolution is limited by its own anchor point
+#              rather than by the hits.
+#     MINSEEDPT seed pT floor [GeV/c].  -1 (default) keeps the compiled-in
+#              GenericFitSeeder::kMinSeedPt.  0 restores the old UNFLOORED
+#              seeder, which handed GenFit a median 2.2 MeV/c seed for a 1 GeV/c
+#              track -- that is the A/B control, not a tuning value.
 #     REFIT    warm-start refit, 1 = on (default, and what every sim.C result to
 #              date was produced with), 0 = off.  This is the A/B knob: run the
 #              same sample twice, same LABEL stem plus a suffix, and compare.
@@ -44,16 +53,20 @@ set outdir=$3
 set recotree=$4
 set label=$5
 set refit=$6
+set blsigxy=$7
+set minseedpt=$8
 
 if ( "$label" == "" ) set label=`basename $infzd | cut -d. -f1`
 if ( "$refit" == "" ) set refit=1
+if ( "$blsigxy" == "" ) set blsigxy=-1
+if ( "$minseedpt" == "" ) set minseedpt=-1
 if ( "$refit" != "0" && "$refit" != "1" ) then
     echo "FATAL: REFIT must be 0 or 1, got '$refit'"
     exit 1
 endif
 
 echo "runRereco: infzd=$infzd"
-echo "runRereco: nev=$nev  outdir=$outdir  recotree=$recotree  label=$label  refit=$refit"
+echo "runRereco: nev=$nev  outdir=$outdir  recotree=$recotree  label=$label  refit=$refit  blsigxy=$blsigxy  minseedpt=$minseedpt"
 
 if ( ! -e $infzd ) then
     echo "FATAL: input fzd not found: $infzd"
@@ -106,6 +119,28 @@ if ( ! { grep -q "UseWarmStartRefit" $recotree/StRoot/StFwdTrackMaker/macro/sim/
     echo "       honoured -- CINT would silently ignore it and run the macro's own"
     echo "       default.  Use a tree that has the knob, or port it there first."
     exit 1
+endif
+
+# Same silent-failure trap as UseWarmStartRefit above: ProcessLine against a
+# macro with no BeamlineSigmaXY global creates a fresh CINT variable and the job
+# claims an arm it did not run.  Only check when the arm is actually requested,
+# so an ordinary run still works against a tree without the knob.
+if ( "$blsigxy" != "-1" ) then
+    if ( ! { grep -q "BeamlineSigmaXY" $recotree/StRoot/StFwdTrackMaker/macro/sim/sim.C } ) then
+        echo "FATAL: $recotree has no BeamlineSigmaXY in sim.C, so BLSIGXY cannot be"
+        echo "       honoured -- CINT would silently ignore it and run the macro's own"
+        echo "       default.  Use a tree that has the knob, or port it there first."
+        exit 1
+    endif
+endif
+
+if ( "$minseedpt" != "-1" ) then
+    if ( ! { grep -q "MinSeedPt" $recotree/StRoot/StFwdTrackMaker/macro/sim/sim.C } ) then
+        echo "FATAL: $recotree has no MinSeedPt in sim.C, so MINSEEDPT cannot be"
+        echo "       honoured -- CINT would silently ignore it and run the macro's own"
+        echo "       default.  Use a tree that has the knob, or port it there first."
+        exit 1
+    endif
 endif
 
 # sim.C is staged by hand rather than loaded by path.  fcstrk11's is the
@@ -163,9 +198,12 @@ printf '%s\n' \
  '  gROOT->ProcessLine("SimLevel = 0;");' \
  '  gROOT->ProcessLine("FttTimeCutMode = 1;");' \
  '  gROOT->ProcessLine("UseWarmStartRefit = __REFIT__;");' \
+ '  gROOT->ProcessLine("BeamlineSigmaXY = __BLSIGXY__;");' \
+ '  gROOT->ProcessLine("MinSeedPt = __MINSEEDPT__;");' \
  '  gROOT->ProcessLine("sim(\"__FZD__\",__NEV__);");' \
  '}' >! drv.C.in
-sed -e "s|__FZD__|$fzdname|" -e "s|__NEV__|$nev|" -e "s|__REFIT__|$refitword|" drv.C.in >! drv.C
+sed -e "s|__FZD__|$fzdname|" -e "s|__NEV__|$nev|" -e "s|__REFIT__|$refitword|" \
+    -e "s|__BLSIGXY__|$blsigxy|" -e "s|__MINSEEDPT__|$minseedpt|" drv.C.in >! drv.C
 echo "--- drv.C ---"
 cat drv.C
 

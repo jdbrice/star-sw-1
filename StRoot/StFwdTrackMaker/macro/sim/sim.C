@@ -90,6 +90,23 @@ double FttSigUMax   = -1.0;
 // projected state, CLAMPED at the existing thresholds so it can only tighten.
 double FttWindowNSigma = -1.0;
 
+// Beamline constraint transverse sigma [cm].  The BLC/Primary fits anchor their
+// longest lever arm on a point at (0,0,0) whose sigma has been sqrt(0.1) =
+// 3.16 mm since the beginning.  A 1 GeV/c track at eta 3.3 bends by a sagitta
+// of only ~1.2 mm from the vertex to the last FTT station, so that anchor is
+// 2.7x looser than the quantity the fit is trying to measure.  >0 overrides it
+// (TrackFinder:beamlineSigmaXY); -1 leaves the historical value in place, so an
+// unchanged run stays byte-comparable.
+double BeamlineSigmaXY = -1.0;
+
+// Seed pT floor [GeV/c].  The FST-only triple the seeder uses spans ~2.9 cm in
+// xy at forward eta and carries no curvature, so it hands GenFit a median seed
+// pT of 0.0022 GeV/c for a 1 GeV/c track (measured 2026-12-23).  A too-soft
+// seed is the one error KalmanFitterRefTrack cannot recover from.  -1 keeps the
+// compiled-in default (GenericFitSeeder::kMinSeedPt = 0.1); 0 restores the old
+// unfloored behaviour for A/B; >0 scans the floor.
+double MinSeedPt = -1.0;
+
 // FTT time cut, and it MUST NOT be left at the StFttClusterMaker default in
 // simulation.  MEASURED 2026-12-08: at kSimSlow the chain made 25-35 StFttRawHit
 // per event and then ZERO clusters and ZERO points, in all 20 events of the
@@ -918,6 +935,16 @@ void sim(   char *inFile =  "/gpfs01/star/pwg_tasks/FwdCalib/akio/data/ele45.dev
                 cout << "sim.C: FTT search window sigma-scaled at "
                      << FttWindowNSigma << " sigma (clamped at the fixed thresholds)" << endl;
                 fwdTrack->setConfigKeyValue( "TrackFitter:fttWindowNSigma", FttWindowNSigma );
+            }
+            if ( MinSeedPt >= 0 ) {
+                cout << "sim.C: seed pT floor = " << MinSeedPt
+                     << " GeV/c (0 = unfloored, the pre-2026-12-23 behaviour)" << endl;
+                fwdTrack->setConfigKeyValue( "TrackFitter:minSeedPt", MinSeedPt );
+            }
+            if ( BeamlineSigmaXY > 0 ) {
+                cout << "sim.C: beamline constraint sigma_xy = " << BeamlineSigmaXY
+                     << " cm (default is sqrt(0.1) = 0.316)" << endl;
+                fwdTrack->setConfigKeyValue( "TrackFinder:beamlineSigmaXY", BeamlineSigmaXY );
             }
 
             // The measurement type.  Only set when false, so an unchanged run

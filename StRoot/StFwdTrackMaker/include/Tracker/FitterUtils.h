@@ -46,6 +46,41 @@ class FitSeedMaker {
         // all far inside the hit-search windows.
         static constexpr double kMaxSeedPt = 100.0;
 
+        // The floor, and it matters far more than the cap.  MEASURED 2026-12-23 on
+        // 2 pi electron guns at eta 2.65-3.85: the FST-only triple hands out a
+        // MEDIAN seed pT of 0.0022 GeV/c for a 1.0 GeV/c track, and 92-96% of all
+        // seeds come out below 0.05 GeV/c.  That is not a resolution tail, it is
+        // the triple having no curvature information at all -- the three FST disks
+        // span only ~2.9 cm in xy at this eta, where a 1 GeV/c track's sagitta is
+        // ~10 um against a ~0.5 mm transverse point resolution, so the circumcircle
+        // radius is set by the strip quantisation and lands near 1.5 cm.
+        //
+        // The existing kNoCurvature sentinel catches only the EXACTLY collinear
+        // triple (area == 0).  Nearly collinear is the normal case here and it
+        // sails through as if it were a measurement.
+        //
+        // WHAT THIS DOES AND DOES NOT BUY, measured the same day by A/B on the same
+        // two samples.  It does NOT improve the momentum: raising the median seed
+        // from 0.0022 to 0.1 GeV/c (45x) left the fitted q/pT spread unchanged --
+        // BLC 15.3 -> 15.6, BLCVtx 13.1 -> 14.5 GeV^-1 at truth pT 1.0.  So
+        // KalmanFitterRefTrack is NOT trapped near a too-soft seed; it reaches the
+        // same broad distribution from either start, and whatever limits the
+        // forward momentum resolution lies elsewhere.  Do not cite this constant
+        // as a momentum fix.
+        //
+        // What it does buy is the hit search.  addFttHits skips any track under
+        // kMinPtForHitSearch = 0.05 GeV/c, which a 0.0022 GeV/c seed can never
+        // clear, so the FTT was never even searched for most seeds: with the floor
+        // in place the reconstructed Global count went 77 -> 82 and BLCVtx 77 -> 76
+        // of 100 at truth pT 0.3, with more points per track.
+        //
+        // It is kept because a seed pT of 2 MeV/c is not a measurement under any
+        // reading and nothing downstream benefits from being handed one.  0.1 GeV/c
+        // is below any forward track we reconstruct (at eta 3.3 that is still
+        // p = 1.35 GeV/c) while being ~45x above the quantisation floor the triple
+        // actually returns, so it discards noise and clamps no signal.
+        static constexpr double kMinSeedPt = 0.1;
+
         // "No usable curvature": returned by computeSignedCurvature() for a collinear
         // triple, and by averageCurvature() when no triple survives. It is not a free
         // number -- it is exactly the curvature of a kMaxSeedPt track, so a sentinel
@@ -73,6 +108,7 @@ class GenericFitSeeder : public FitSeedMaker {
     // the real field map, which is what every seed assumed before the two call
     // sites started declaring their own configuration.
     int mFieldPolarity;
+    double mMinSeedPt = kMinSeedPt;
     public:
         GenericFitSeeder() : mFieldPolarity( fieldPolarity( false ) ) {}
         virtual ~GenericFitSeeder() {}
@@ -95,6 +131,10 @@ class GenericFitSeeder : public FitSeedMaker {
         // Callers that know their field configuration say so; anyone who does not
         // gets the real map's polarity, which is what the seeder assumed before.
         void setFieldPolarity( int polarity ) { mFieldPolarity = ( polarity < 0 ) ? -1 : 1; }
+
+        // Seed pT floor, settable so the value can be scanned (TrackFitter:minSeedPt).
+        // <= 0 restores the old unfloored behaviour exactly, for A/B.
+        void setMinSeedPt( double ptMin ) { mMinSeedPt = ptMin; }
         // Sentinel returned by computeSignedCurvature() for collinear (undefined-curvature)
         // point triples. Must be excluded in averageCurvature() -- previously that filter
         // checked "!= -1" instead of this sentinel, so collinear triples (guaranteed for
@@ -216,7 +256,15 @@ class GenericFitSeeder : public FitSeedMaker {
             // Cap here rather than leaving it to setupTrack(): any triple flatter than
             // kNoCurvature -- a real measurement, just an implausible one -- would
             // otherwise arrive there over the limit and be discarded wholesale.
-            const double pt = ( ptRaw > kMaxSeedPt ) ? kMaxSeedPt : ptRaw;
+            double pt = ( ptRaw > kMaxSeedPt ) ? kMaxSeedPt : ptRaw;
+            // Floor it. See kMinSeedPt: below this the triple is reporting strip
+            // quantisation, not curvature, and a too-soft seed is the one error the
+            // fit cannot recover from.
+            if ( mMinSeedPt > 0 && pt < mMinSeedPt ) {
+                LOG_DEBUG << "GenericFitSeeder::makeSeed: seed pt " << pt
+                          << " below the floor, using " << mMinSeedPt << endm;
+                pt = mMinSeedPt;
+            }
             LOG_DEBUG << "GenericFitSeeder::makeSeed::pt = " << pt << endm;
 
             // Direction from the WIDEST baseline the seed offers. Adjacent hits can
