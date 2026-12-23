@@ -169,45 +169,18 @@ Int_t StFstSlowSimMaker::InitRun(Int_t runnumber)
                << " entries of fstMapping out of range" << endm;
 
    // ---- sector (phi/30deg) -> moduleIdx ------------------------------------
-   // Built from kFstphiStart/kFstphiStop so we never depend on the GEANT
-   // volume_id wedge numbering, which is not the reco wedge numbering.
-   // NOT StFstDb::moduleFromSector(), which is the same loop: that one is
-   // private today, and making it public collides with the open PR #41. Once
-   // #41 lands this block is three lines.
-   for (Int_t m = 0; m < 12; m++) {
-      Int_t a   = (Int_t) kFstphiStart[m];
-      Int_t b   = (Int_t) kFstphiStop[m];
-      Int_t sec = (a < b) ? a : b;
-      sec %= 12;
-
-      if (sec < 0 || sec > 11) {
-         LOG_ERROR << "StFstSlowSimMaker::InitRun() - bad sector " << sec
-                   << " for module " << m + 1 << endm;
-         ierr = kStErr;
-         continue;
-      }
-
-      if (mSectorToModule[sec] > 0)
-         LOG_WARN << "StFstSlowSimMaker::InitRun() - sector " << sec
-                  << " claimed twice (modules " << mSectorToModule[sec]
-                  << " and " << m + 1 << ")" << endm;
-
-      mSectorToModule[sec] = m + 1;
-   }
-
+   // StFstDb owns this mapping: it is the same kFstphiStart/kFstphiStop
+   // arithmetic, and keeping a second copy here was only ever a workaround for
+   // moduleFromSector() being private. A sector with no module means the two
+   // constant arrays do not cover the disk, which would also be how a sector
+   // claimed twice shows up, so the one check below catches both.
    for (Int_t s = 0; s < 12; s++) {
+      mSectorToModule[s] = StFstDb::moduleFromSector(s);
+
       if (mSectorToModule[s] < 0) {
          LOG_ERROR << "StFstSlowSimMaker::InitRun() - sector " << s << " has no module" << endm;
          ierr = kStErr;
       }
-   }
-
-   mRndGen = (TRandom3 *) gRandom;
-
-   if (mStripSource == kStripFromTGeo) {
-      LOG_WARN << "StFstSlowSimMaker::InitRun() - kStripFromTGeo is not implemented yet, "
-               << "falling back to kStripFromConsts (see header, KNOWN LIMITATION)" << endm;
-      mStripSource = kStripFromConsts;
    }
 
    LOG_INFO << "StFstSlowSimMaker::InitRun() - " << (int) mCurrentTimeBinNum

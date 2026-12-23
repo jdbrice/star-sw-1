@@ -67,6 +67,11 @@ public:
    static int getWedgeFromG2TVolumeId(int volumeId);    ///< reco wedge 1-36
    static int getSensorFromG2TVolumeId(int volumeId);   ///< 0 inner, 1/2 outer halves
    static int getDiskFromG2TVolumeId(int volumeId);     ///< disk 1-3 (the id digit is 4-6)
+   /// The phi/30deg sector a module occupies, inverted: sector 0-11 -> module
+   /// 1-12, or -1. Pure arithmetic on kFstphiStart/kFstphiStop, so callers with
+   /// no StFstDb instance can use it -- StFstSlowSimMaker, which used to carry
+   /// its own copy of this loop, is one.
+   static int moduleFromSector(int sector);
    /// The survey DELTA for a sensor, in the global frame -- NOT a placement,
    /// despite what its old name (getHMatrixSensorOnGlobal, to 2026-10-30) said.
    /// Identity rotation plus a few mm, the same for every wedge of a half. For
@@ -505,7 +510,6 @@ public:
    virtual void Print(Option_t *opt = "") const;
 
 private:
-   static int moduleFromSector(int sector);  ///< phi/30deg sector -> module 1-12, from kFstphiStart/Stop
 
    enum { kFstNumHss = 2 };     ///< halves of the support structure = rows of hssOnFst
 
