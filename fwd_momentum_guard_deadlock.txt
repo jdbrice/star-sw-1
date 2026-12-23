@@ -84,3 +84,52 @@ is the blocker" is established but "removing it fixes the momentum" is NOT.
 Do not reach for kMinSeedPt: FitterUtils.h:63-69 records that raising the median
 seed 45x left the fitted q/pT spread unchanged (BLC 15.3 -> 15.6 GeV^-1), and
 says in terms not to cite it as a momentum fix.  The seed is not the limit.
+
+================================================================================
+OUTCOME MEASURED 2026-12-23 -- BREAKING THE DEADLOCK DOES NOT FIX THE MOMENTUM
+================================================================================
+100 events (the sample's full set), 94 reconstructed tracks per type, truth from
+StMuMcTrack (one mu+ per event, pT uniform 0-1 GeV/c), matched BY EVENT because
+idTruth is broken here.  Macro: data/fstmcfg_20261223/fwdTruthCmp.C.
+
+                 default (pT proxy)              sigma gate 12 cm
+ type   q_corr    median_res  |res|<0.5 nPts   q_corr    median_res |res|<0.5 nPts
+  0    43.6+-5.2   -0.989       2.1%    3.16  44.7+-5.2   -0.989     3.2%   3.78
+  1    47.9+-5.2   -0.921       5.3%    5.22  48.9+-5.2   -0.937     7.4%   6.55
+  2    51.1+-5.2   -0.899      12.8%    6.43  53.2+-5.2   -0.910    13.8%   7.17
+  4    57.4+-5.2   -0.767      16.0%    7.78  54.3+-5.2   -0.774    18.1%   9.01
+  5    57.1+-9.4   -0.609      21.4%   12.68  54.5+-8.7   -0.655    21.2%  13.76
+
+WHAT HOLDS:
+  * The gate really does attach hits -- nFitPts rises on EVERY type.  The
+    deadlock documented above is real and the gate breaks it.
+
+WHAT DOES NOT:
+  * Momentum does not recover.  The median residual is unchanged to within a
+    percent on every type (type 0 identical at -0.989).
+  * Charge does not improve.  Every difference is inside +-5.2%.  Charge is a
+    coin flip, 44-57% correct against an always-mu+ truth, in both arms.
+
+AND THE REAL NUMBER IS WORSE THAN THE GUARD STORY SUGGESTED:
+  * The MEDIAN residual is -0.6 to -0.99 for EVERY track type.  Reconstructed pT
+    is typically 1-10% of truth -- not a resolution problem, a scale problem, and
+    always in the same direction (pT too LOW, curvature too HIGH).
+  * Only 2-21% of tracks land within a factor 1.5 of truth.
+  * Type 5 carries 13.8 fit points and is still at median -0.61.  So "not enough
+    hits" cannot be the explanation: plenty of hits still gives the wrong scale.
+
+METHOD CORRECTION, recorded because it changed a conclusion:
+  The mean of (pT-truth)/truth is worthless here -- heavy tails.  At 20 events it
+  read type 4 as +0.237 -> -0.057 and I reported the bias as "nearly eliminated";
+  at 100 events the same statistic reads +4.335 -> +2.420, and the MEDIAN shows
+  no change at all (-0.767 -> -0.774).  The 20-event charge improvements
+  (50->61%) were likewise noise at +-12%.  Use the median and the |res|<0.5
+  fraction; quote binomial errors on every charge fraction.
+
+NEXT, and it is NOT the guard:
+  A systematic pT underestimate of this size, at every track type and at every
+  hit multiplicity, points at the curvature SCALE the fit works in, not at the
+  hit content.  Candidates on record: the FST covariance missing its /sqrt12
+  (fitter distrusts the only hits it has), and the field actually seen by GenFit.
+  The field has been "excluded" before -- re-examine that, because a factor ~10
+  in pT is not a resolution effect.
