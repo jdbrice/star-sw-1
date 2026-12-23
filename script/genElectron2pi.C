@@ -25,13 +25,21 @@ void genElectron2pi(int nevents = 4000, int seed = 1, int numPerEvent = 1,
                     // pre-mirror geometry any more (FstmConfig.xml, 2026-10-25), and
                     // y2022c is survey + as-installed mounting with an xgeometry case.
                     const char* tag = "y2022c", const char* sdt = "20211112.000004",
-                    int misalign = 1) {
+                    int misalign = 1,
+                    // Appended, not inserted, so existing positional calls still
+                    // mean what they meant.  pT was hardcoded at 1.5 GeV, which made
+                    // this macro unusable for a momentum study: an FST-only fit
+                    // measures the sagitta, the sagitta goes as 1/pT, and at 1.5 GeV
+                    // it is far below the FST r resolution -- so the reconstructed
+                    // value there says more about the resolution than the track.
+                    float ptGeV = 1.5,
+                    float etaMin = 2.5, float etaMax = 4.0) {
     gROOT->LoadMacro("StRoot/StFwdTrackMaker/macro/sim/gen.C");
 
     nameParticle = "e-";
     numParticles = numPerEvent;
-    minPt = 1.499; maxPt = 1.501; // StarRandom::flat() needs a strictly nonzero range
-    minEta = 2.5;  maxEta = 4.0;
+    minPt = ptGeV - 0.001; maxPt = ptGeV + 0.001; // flat() needs a strictly nonzero range
+    minEta = etaMin;  maxEta = etaMax;
     minPhi = 0.0;  maxPhi = 2.0 * TMath::Pi();
 
     vtxX = 0.0; vtxY = 0.0; vtxZ = 0.0;
@@ -40,12 +48,19 @@ void genElectron2pi(int nevents = 4000, int seed = 1, int numPerEvent = 1,
     // Name carries the geometry tag: an ideal-FST sample and a misaligned one
     // under one filename is the worst outcome. Renames the old ele2pi_np*.vz0.*
     // (which were y2024, i.e. ideal FST).
-    fzdFilename = Form("ele2pi_np%d.%s.vz0.run%d.fzd", numPerEvent, tag, seed);
-    primaryName = Form("ele2pi_np%d.%s.vz0.run%d.root", numPerEvent, tag, seed);
+    // pT goes in the NAME.  It was hardcoded before, so every sample was 1.5 GeV
+    // and the name did not need it; now that it is settable, two pT samples would
+    // otherwise collide under one filename -- the same hazard the geometry tag was
+    // added to close, and the worse one, because nothing inside the file records
+    // the throw.
+    fzdFilename = Form("ele2pi_np%d.pt%g.%s.vz0.run%d.fzd", numPerEvent, ptGeV, tag, seed);
+    primaryName = Form("ele2pi_np%d.pt%g.%s.vz0.run%d.root", numPerEvent, ptGeV, tag, seed);
 
-    printf("genElectron2pi: nevents=%d seed=%d numPerEvent=%d -> phi=[0,2pi], file=%s\n"
+    printf("genElectron2pi: nevents=%d seed=%d numPerEvent=%d pt=%.3f eta=[%.2f,%.2f]\n"
+           "genElectron2pi: phi=[0,2pi], file=%s\n"
            "genElectron2pi: tag=%s sdt=%s misalign=%d\n",
-           nevents, seed, numPerEvent, fzdFilename.Data(), tag, sdt, misalign);
+           nevents, seed, numPerEvent, ptGeV, etaMin, etaMax,
+           fzdFilename.Data(), tag, sdt, misalign);
 
     // ---- inlined gen(nevents, seed), minus the macro-path-breaking line ----
     gSystem->Load("libStarRoot.so");
