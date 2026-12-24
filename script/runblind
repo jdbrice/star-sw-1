@@ -22,6 +22,15 @@
 #            libraries and the macros must come from different trees, the same
 #            split runEle43y2022c makes for sim.C.
 #
+# CORRECTED 2026-12-24: the bench merge (2ef16cb86f, 12-15) RETIRED the
+# applyFstWedgeAlignment parameter, which sat at position 7. The list here still
+# carried a false for it, so every argument from position 9 on landed one slot
+# late -- magField got false (0) instead of 1, fieldZMax got true (1.0) instead of
+# 450., useDbGeometry got false and seedSource got a bool. The counts still
+# matched 21-to-21, so nothing ever complained. One false removed. Note that
+# fttNoAdd survived as true only by luck, position 17 having received -1.
+# ANY BASELINE TAKEN BETWEEN 2026-12-15 AND THIS FIX IS VOID.
+#
 # THE ARGUMENT LIST BELOW IS THE TEST'S DEFINITION.  It is byte-identical to
 # script/fwdBlindRegress.sh and must stay that way or the comparison against
 # blind_base417.diag.root means nothing.  The one argument that must never vary
@@ -107,7 +116,7 @@ set mq = '"'${mudst}'"'
 set eq = '""'
 
 echo "runblind: running the afterburner"
-root4star -l -b -q "fwd_afterburner_db_debug.C($mq,$nev,0,0,$eq,false,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" |& tee blind.log
+root4star -l -b -q "fwd_afterburner_db_debug.C($mq,$nev,0,0,$eq,false,false,false,1,false,0,true,450.,-40,100,-1,true,false,true,false)" |& tee blind.log
 
 # Did the chain use THIS tree's libraries?
 set nlocal = `tr -d '\000' < blind.log | grep -c "$tree/.${STAR_HOST_SYS}/lib"`
