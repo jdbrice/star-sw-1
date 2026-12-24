@@ -1,0 +1,44 @@
+Thanks -- all three addressed; the first two are in the branch.
+
+**1. The phi = 0 comment.** You are right, and the source comment was simply
+wrong where the PR description was right: `ATan2()` returns `(-pi, pi]`, so the
+discontinuity is at `+-pi`. Corrected.
+
+**2. Doxygen.** The two blocks are consolidated into one, keeping all four
+`@param` and the `@return` and using `@param` throughout instead of mixing in
+`\param`. I also fixed the "plabe" typo in the block being merged, dropped the
+now-stale trailing `// handle 2pi edge` on the window test (the fold above it is
+explicit and named, so the comment pointed at the wrong statement), and removed
+the archaeology about the old 2.75 and the old `> 2*pi` test from the comments --
+what the parameter is belongs in the header, why the old value was wrong belongs
+in the commit message and the PR description.
+
+No functional change from the version you reviewed: the only differing tokens are
+in comments. `cons +StFwdTrackMaker` exit 0.
+
+**3. The wider window and accidental associations.** Agreed this deserves a
+measurement, and your premise is right: `addFstHits()` inserts every hit the
+search returns, with no cap. Two notes while the study is pending.
+
+The radial widening is small -- `dr` goes 5.500 -> 5.750 cm, +4.5%, and for
+uniform occupancy the accidental rate goes with the window area, so +4.5% of the
+existing accidental rate.
+
+The fold fix is the behaviourally larger change, but it is confined: it alters
+the outcome only when the projection lies within `dphi` of `+-pi`, a band of
+`2*dphi = 0.164` rad, i.e. **2.6% of azimuth**. Everywhere else
+`|h_phi - probe_phi|` never exceeds pi and the fold is a no-op. Inside that band
+it restores matches that were always intended, rather than widening the window.
+
+Worth recording while looking at this: the FTT sibling
+`findFttHitsNearProjectedState()` keeps only the **closest** hit in `DeltaPhi`,
+and gets its wrap handling for free from `TLorentzVector::DeltaPhi()`. The FST
+version hand-rolled that test, which is how it came to be wrong, and returns all
+hits in the window. So the asymmetry you are pointing at is real and predates
+this PR. Making the FST path use `DeltaPhi()` -- and possibly a closest-hit or
+capped selection like the FTT one -- looks like the right follow-up, but it is a
+behaviour change rather than a bug fix and I would rather do it with the
+occupancy numbers in hand than fold it in here.
+
+I will report the hit-multiplicity, accidental-association and chi2 comparison on
+a high-occupancy sample as a follow-up.
