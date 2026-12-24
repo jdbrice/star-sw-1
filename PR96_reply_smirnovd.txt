@@ -1,0 +1,42 @@
+Thanks -- all three were right, and the first two changed what this PR does.
+
+**1. BFC default switch -- deferred, and the branch no longer touches
+`BigFullChain.h` at all.** Agreed, and we had reached the same conclusion from
+the other end: `StFwdHitLoader.cxx:126-128` gives every FTT hit one hardcoded
+isotropic sigma of 0.2 cm, and with equal sigma_x/sigma_y the strip matcher
+cannot distinguish orientations, which is why the FTT has effectively been
+absent from the fit rather than merely degraded. Switching the default ahead of
+the covariance work would have bought nothing.
+
+One thing worth recording for whoever does that work: the `// Not in StRoot
+yet...` note above the commented-out read at lines 137-140 is **stale**.
+`StFttPoint::cov()` is in StEvent (`StFttPoint.h:50`), `StFttClusterPointMaker`
+fills it, and main already converts it to cm^2 and applies the quadrant
+off-diagonal sign flip. So the loader is the only thing left in the way, which
+makes covariance propagation a small separable PR rather than an open-ended
+dependency. The one caveat is that these are loaded as points on a plane, so
+whether the 2x2 needs rotating into the plane frame still has to be checked.
+
+**2. Circular foil validation -- fixed, and it was worse than circular.**
+`StFttRawHit.h:117-122` already states the contract: "real data from the FEB
+parity (the cabling), simulation from the g2t gas-layer it crossed". `addStrip()`
+was stamping the parity in simulation too, so the code contradicted its own
+header and `fttFoilClosure.C` compared the parity rule against itself.
+
+The g2t-derived `layerFoil` is now carried from `Make()` through `ChannelAccum`
+into `addStrip()` and stamped there, so STAMPED and PARITY are independent and
+column 2 can genuinely fail. The expectation that they agree is now **checked at
+runtime** with a `LOG_WARN` naming plane/quad/feb, rather than asserted in a
+comment -- if it ever breaks, the MuDst afterburner silently places the point
+1.1682 cm away, which is precisely the failure this PR exists to close.
+
+**3. Quadrant-aware fallback -- done, and `quad` is required, not defaulted**, so
+no caller can reintroduce the bug by omission. The even quadrants (0 = A, 2 = C)
+are the odd ROBs, since `reverseHardwareMap()` builds `rob = quad + 4*plane + 1`,
+and FRONT carries Vertical in B/D but Horizontal in A/C. Mapping Vertical to
+`+foilZOffset` in all four put the front foil at `-foilZOffset` in A and C -- the
+full foil separation, in the wrong direction. `StFttDb` is the only user of the
+method, so the signature change is contained.
+
+`cons +StFttDbMaker`, `+StFttClusterPointMaker`, `+StFttSimMaker` all exit 0 with
+no errors, rebuilt in dependency order after the signature change.
