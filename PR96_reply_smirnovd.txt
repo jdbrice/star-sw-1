@@ -1,21 +1,52 @@
 Thanks -- all three were right, and the first two changed what this PR does.
 
-**1. BFC default switch -- deferred, and the branch no longer touches
-`BigFullChain.h` at all.** Agreed, and we had reached the same conclusion from
-the other end: `StFwdHitLoader.cxx:126-128` gives every FTT hit one hardcoded
-isotropic sigma of 0.2 cm, and with equal sigma_x/sigma_y the strip matcher
-cannot distinguish orientations, which is why the FTT has effectively been
-absent from the fit rather than merely degraded. Switching the default ahead of
-the covariance work would have bought nothing.
+**1. BFC default switch -- we implemented the covariance propagation instead, and
+the switch stays, because the measurement turned out to be stronger than either of
+us assumed.**
 
-One thing worth recording for whoever does that work: the `// Not in StRoot
-yet...` note above the commented-out read at lines 137-140 is **stale**.
-`StFttPoint::cov()` is in StEvent (`StFttPoint.h:50`), `StFttClusterPointMaker`
-fills it, and main already converts it to cm^2 and applies the quadrant
-off-diagonal sign flip. So the loader is the only thing left in the way, which
-makes covariance propagation a small separable PR rather than an open-ended
-dependency. The one caveat is that these are loaded as points on a plane, so
-whether the 2x2 needs rotating into the plane frame still has to be checked.
+You are right that the loader assigns equal X/Y uncertainties. The consequence is
+not degradation, it is total: with the isotropic 0.2 cm, **not one FTT hit is
+attached to any track of any type.** Same .fzd, same 500 events of pt 0.3 MC, only
+the loader's covariance read differing:
+
+| track type | isotropic (today's main) | with `cov()` | `<nFit>` |
+|---|---|---|---|
+| Global  | 0 (0.0%) | 29 (5.9%) | 2.96 -> 3.26 |
+| BLC     | 0 (0.0%) | 130 (26.4%) | 3.07 -> 4.77 |
+| Primary | 0 (0.0%) | 165 (33.5%) | 3.59 -> 5.97 |
+| BLCVtx  | 0 (0.0%) | 213 (43.2%) | 4.84 -> 7.81 |
+| FCSTRK  | 0 (0.0%) | 101 (57.1%) | 6.58 -> 10.86 |
+
+So the FTT has not been contributing to the forward fit at all, and this one read
+is the whole reason. Deferring the switch would have left that in place; fixing
+the read is a 40-line change in `StFwdHitLoader`, so we did that.
+
+Three details for review:
+- Both producing paths already deliver cm^2, so no rescaling is needed.
+  `MakeGlobalPoints()` divides the mm^2 from `MakeLocalPoints()` by 100 and flips
+  the off-diagonal sign for quadrants 1 and 3; `MakeGeantPoints()` is natively cm
+  and returns before that rescaling.
+- The size guard is **required**, not defensive: `StFttPointMaker` never calls
+  `setCov()`, so `mCov` is empty under today's `FttPoint` default and unguarded
+  indexing segfaults rather than reading garbage. `hitCov3` is also reset inside
+  the loop, since it is reused and a point without a usable matrix would otherwise
+  inherit the previous point's.
+- A positive-definiteness test guards GenFit's inversion.
+
+On "even with #100, these hits would be treated as space points" -- they are, and
+that turns out to be fine. The live path is
+`SpacepointMeasurement(pv, fh->_covmat, ...)` with the full 3x3, and a long thin
+ellipsoid along the strip encodes the orientation perfectly well. Being a space
+point was never the obstacle; the isotropic substitution was.
+
+We also fixed `CovMatPlane()`, which set `cm(0,1)` and never `cm(1,0)`.
+`TMatrixDSym` does not mirror an assignment -- measured, after `cm(0,1)=2` the
+element `cm(1,0)` reads 0 and `Invert()` works on a matrix of determinant 36 where
+the symmetric one has 32, so the correlation was discarded rather than merely
+asymmetric. In fairness this one is **latent, not live**: `kUseSpacePoints` is a
+`constexpr true` (TrackFitter.h:47), so the planar branch is unreachable. It is
+fixed because it is wrong, not because it unblocks anything. Same bug Xihe found
+in the planar sibling `CovMatPlaneLocal()`.
 
 **2. Circular foil validation -- fixed, and it was worse than circular.**
 `StFttRawHit.h:117-122` already states the contract: "real data from the FEB
