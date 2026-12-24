@@ -63,7 +63,56 @@ BASELINE, before the CovMatPlane fix (pt 0.3 MC, FttCluPoint, 500 ev, run101)
  FwdVtx      27   10 (37.0%)     2.519   3.000    6.81
  BLCVtx     493  216 (43.8%)     3.004   3.000    7.86
  FCSTRK     180  104 (57.8%)     4.267   3.000   10.93
-NOTE this contradicts the standing note "FTT hits never attached on main": with
-FttCluPoint and fcstrk11's guarded loader read, FTT hits DO attach in MC. The
-never-attached finding must be scoped to another configuration (FttPoint, or real
-data) -- do not quote it as universal.
+NOTE on the standing "FTT hits never attached on main" finding: see the A/B
+below. It is CORRECT, and the paragraph that used to stand here -- claiming this
+baseline contradicted it -- was wrong. fcstrk11 attaches FTT hits only because it
+already carries the (unpushed) loader read. Main, with the isotropic fallback,
+attaches ZERO. I was comparing fcstrk11 against a statement about main.
+
+--------------------------------------------------------------------------------
+THE DECISIVE A/B: isotropic 0.2 cm (= MAIN) vs the point's own covariance
+same .fzd, same 500 events, run101 pt 0.3, FttCluPoint, only the loader read differs
+--------------------------------------------------------------------------------
+ type      ISOTROPIC withFTT   REALCOV withFTT    <nFit> iso -> cov
+ Global        0 (  0.0%)         29 (  5.9%)        2.96 -> 3.26
+ BLC           0 (  0.0%)        130 ( 26.4%)        3.07 -> 4.77
+ Primary       0 (  0.0%)        165 ( 33.5%)        3.59 -> 5.97
+ FwdVtx        0 (  0.0%)         10 ( 37.0%)        4.04 -> 6.81
+ BLCVtx        0 (  0.0%)        213 ( 43.2%)        4.84 -> 7.81
+ FCSTRK        0 (  0.0%)        101 ( 57.1%)        6.58 -> 10.86
+
+WITH EQUAL X/Y ERRORS, NOT ONE FTT HIT IS ATTACHED TO ANY TRACK OF ANY TYPE.
+Zero, on all six types, 0.000 mean. Restoring the point's own covariance takes it
+to 5.9% of Global rising to 57.1% of FCSTRK, and <nFit> up by 0.3 to 4.3 points.
+
+So the standing "FTT hits never attached on main" finding is CONFIRMED, and its
+MECHANISM is now identified: it is this one line. Main substitutes an isotropic
+0.2 cm for every FTT point, and the strip matcher then rejects all of them. The
+fix is the loader read, nothing more exotic.
+
+Chi2 is LOWER under isotropic on most types (Global 1.33 vs 5.09, BLCVtx 41.96 vs
+139.23) -- which is what fewer points in the fit buys, not better fitting; the
+tracks are simply less constrained. Primary is the exception and goes the other
+way, 881.23 isotropic vs 288.35 with real covariance.
+
+--------------------------------------------------------------------------------
+CORRECTION: CovMatPlane() is NOT on the live path -- it is DEAD CODE
+--------------------------------------------------------------------------------
+Retracting what this file said earlier. TrackFitter.h:47 has
+      static constexpr bool kUseSpacePoints = true;
+and line 584 is "if ( kUseSpacePoints || fh->isPV() )", so the spacepoint branch
+always wins and createTrackPointFromPlanarMeasurement() at 592 is UNREACHABLE.
+CovMatPlane() therefore never runs in main, and in fcstrk11 it has no caller at
+all. The missing cm(1,0) is a REAL bug and the fix is kept -- TMatrixDSym really
+does drop the correlation, det 36 where the symmetric matrix has 32 -- but it is
+LATENT, and it is not what was keeping the FTT out of the fit.
+That is also why the first A/B (CovMatPlane only) measured nothing: it changed
+code that never executes. The Primary chi2 634.82 -> 288.35 seen there is
+tail-dominated noise over ~490 tracks, and the FTT-subset column, flat within 3%,
+is what showed it was not a real effect.
+
+THE LIVE PATH is SpacepointMeasurement(pv, fh->_covmat, ...) with the full 3x3,
+which carries both off-diagonals as soon as the loader fills them. A long thin
+3x3 ellipsoid along the strip encodes the orientation perfectly well, so
+"treated as space points" was never the obstacle -- the isotropic substitution
+was.
