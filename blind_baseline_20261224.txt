@@ -1,0 +1,82 @@
+================================================================================
+BLIND REGRESSION: new baseline + the run-to-run test, 2026-12-24
+================================================================================
+102 condor jobs, all exit 0. Campaign dirs:
+  FwdCalib/akio/data/blind_base_20261224   (1 job,  canonical file, 417 ev)
+  FwdCalib/akio/data/blind_runs_20261224   (21 jobs, 7 runs x 3 files, 2000 ev)
+Scripts fixed first: the 12-15 argument shift (4394331758) and the dead event
+counter (below). Both arms of the FTT covariance A/B ran in the same submission.
+
+--------------------------------------------------------------------------------
+1. THE DX LEAD IS CONFIRMED -- and dy is NOT zero either
+--------------------------------------------------------------------------------
+Weighted over the 21 independent jobs:
+
+    dx (V strips)  +0.0204 +- 0.0030 cm   6.9 sigma   19/21 positive  chi2/ndf 1.18
+    dy (H strips)  -0.0090 +- 0.0026 cm   3.5 sigma    5/21 positive  chi2/ndf 1.12
+
+    per-job COMBINED 32.3 - 40.7 sigma, mean 35.3, cells 8/8 in ALL 21 jobs
+
+The standing lead was dx +0.047 +- 0.020 (2.4 sigma) on the canonical run, with
+the explicit note that the next test had to be a DIFFERENT RUN because the
+60-event check pointing the same way was a subset of those same 417 events. That
+test is now done and the lead SURVIVES, at 6.9 sigma and a smaller magnitude:
+about 0.2 mm, not the ~0.5 mm the original central value suggested.
+
+NEW, and invisible to the canonical run: dy is also offset, -0.0090 +- 0.0026,
+opposite in sign and about half the size. The old baseline put dy at
++0.000 +- 0.014 -- consistent with this, but with five times the error, so it
+simply had no power to see it.
+
+chi2/ndf ~1.1-1.2 on BOTH means the per-job scatter matches the quoted errors,
+i.e. these are STATIC offsets, not run-dependent. V strips measure dx and H
+strips measure dy, so this is a statement about two different coordinates, each
+measured by its own strip group.
+
+CAVEAT, stated because the significance invites over-reading: 6.9 sigma is
+STATISTICAL. Every job used the same geometry tables and the same sideband
+background model, so any systematic common to all 21 shifts them together and is
+NOT probed here. What is established is that the offset is reproducible across
+runs and far larger than the statistical error -- not yet that its cause is
+geometry rather than method.
+
+--------------------------------------------------------------------------------
+2. THE NEW CANONICAL BASELINE (replaces blind_base417.diag.root for comparisons)
+--------------------------------------------------------------------------------
+    base20261224.st_fwd_23081001_raw_0000002.diag.root
+    14.7 sigma, 8/8 cells, total excess +1551, centre RMS 0.042 cm
+    dx +0.033 +- 0.034   dy -0.001 +- 0.027      417 events (VERIFIED, see 3)
+
+Against the old file, SAME 417 events:
+    OLD 2026-11-12   27.4 sigma, excess 3489, dx +0.047 +- 0.020, dy +0.000 +- 0.014
+    NEW 2026-12-24   14.7 sigma, excess 1551, dx +0.033 +- 0.034, dy -0.001 +- 0.027
+
+The excess HALVES, 3489 -> 1551. Do NOT attribute that to the geometry source
+alone: between the two, fcstrk11 also took the 359-commit bench merge and a long
+list of merged PRs, so the comparison carries the geometry move AND all of that
+code. The old file is kept for exactly this reason, but isolating the geometry
+term needs a dedicated A/B within one tree on one day -- the only kind of
+comparison that stayed valid across the 12-14 StarDb move.
+
+OPEN ITEM: a 2.25x drop in total excess on identical input is large and is not
+explained. Worth its own bisect before the new baseline is trusted as a
+regression target.
+
+--------------------------------------------------------------------------------
+3. THE EVENT COUNTER WAS DEAD -- the check that validates every comparison
+--------------------------------------------------------------------------------
+runblind counted events with
+    grep -c "StFttClusterPointMaker made"
+and that string appears NOWHERE in the log any more: it reported
+"events processed = 0 (asked for 2000)" for a run that did all 417. Nothing in
+the script fails on 0, so the one guard against comparing different-length runs
+had been silently dead -- and a short run is otherwise indistinguishable from a
+clean result, because the chain stops at EOF without a word.
+
+Now counts "COMPLETED", printed once per event by the macro's own loop. Verified
+on the canonical file: 417 COMPLETED lines, EVENT #0 through #416. All 21
+campaign jobs confirmed at 2000/2000.
+
+This is the third silent-failure mode found in this toolchain in one day, after
+the CINT abort in fwd_afterburner_db_debug.C and the shifted argument list. The
+pattern is the same each time: the failure produces plausible output and exit 0.

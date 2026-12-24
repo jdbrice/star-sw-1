@@ -142,7 +142,12 @@ endif
 # The chain stops at EOF silently, so asking for more events than the file holds
 # looks exactly like a successful full run.  Say what was really processed --
 # a comparison against a baseline of a different length is void.
-set ngot = `tr -d '\000' < blind.log | grep -c "StFttClusterPointMaker made"`
+# Count "EVENT #<n> COMPLETED", printed once per event by the macro's own loop.
+# The previous marker, "StFttClusterPointMaker made", no longer appears anywhere
+# in the log, so this reported 0 for a full 417-event run -- and since nothing
+# fails on 0, the one check that catches a short run was silently dead. Verified
+# 2026-12-24: 417 COMPLETED lines, EVENT #0 through #416, on the canonical file.
+set ngot = `tr -d '\000' < blind.log | grep -c "COMPLETED"`
 echo "runblind: events processed = $ngot  (asked for $nev)"
 
 # Per-job number, so one bad file is visible in its own log instead of only in
