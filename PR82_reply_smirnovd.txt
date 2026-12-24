@@ -1,0 +1,53 @@
+Thanks -- both concerns were real and are fixed on the branch; the description is
+updated below.
+
+**1. Null guards.** Correct on both counts, and `fcsGain_db.C` is exactly the
+case that would have crashed. `StMaker::GetChain()` was dereferenced directly,
+and the `FindObject("vertexSeed")` result was cast and dereferenced with only the
+`GetTable()` result tested. Both are guarded now:
+
+```cpp
+StMaker* chain = StMaker::GetChain();
+TDataSet* dbDataSet = chain ? chain->GetDataBase("Calibrations/rhic/vertexSeed") : 0;
+if(dbDataSet){
+  St_vertexSeed* vSeedTable = (St_vertexSeed*) dbDataSet->FindObject("vertexSeed");
+  vertexSeed_st* vSeed = vSeedTable ? vSeedTable->GetTable() : 0;
+```
+
+The no-chain case now gets its own warning instead of borrowing the
+"no vertexSeed" one, so the log separates "there was nothing to ask" from
+"asked and got nothing".
+
+**2. Stale beamline across runs.** Also correct, and the warning was not merely
+incomplete but false: from the second run of a job onward it promised zero
+defaults while the previous run's beamline was still in place. All six members
+are now reset before the read, so the fallback is what the warnings say it is.
+MC is unaffected -- under `setDbAccess(0)` they were already zero from
+construction and are now explicitly zeroed per run.
+
+`cons +StFcsDbMaker` exit 0; the three warnings in that build (lines 802, 2276,
+2283) are pre-existing and outside the edited region.
+
+**3. PR description.** Agreed, and the distinction is worth stating plainly:
+
+> This PR no longer carries the forward-tracker beamline plumbing -- the
+> `StFcsDb::getBeamlineX/Y/DxDz/DyDz()` accessors and the
+> `StFwdTrackMaker -> setBeamline()` call were dropped in 31013012, because #64
+> adds the same code and the two together do not compile.
+>
+> **The beamline DB read itself is still here, and it changes FCS four-momenta on
+> its own.** On main the read is disabled -- `TDataSet* dbDataSet = 0;` sits where
+> the `GetDataBase("Calibrations/rhic/vertexSeed")` call should be, so the `if()`
+> can never be entered and `mVx`, `mVy`, `mVdxdz`, `mVdydz` stay at zero for every
+> job. `StFcsDb::getLorentzVector()` consumes exactly those members
+> (`StFcsDb.cxx:943-945`): it subtracts the beam offset and rotates by the beam
+> tilt. So on main every FCS four-momentum is built about (0,0) with no tilt, and
+> with this PR it is built about the measured beamline.
+>
+> That difference applies to all real-data FCS four-momenta, with or without #64,
+> and whether or not the forward tracker runs at all. Energies are unchanged;
+> directions move. MC and any job with `setDbAccess(0)` are unaffected, since the
+> members stay at zero there by design.
+
+I can post the measured size of the direction shift for a Run 22 run if that
+would be useful for the description.
