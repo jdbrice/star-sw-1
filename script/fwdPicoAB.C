@@ -16,6 +16,8 @@
 // therefore selects positive tracks only and miscounts every negative track as a
 // failed fit -- use abs(). The fit-FAILURE sentinel is abs(nFit) <= 1; failures
 // are counted separately and excluded from the quality means.
+#include <TChain.h>
+#include <fstream>
 #include <TFile.h>
 #include <TTree.h>
 #include <TMath.h>
@@ -35,11 +37,40 @@ static double abMean( TTree* t, const char* expr, const char* cut ){
 }
 
 void fwdPicoAB( const char* fname, const char* label ){
-    TFile* f = TFile::Open( fname );
-    if ( !f || f->IsZombie() ) { cout << "AB " << label << " CANNOT OPEN " << fname << endl; return; }
-    TTree* t = (TTree*) f->Get( "PicoDst" );
-    if ( !t ) { cout << "AB " << label << " no PicoDst tree" << endl; return; }
-    t->SetEstimate( 5000000 );
+    // A glob collects a whole condor arm; a plain path reads one file.
+    TTree* t = 0;
+    TFile* f = 0;
+    if ( TString(fname).EndsWith(".txt") || TString(fname).Contains("*") ){
+        TChain* ch = new TChain( "PicoDst" );
+        Int_t nadd = 0;
+        if ( TString(fname).EndsWith(".txt") ){
+            // TChain::Add globs only the FILE name, never a directory component,
+            // so "jobs/*/x.root" silently matches nothing. Feed it a list instead:
+            //   find <arm>/jobs -name '*.picoDst.root' > arm.txt
+            ifstream fin( fname );
+            string line;
+            while ( getline( fin, line ) ){
+                if ( line.empty() ) continue;
+                if ( ch->Add( line.c_str() ) > 0 ) nadd++;
+            }
+        } else {
+            nadd = ch->Add( fname );
+        }
+        if ( nadd <= 0 || ch->GetEntries() <= 0 ){
+            cout << "AB " << label << " glob matched " << nadd << " files, "
+                 << (nadd > 0 ? ch->GetEntries() : 0) << " entries -- NOTHING TO DO: "
+                 << fname << endl;
+            return;
+        }
+        cout << "AB " << label << "  chained " << nadd << " files" << endl;
+        t = ch;
+    } else {
+        f = TFile::Open( fname );
+        if ( !f || f->IsZombie() ) { cout << "AB " << label << " CANNOT OPEN " << fname << endl; return; }
+        t = (TTree*) f->Get( "PicoDst" );
+        if ( !t ) { cout << "AB " << label << " no PicoDst tree" << endl; return; }
+    }
+    t->SetEstimate( 50000000 );
 
     const int kNType = 6;
     const char* tname[kNType] = { "Global", "BLC", "Primary", "FwdVtx", "BLCVtx", "FCSTRK" };
@@ -74,5 +105,5 @@ void fwdPicoAB( const char* fname, const char* label ){
                 100.0 * (double)nBad / (double)nAll, mSeed, mFit, meanChi, med, mPt,
                 nGood ? 100.0 * (double)nPos / (double)nGood : 0.0 );
     }
-    f->Close();
+    if ( f ) f->Close();
 }
