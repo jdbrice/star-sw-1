@@ -116,3 +116,58 @@ which carries both off-diagonals as soon as the loader fills them. A long thin
 3x3 ellipsoid along the strip encodes the orientation perfectly well, so
 "treated as space points" was never the obstacle -- the isotropic substitution
 was.
+
+================================================================================
+REAL DATA REVERSES THE RECOMMENDATION (run 23081009, day 081, 20 ev)
+================================================================================
+Same MuDst both arms, FTT time cut held identical, only the loader cov read
+differing. FWD_FTT_ISOTROPIC_COV=1 selects the isotropic arm.
+
+ type      <nSeed> iso -> cov   median chi2 iso -> cov   mean chi2 iso -> cov
+ Global      3.06 -> 3.81          0.03 -> 0.09            0.09 -> 34.53
+ BLC         4.28 -> 9.13          0.70 -> 82.57           3.92 -> 311.38
+ Primary     4.27 -> 8.21          1.38 -> 48.94           8.74 -> 317.73
+ BLCVtx      5.28 -> 10.79         1.39 -> 90.22           7.14 -> 336.84
+ FCSTRK      6.28 -> 9.68         12.13 -> 52.82          22.81 -> 290.09
+ FCSTRK nTrk falls 172 -> 96.
+
+The FTT attaches as designed and chi2 rises 60-120x ON THE MEDIAN, so unlike the
+earlier CovMatPlane A/B this is not tail-dominated. Cause is already on record:
+the FTT within-chamber residual width is 18.7-26.4 mm on real data against the
+~0.9 mm the cluster resolution claims (project_ftt_resid_width_projection, the
+x36.7 penalty). A sub-mm covariance on hits ~20 mm off the track gives exactly
+this. MC geometry is self-consistent, which is why the MC A/B looked clean --
+A CLEAN MC A/B IS NOT EVIDENCE THE FTT IS READY FOR THE FIT.
+
+Consequence: the bfc default switch is REVERTED on fwd-fttdb-point-foil-z. With
+the default at FttPoint the branch is behaviour-neutral, because StFttPointMaker
+never calls setCov(), the loader falls back to isotropic, and the equal-cov guard
+skips every FTT point -- which is also the mechanism of the standing
+"FTT hits never attached on main" finding.
+
+ON ADDING setCov() TO StFttPointMaker (akio asked):
+It is easy and well-defined there -- makePoint() pairs one H with one V cluster,
+so BOTH coordinates are measured, the matrix is diagonal, sigma from each
+cluster's own sigma(), no off-diagonal and no 45-degree rotation. But it would
+turn the FTT on in the fit under the production default and hit exactly the chi2
+wall above, so it should NOT be done before the residual width is resolved. Two
+further limits worth recording: StFttPointMaker loops iRowH<3 / iRowV<3 while
+nRowsPerQuad is 5, so rows 3-4 (ALL diagonal strips) never make a point; and it
+pairs every H with every V in a ROB, so nH*nV points where at most min(nH,nV) are
+real -- a covariance does not fix ghosts.
+
+TOOLING FIXED ALONG THE WAY (both were silent):
+ - fwd_afterburner_db_debug.C called fttCP->setApplyXYMirror(), which no longer
+   exists on StFttClusterPointMaker (the mirror moved into StFttDb). CINT aborts
+   the macro on the first unknown method, so EVERY run of this macro ended with
+   "Interpreter error recovered", ZERO events and EXIT 0. Same signature as the
+   earlier afterburner zero-event incident.
+ - the .sl73 symlink alone did NOT stop root4star resolving libStFttDbMaker and
+   libStFttClusterPointMaker from DEV; the tree lib dir must be prepended to
+   LD_LIBRARY_PATH. The known "prepend is harmful" caveat is about a FULL bfc pp
+   chain (libStSvtDbMaker, exit 134) and does not apply to a MuDst afterburner.
+ - script/fwdPicoAB.C: StPicoDstMaker.cxx:2570 writes mNumberOfFitPoints as
+   numberOfFitPoints()*charge(), so the field is SIGN-ENCODED. A ">1" cut selects
+   positive tracks only and miscounts every negative track as a failed fit; use
+   abs(). This inflated the first table's failure column to ~44-59% when the real
+   failure rate is 0-19%.

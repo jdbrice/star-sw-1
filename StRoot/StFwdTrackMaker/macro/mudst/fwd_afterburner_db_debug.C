@@ -244,7 +244,16 @@ void fwd_afterburner_db_debug(const Char_t * fileList = "root://xrdstar.rcf.bnl.
 		// StFttDbMaker/macro/FttDataWindows.
 		fttclu->SetTimeCut(fttTimeCutMode, fttTimeCutLow, fttTimeCutHigh);
 		StFttClusterPointMaker *fttCP = new StFttClusterPointMaker();
-		fttCP->setApplyXYMirror( applyFttXYMirror ); // TEMP diagnostic, see signature note
+		// setApplyXYMirror() no longer exists on StFttClusterPointMaker -- the XY
+		// mirror became StFttDb's business when the transform moved there. The
+		// call was left behind, and because CINT aborts the whole macro on the
+		// first unknown method, EVERY run of this macro died right here with
+		// "Interpreter error recovered", zero events and exit 0. The
+		// applyFttXYMirror argument is kept so the positional signature does not
+		// shift under callers, but it is inert; it warns rather than lying.
+		if ( applyFttXYMirror )
+			cout << "fwd_afterburner_db_debug: WARNING applyFttXYMirror=true has "
+			     << "NO EFFECT -- StFttClusterPointMaker lost setApplyXYMirror" << endl;
 		// StFttPointMaker * fttpoint = new StFttPointMaker();
 	}
 	/*******************************************************************************************/

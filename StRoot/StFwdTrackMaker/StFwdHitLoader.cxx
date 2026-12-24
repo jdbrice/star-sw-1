@@ -13,6 +13,7 @@
 #include "StEvent/StFstHit.h"
 #include "StEvent/StFstConsts.h"   // kFstStripPitchR, debug#5
 #include "StEvent/StFttPoint.h"
+#include "TSystem.h"
 #include "StEvent/StFcsHit.h"
 #include "StEpdUtil/StEpdGeom.h"
 #include "StFcsDbMaker/StFcsDb.h"
@@ -185,8 +186,14 @@ int StFwdHitLoader::loadFttPointsFromStEvent( FwdDataSource::McTrackMap_t &mcTra
             // bfc "FttPoint" option) never has, so indexing it unguarded is a
             // segfault, not a garbage read -- confirmed. Fall back to the fixed
             // sigXY above when the matrix was never filled.
+            // fcstrk11-LOCAL A/B SWITCH, do not port to a PR branch. Setting
+            // FWD_FTT_ISOTROPIC_COV=1 forces the isotropic fallback below, which
+            // is exactly what main does, so one build runs both arms of the
+            // covariance A/B (and two condor jobs can share a lib dir).
+            static const bool kForceIsotropicCov =
+                ( 0 != gSystem->Getenv( "FWD_FTT_ISOTROPIC_COV" ) );
             const std::vector<std::vector<float>> cov = point->cov();
-            if ( cov.size() >= 2 && cov[0].size() >= 2 && cov[1].size() >= 2 ){
+            if ( !kForceIsotropicCov && cov.size() >= 2 && cov[0].size() >= 2 && cov[1].size() >= 2 ){
                 hitCov3(0, 0) = (double)cov[0][0];
                 hitCov3(0, 1) = (double)cov[0][1];
                 hitCov3(1, 0) = (double)cov[1][0];
@@ -196,8 +203,10 @@ int StFwdHitLoader::loadFttPointsFromStEvent( FwdDataSource::McTrackMap_t &mcTra
                 hitCov3(0, 1) = 0;
                 hitCov3(1, 0) = 0;
                 hitCov3(1, 1) = sigXY * sigXY;
-                LOG_WARN << "FTT point carries no covariance, using sigXY = "
-                         << sigXY << " cm. Which point maker filled StEvent?" << endm;
+                if ( !kForceIsotropicCov ) {
+                    LOG_WARN << "FTT point carries no covariance, using sigXY = "
+                             << sigXY << " cm. Which point maker filled StEvent?" << endm;
+                }
             }
 
             if ( kLogLevel >= kLogVerbose ){

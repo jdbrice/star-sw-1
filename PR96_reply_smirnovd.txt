@@ -1,52 +1,55 @@
 Thanks -- all three were right, and the first two changed what this PR does.
 
-**1. BFC default switch -- we implemented the covariance propagation instead, and
-the switch stays, because the measurement turned out to be stronger than either of
-us assumed.**
+**1. BFC default switch -- you were right to defer it, and real data says so more
+strongly than the code review could. We implemented the covariance propagation
+anyway, because it is a genuine bug, but the default stays at `FttPoint`.**
 
-You are right that the loader assigns equal X/Y uncertainties. The consequence is
-not degradation, it is total: with the isotropic 0.2 cm, **not one FTT hit is
-attached to any track of any type.** Same .fzd, same 500 events of pt 0.3 MC, only
-the loader's covariance read differing:
+The loader does assign equal X/Y uncertainties, and the consequence is total rather
+than partial: the `StFwdHitLoader` guard that skips "diagonal/combined" points
+triggers on `sqrt(cov00) == sqrt(cov11)`, which the isotropic fallback satisfies by
+construction. So **every FTT point is dropped in the loader**, and the FTT has not
+been entering the forward fit at all. In MC, restoring `point->cov()` takes
+attachment from 0% to 5.9-57.1% with no chi2 penalty.
 
-| track type | isotropic (today's main) | with `cov()` | `<nFit>` |
-|---|---|---|---|
-| Global  | 0 (0.0%) | 29 (5.9%) | 2.96 -> 3.26 |
-| BLC     | 0 (0.0%) | 130 (26.4%) | 3.07 -> 4.77 |
-| Primary | 0 (0.0%) | 165 (33.5%) | 3.59 -> 5.97 |
-| BLCVtx  | 0 (0.0%) | 213 (43.2%) | 4.84 -> 7.81 |
-| FCSTRK  | 0 (0.0%) | 101 (57.1%) | 6.58 -> 10.86 |
+Real data does not agree. Run 23081009, 20 events, same file both arms, only the
+covariance read differing:
 
-So the FTT has not been contributing to the forward fit at all, and this one read
-is the whole reason. Deferring the switch would have left that in place; fixing
-the read is a 40-line change in `StFwdHitLoader`, so we did that.
+| track type | `<nSeed>` iso -> cov | median chi2 iso -> cov |
+|---|---|---|
+| Global  | 3.06 -> 3.81 | 0.03 -> 0.09 |
+| BLC     | 4.28 -> 9.13 | 0.70 -> 82.57 |
+| Primary | 4.27 -> 8.21 | 1.38 -> 48.94 |
+| BLCVtx  | 5.28 -> 10.79 | 1.39 -> 90.22 |
+| FCSTRK  | 6.28 -> 9.68 | 12.13 -> 52.82 |
 
-Three details for review:
-- Both producing paths already deliver cm^2, so no rescaling is needed.
-  `MakeGlobalPoints()` divides the mm^2 from `MakeLocalPoints()` by 100 and flips
-  the off-diagonal sign for quadrants 1 and 3; `MakeGeantPoints()` is natively cm
-  and returns before that rescaling.
-- The size guard is **required**, not defensive: `StFttPointMaker` never calls
-  `setCov()`, so `mCov` is empty under today's `FttPoint` default and unguarded
-  indexing segfaults rather than reading garbage. `hitCov3` is also reset inside
-  the loop, since it is reused and a point without a usable matrix would otherwise
-  inherit the previous point's.
-- A positive-definiteness test guards GenFit's inversion.
+The points attach exactly as intended, and chi2 rises 60-120x on the **median**, so
+it is not a tail artefact. FCSTRK track count also falls 172 -> 96.
 
-On "even with #100, these hits would be treated as space points" -- they are, and
-that turns out to be fine. The live path is
-`SpacepointMeasurement(pv, fh->_covmat, ...)` with the full 3x3, and a long thin
-ellipsoid along the strip encodes the orientation perfectly well. Being a space
-point was never the obstacle; the isotropic substitution was.
+The cause is independent of this PR: the FTT within-chamber residual width on real
+data is 18.7-26.4 mm against the ~0.9 mm the cluster resolution implies. Giving
+GenFit a sub-mm covariance for hits sitting ~20 mm off the track is what produces
+those numbers. MC is self-consistent and shows none of it. So covariance plumbing
+was never the last blocker on the FTT, only the visible one -- the residual width
+is -- and the default switch waits for that.
 
-We also fixed `CovMatPlane()`, which set `cm(0,1)` and never `cm(1,0)`.
-`TMatrixDSym` does not mirror an assignment -- measured, after `cm(0,1)=2` the
-element `cm(1,0)` reads 0 and `Invert()` works on a matrix of determinant 36 where
-the symmetric one has 32, so the correlation was discarded rather than merely
-asymmetric. In fairness this one is **latent, not live**: `kUseSpacePoints` is a
-`constexpr true` (TrackFitter.h:47), so the planar branch is unreachable. It is
-fixed because it is wrong, not because it unblocks anything. Same bug Xihe found
-in the planar sibling `CovMatPlaneLocal()`.
+**What is left in this PR is therefore behaviour-neutral in production.** Under the
+`FttPoint` default `StFttPointMaker` never calls `setCov()`, the loader falls back
+to isotropic, and the equal-covariance guard skips every FTT point exactly as it
+does today. The two fixes stand on their own:
+
+- `StFwdHitLoader` reads `StFttPoint::cov()` when it is there. The size guard is
+  **required**, not defensive: `mCov` is an empty `vector<vector<float>>` under
+  today's default and unguarded indexing segfaults. `hitCov3` is reset inside the
+  loop, since it is reused and a point without a usable matrix would otherwise
+  inherit the previous point's. Both producing paths already deliver cm^2, so no
+  rescaling.
+- `CovMatPlane()` set `cm(0,1)` and never `cm(1,0)`; `TMatrixDSym` does not mirror
+  an assignment, so the inverse came from a matrix of determinant 36 where the
+  symmetric one has 32 -- the correlation was discarded, not merely asymmetric.
+  In fairness this one is **latent**: `kUseSpacePoints` is a `constexpr true`
+  (TrackFitter.h:47), so the planar branch is unreachable. Fixed because it is
+  wrong, not because it unblocks anything. Same bug Xihe found in
+  `CovMatPlaneLocal()`.
 
 **2. Circular foil validation -- fixed, and it was worse than circular.**
 `StFttRawHit.h:117-122` already states the contract: "real data from the FEB
