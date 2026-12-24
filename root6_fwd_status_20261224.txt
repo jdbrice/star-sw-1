@@ -1,0 +1,64 @@
+================================================================================
+ROOT 6 STATUS -- the forward stack comes up.  Tested 2026-12-24 in yelfeky's tree
+================================================================================
+Tree: /gpfs/mnt/gpfs01/star/pwg/yelfeky/root6-integration/star-main-r6-only/star-sw
+ROOT: 6.24.06-ojgeqx4c (star-spack)
+
+ENVIRONMENT -- one line, and do NOT touch CPATH:
+      source <that tree>/setup_r6.csh
+It runs `starver dev config/beta1`, strips the old $STAR from PATH and
+LD_LIBRARY_PATH, and sets ROOT_INCLUDE_PATH, which is cling's native mechanism.
+The "unset CPATH CPLUS_INCLUDE_PATH C_INCLUDE_PATH" step in our notes was a
+workaround for hand-built ROOT6 envs and is NOT needed with this script.
+  - run it under `csh` WITHOUT -f.  `csh -f` skips .cshrc, starver never
+    reconfigures ROOT, and root4star dies with "libCore.so.6.24: cannot open
+    shared object file" -- which reads like ROOT 6 missing when it is installed.
+  - csh has no `> file 2>&1`; use `>& file`.
+
+RESULTS
+  bfc.C(0,"nodefault,StEvent,cmudst")
+        FATAL=0  undefined=0  assertion=0  23 libraries loaded  clean exit
+        libStEvent loads -- the original failure is gone.
+  bfc.C(0,"nodefault,StEvent,cmudst,fcsDb,fttDb,fstDb,FwdTrack")
+        FATAL=0  undefined=0
+        libStFcsDbMaker, libStFstDbMaker, libStFttDbMaker, libStFwdTrackMaker
+        and libgenfit2 all load.
+So all four forward packages come up under ROOT 6.  Yousif's "i broke it again"
+of 12-23 evening does not affect either chain as of 12-24 06:30.
+
+WHAT YOUSIF FOUND (and it closes an open question in our own notes)
+  - The missing StLorentzVector<float> streamer: he had put a `#if` guard in the
+    LinkDef while trying to restore a custom StThreeVector v1/v2 streamer, and
+    CONS STRIPS THAT GUARD during compilation.  StLorentzVector sits right under
+    it, so it went with it.  Our note had this as "cause of the drop itself:
+    still unexplained" -- it was never a rootcling defect, which matches our own
+    finding that regenerating the dictionary by hand gave a correct one.
+  - The _M_start/TGeo recurrence: he forced a TGeoManager parse in rootlogon via
+    ProcessLine, which conflicts with StarClassLibrary.  Fix is a compiled static
+    initializer with no header in StRoot/StarRoot, loaded from rootlogon.C.
+    Edge case he named: `root -n`.
+
+LOAD ORDER IS THE NEW HAZARD, not dictionaries.  Cling resolves eagerly where
+ROOT 5 tolerated gaps, so every standalone gSystem->Load failure I hit was a
+missing prerequisite:
+      StEvent        <- St_base                 (_ZTI8StObject)
+      StDbUtilities  <- StTpcDb                 (StTpcDb::mOldScheme)
+      StMuDSTMaker   <- StEmcUtil               (StEmcGeom::getEmcGeom)
+                     <- StStrangeMuDstMaker     (StKinkBase::Streamer)
+      StFwdTrackMaker<- libgenfit2              (genfit::Exception::quiet_)
+                     <- StMuDSTMaker            (_ZTV21StMuFwdTrackSeedPoint)
+None of these is breakage; let StBFChain order the loads.  I did briefly suspect
+StKinkBase::Streamer of being a second dropped class -- it is not: it is absent
+from StEvent in the WORKING ROOT 5 DEV build too (both export an identical 376
+Streamer symbols) and is defined in libStStrangeMuDstMaker.
+
+TWO THINGS FOR US TO FIX / WATCH
+ 1. libStFwdTrackMaker.so records NO DT_NEEDED for libgenfit2 despite 43
+    undefined genfit symbols.  It loads only because something else pulls
+    genfit2 in first.  ROOT 5 masked this; ROOT 6 makes it order-dependent.
+    Fragile rather than broken, and it is our package's link line.
+ 2. THE TWO STACKS CARRY DIFFERENT GENFIT BUILDS:
+        ROOT 6 env : genfit-02-00-00-khegka2hpl6vq3nquysi6zkbog4vh5ci  (lib64)
+        ROOT 5 DEV : genfit-b496504a-mlcdbxg7bmdsbfrppi7qmzppfw4lh52r  (lib)
+    A tagged release against a git-hash build.  Any forward-tracking difference
+    observed after the switch should rule this out before our own code.
