@@ -285,6 +285,15 @@ class TrackFitter {
         cm(0, 0) = static_cast<FwdHit*>(h)->_covmat(0, 0);
         cm(1, 1) = static_cast<FwdHit*>(h)->_covmat(1, 1);
         cm(0, 1) = static_cast<FwdHit*>(h)->_covmat(0, 1);
+        // TMatrixDSym does NOT mirror an assignment -- measured 2026-12-24: after
+        // cm(0,1)=2 the element cm(1,0) still reads 0, and Invert() returns the
+        // inverse of a matrix whose determinant is 36 where the symmetric one has
+        // 32. So GenFit received the covariance with the CORRELATION DROPPED, not
+        // merely asymmetric. An FTT diagonal-strip point carries its orientation
+        // entirely in that off-diagonal, so without this the strip direction never
+        // reached the fit. Same bug Xihe found in CovMatPlaneLocal(); this copy is
+        // the one on the default path.
+        cm(1, 0) = static_cast<FwdHit*>(h)->_covmat(1, 0);
         return cm;
     }
 

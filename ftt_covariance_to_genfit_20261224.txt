@@ -1,0 +1,69 @@
+================================================================================
+GETTING THE FTT COVARIANCE ALL THE WAY TO GENFIT -- 2026-12-24
+akio: "can we fix this rather than revert back?"
+================================================================================
+smirnovd's #96 point 1 was that StFwdHitLoader assigns equal X/Y uncertainties to
+every FTT hit, so the tracker cannot distinguish strip orientations, and the BFC
+default switch should wait. Rather than defer, this is the fix. It is TWO bugs in
+series, and the second one is the reason fixing the loader alone is not enough.
+
+--------------------------------------------------------------------------------
+BUG 1 -- the loader never read the covariance (main)
+--------------------------------------------------------------------------------
+StFwdHitLoader.cxx:126-128 sets one isotropic sigma of 0.2 cm for all FTT hits,
+and the real read sits commented out at 137-140 under "// Not in StRoot yet...".
+That note is STALE: StFttPoint::cov() is in StEvent (StFttPoint.h:50) and
+StFttClusterPointMaker fills it.
+
+UNITS CHECKED, both producing paths are already cm^2 so the read needs no scaling:
+  - real data : MakeLocalPoints() stores mm^2, MakeGlobalPoints() divides by 100
+                and also flips the off-diagonal sign for quadrants 1 and 3;
+  - GEANT     : MakeGeantPoints() is natively cm, and its own comment says so --
+                g2t positions are cm and that path RETURNS before MakeGlobalPoints
+                runs, so it never sees the rescaling.
+
+GUARD REQUIRED, not optional: StFttPointMaker -- today's bfc "FttPoint" default --
+never calls setCov(), so mCov is an EMPTY vector and indexing it unguarded is a
+SEGFAULT, not a garbage read. fcstrk11 already had the guarded read; the version
+written for the PR adds a positive-definiteness test (c00*c11 - c01*c10 > 0,
+since for the 45-degree diagonal form the eigenvalues are c00 +- c01) and a
+warn-once, and resets hitCov3 INSIDE the loop -- it is reused across iterations,
+so a point without a usable matrix would otherwise inherit the previous point's.
+
+--------------------------------------------------------------------------------
+BUG 2 -- TrackFitter::CovMatPlane() drops the correlation. MEASURED.
+--------------------------------------------------------------------------------
+The function assigned cm(0,0), cm(1,1), cm(0,1) and never cm(1,0).
+TMatrixDSym does NOT mirror an assignment. Measured here:
+
+      cm(0,0)=4  cm(1,1)=9  cm(0,1)=2   ->   cm(1,0) reads 0.00
+      Invert() gives det = 36.0000,  symmetric truth = 32.0000
+
+So GenFit did not receive an asymmetric matrix -- it received one whose inverse,
+the weight it actually fits with, is the inverse of the DIAGONAL matrix. The
+correlation is silently discarded. An FTT diagonal-strip point carries its
+orientation ENTIRELY in that off-diagonal (MakeLocalPoints builds a 45-degree
+rotated form: C_diag on both diagonals, C_off on both off-diagonals, eigenvalues
+C_diag +- C_off), so the strip direction never reached the fit no matter what the
+loader passed. That is why bug 1 alone is not the whole story.
+
+Xihe found this in the planar sibling CovMatPlaneLocal(). The fcstrk11 audit of
+2026-12-20 concluded "Only CovMatPlaneLocal was affected" -- that is WRONG, and
+corrected here: CovMatPlane() has the identical bug in both fcstrk11 and main, and
+CovMatPlane() is the one on the DEFAULT path (TrackFitter.h:391, called from 582).
+CovMatPlaneLocal is planar-mode only.
+
+--------------------------------------------------------------------------------
+BASELINE, before the CovMatPlane fix (pt 0.3 MC, FttCluPoint, 500 ev, run101)
+--------------------------------------------------------------------------------
+ type      nTrk  withFTT        <nFTT>  <nFST>  <nFit>
+ Global     493   29 ( 5.9%)     0.278   3.000    3.25
+ BLC        493  131 (26.6%)     1.726   3.000    4.77
+ Primary    493  165 (33.5%)     2.369   3.000    5.99
+ FwdVtx      27   10 (37.0%)     2.519   3.000    6.81
+ BLCVtx     493  216 (43.8%)     3.004   3.000    7.86
+ FCSTRK     180  104 (57.8%)     4.267   3.000   10.93
+NOTE this contradicts the standing note "FTT hits never attached on main": with
+FttCluPoint and fcstrk11's guarded loader read, FTT hits DO attach in MC. The
+never-attached finding must be scoped to another configuration (FttPoint, or real
+data) -- do not quote it as universal.
