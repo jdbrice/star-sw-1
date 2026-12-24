@@ -1,0 +1,109 @@
+================================================================================
+C17 -- FTT Plane Per Foil + Planar Mode to default
+Revised dependency list, 2026-12-24.  Supersedes the Dec 14 note's "#41, #49 and
+#96 <- LAST PLANNED PR".
+================================================================================
+
+SHORT VERSION
+  #41 merging did not shorten C17's list, it CHANGED it. Clearing blocker 1
+  ACTIVATED blocker 3, so C17 now hard-depends on Xihe's planar-covariance PR as
+  well as on #49 and #96. And C17 will not recover the FTT chi2 penalty, so it is
+  probably not the last PR needed, only the last one planned.
+
+--------------------------------------------------------------------------------
+BLOCKER 1 -- FST sensor planes at the origin        STATUS: CLEARED (#41 merged)
+--------------------------------------------------------------------------------
+VERIFIED 2026-12-24: sensorPlacement() is in star/main (StFstDb.cxx 6 hits,
+StFstDb.h 11). The 108 FST planes now sit where the silicon is instead of all at
+z = 0 with u,v equal to global x,y.
+
+--------------------------------------------------------------------------------
+BLOCKER 2 -- FTT hits carry no plane index                     STATUS: OPEN, and
+                                                        NOT merely a merge away
+--------------------------------------------------------------------------------
+VERIFIED 2026-12-24 on star/main:
+  - StFwdHitLoader.cxx sets _genfit_plane_index at lines 354 and 438 ONLY, both
+    on mFwdHitsFst. No FTT site sets it, so every FTT hit keeps 0 and takes
+    mFttPlanes[0] = station 1 quadrant A front foil, up to 52 cm off in z.
+  - mFttPlanes is still built at TrackFitter.h:748 from
+    fwdGeoUtils.getFttQuadrant(globalPlaneIndex, u, v). getFttQuadrant survives
+    on main in FwdGeomUtils.h and TrackFitter.h.
+
+So the per-chamber FTT planes in StFttDb are UNWRITTEN, not pending a merge. What
+#96 does supply is the foil from the orientation, and disk/quadrant are already on
+the hit, so the index itself is now DERIVABLE (StFttDb::surveyRow owns the
+pent <-> quadrant map and fcstrk11 already calls it). The remaining work is
+writing the per-chamber planes and switching TrackFitter off getFttQuadrant.
+
+WHILE IN THERE -- latent out-of-bounds in the same code C17 makes live:
+TrackFitter.h:280 and :804 both guard with
+    if ( iFttPlane > mFttPlanes.size() )   /  if ( fh->_genfit_plane_index > ... )
+which should be >=. An index equal to size() passes the guard and indexes one past
+the end. Unreachable today only because every FTT index is 0; it becomes reachable
+the moment real indices 0-15 are assigned. Not ours to PR if it collides with
+Xihe's, but it must not ship broken under C17.
+
+--------------------------------------------------------------------------------
+BLOCKER 3 -- CovMatPlane never rotates the covariance    STATUS: OPEN, and NEWLY
+                                             ACTIVE because #41 merged. XIHE'S.
+--------------------------------------------------------------------------------
+VERIFIED 2026-12-24, star/main TrackFitter.h still reads:
+    cm(0,0) = _covmat(0,0);  cm(1,1) = _covmat(1,1);  cm(0,1) = _covmat(0,1);
+i.e. the GLOBAL x/y block is fed in as the IN-PLANE (u,v) covariance, with no
+rotation and no cm(1,0).
+
+This was harmless only while blocker 1 left u,v equal to global x,y -- the two
+defects cancelled. #41 put the planes in their true places, so THE CANCELLATION IS
+GONE and the unrotated covariance is now live-wrong on the planar path. The Dec 10
+note predicted exactly this ("fixing #1 breaks this"); it has now happened.
+
+OWNERSHIP, and it is the reason C17 cannot just absorb it: both defects live in
+this ONE function and both are Xihe's --
+    2(b) the missing rotation
+    2(c) the missing cm(1,0) mirror
+Folding either into C17 (or into #41, or into #96) collides with his PR over the
+same lines. We dropped our own cm(1,0) line from #96 on 2026-12-24 for this
+reason; it stays in fcstrk11, where CovMatPlaneLocal() is tree-local and ours.
+
+The mirror bug is real and measured: TMatrixDSym does NOT mirror an assignment, so
+after cm(0,1)=2 the element cm(1,0) reads 0 and Invert() works on determinant 36
+where the symmetric matrix has 32 -- the correlation is DISCARDED, not merely
+asymmetric. For an FTT diagonal strip the orientation lives entirely in that
+off-diagonal.
+
+--------------------------------------------------------------------------------
+ORDER
+--------------------------------------------------------------------------------
+    #49  ->  Xihe's planar-covariance PR (2(b) + 2(c))  ->  per-chamber FTT planes
+    ->  C17
+with #96 landing independently (it is behaviour-neutral: bfc default stays at
+FttPoint, so nothing in it turns the FTT on).
+
+--------------------------------------------------------------------------------
+WHAT C17 WILL *NOT* FIX -- measured on real data 2026-12-24
+--------------------------------------------------------------------------------
+Run 23081009, 20 events, same MuDst both arms, only StFwdHitLoader's covariance
+read differing (FWD_FTT_ISOTROPIC_COV selects the arm):
+
+ type      <nSeed> iso -> cov   median chi2 iso -> cov
+ Global      3.06 -> 3.81          0.03 -> 0.09
+ BLC         4.28 -> 9.13          0.70 -> 82.57
+ Primary     4.27 -> 8.21          1.38 -> 48.94
+ BLCVtx      5.28 -> 10.79         1.39 -> 90.22
+ FCSTRK      6.28 -> 9.68         12.13 -> 52.82   (nTrk 172 -> 96)
+
+The FTT attaches as designed and chi2 rises 60-120x ON THE MEDIAN. Cause is the
+FTT within-chamber residual width, 18.7-26.4 mm on real data against the ~0.9 mm
+the cluster resolution implies -- and that width is present in BOTH planar and
+space-point mode, so correct per-foil planes do not recover it. Note also that
+|nFit| == nSeed for all 853 pilot tracks: the fitter prunes NO points, so a bad
+FTT hit is never dropped and the chi2 runs away instead of degrading gracefully.
+
+CONSEQUENCE FOR THE PLAN: after C17 the FTT geometry is right, but the FTT still
+should not be in the forward fit by default. FTT ALIGNMENT is the step between
+C17 and a forward tracker that actually gains from the sTGC. C17 is the last
+PLANNED PR, not the last one needed.
+
+An 80-job condor confirmation of the table above is running as of 2026-12-24;
+see FwdCalib/akio/data/fttcov_realdata_20261224/README.txt. Treat the 20-event
+numbers as provisional until it lands.
