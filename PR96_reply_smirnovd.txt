@@ -1,91 +1,49 @@
-Thanks -- all three were right, and the first two changed what this PR does.
+Thanks -- all three were right, and the first two changed the PR.
 
-**1. BFC default switch -- you were right to defer it, and real data says so more
-strongly than the code review could. We implemented the covariance propagation
-anyway, because it is a genuine bug, but the default stays at `FttPoint`.**
+**1. BFC default: deferred. You were right, and real data says so harder than the
+review could.**
 
-The loader does assign equal X/Y uncertainties, and the consequence is total rather
-than partial: the `StFwdHitLoader` guard that skips "diagonal/combined" points
-triggers on `sqrt(cov00) == sqrt(cov11)`, which the isotropic fallback satisfies by
-construction. So **every FTT point is dropped in the loader**, and the FTT has not
-been entering the forward fit at all. In MC, restoring `point->cov()` takes
-attachment from 0% to 5.9-57.1% with no chi2 penalty.
+The loader's "skip diagonal/combined" guard fires on `sqrt(cov00) == sqrt(cov11)`,
+which the isotropic fallback satisfies by construction -- so **every FTT point was
+dropped in the loader**, and the FTT has not been entering the forward fit at all.
+That makes the covariance read a real fix, and it stays. The default does not.
 
-Real data does not agree. Run 23081009, 4000 events over 80 condor jobs, same
-MuDsts both arms, only the covariance read differing:
+Run 23081009, 4000 events, same MuDsts both arms, only the covariance read differing:
 
-| track type | `<nSeed>` iso -> cov | median chi2 iso -> cov | `<pt>` iso -> cov |
+| type | `<nSeed>` iso -> cov | median chi2 | `<pt>` |
 |---|---|---|---|
-| Global  | 3.02 -> 3.78 | 0.09 -> 0.09 | 0.120 -> 0.051 |
-| BLC     | 4.24 -> 9.01 | 0.92 -> 87.66 | 1.109 -> 0.614 |
-| Primary | 4.22 -> 8.38 | 1.37 -> 77.76 | 0.620 -> 0.338 |
+| Global  | 3.02 -> 3.78  | 0.09 -> 0.09   | 0.120 -> 0.051 |
+| BLC     | 4.24 -> 9.01  | 0.92 -> 87.66  | 1.109 -> 0.614 |
+| Primary | 4.22 -> 8.38  | 1.37 -> 77.76  | 0.620 -> 0.338 |
 | BLCVtx  | 5.28 -> 10.99 | 2.25 -> 122.72 | 0.780 -> 0.702 |
 | FCSTRK  | 6.26 -> 10.18 | 10.86 -> 60.27 | 0.666 -> 0.593 |
 
-The points attach exactly as intended, and chi2 rises 60-120x on the **median**, so
-it is not a tail artefact. FCSTRK also loses 43.8% of its tracks, 43113 -> 24212.
+The points attach as intended, but chi2 rises 60-120x on the **median** and FCSTRK
+loses 43.8% of its tracks (43113 -> 24212). The pt column is what decides it: a hit
+~20 mm off the track, given a sub-mm covariance, bends the fit -- and the bend is the
+momentum. A chi2 cut can be loosened afterwards; a biased pt cannot. The cause sits
+outside this PR: the FTT within-chamber residual width is 18.7-26.4 mm against the
+~0.9 mm the cluster resolution implies.
 
-The third column is the part that decides it. Mean pt falls on every type, 46% on
-Primary. A hit pulled into the fit ~20 mm off the track with a sub-mm covariance
-does not merely inflate chi2, it bends the track, and the bend is the momentum. A
-chi2 cut can be loosened later; a biased pt cannot be un-biased. `|nFit|` equals
-`<nSeed>` to two decimals in every row of both arms, so GenFit prunes nothing and
-nothing downstream protects the fit. (Charge is unaffected -- q+ stays 49.6-51.1%
-in both arms -- so this is momentum degradation, not a sign pathology.)
+**So the PR is behaviour-neutral in production.** Under the `FttPoint` default
+`StFttPointMaker` never calls `setCov()`, the loader falls back to isotropic, and the
+guard skips every FTT point exactly as today. The size guard is required rather than
+defensive: `mCov` is empty under that default and unguarded indexing segfaults.
 
-The cause is independent of this PR: the FTT within-chamber residual width on real
-data is 18.7-26.4 mm against the ~0.9 mm the cluster resolution implies. Giving
-GenFit a sub-mm covariance for hits sitting ~20 mm off the track is what produces
-those numbers. MC is self-consistent and shows none of it. So covariance plumbing
-was never the last blocker on the FTT, only the visible one -- the residual width
-is -- and the default switch waits for that.
+`CovMatPlane()` is **no longer in this PR** -- it is Xihe's 2(c) and belongs with his
+covariance work.
 
-**What is left in this PR is therefore behaviour-neutral in production.** Under the
-`FttPoint` default `StFttPointMaker` never calls `setCov()`, the loader falls back
-to isotropic, and the equal-covariance guard skips every FTT point exactly as it
-does today. The two fixes stand on their own:
+**2. Circular foil validation: fixed.** `addStrip()` was stamping the FEB parity in
+simulation too, contradicting `StFttRawHit.h:117-122` and leaving `fttFoilClosure.C`
+testing the parity rule against itself. The g2t `layerFoil` now reaches `addStrip()`,
+so STAMPED and PARITY are independent, the closure can genuinely fail, and their
+agreement is checked at runtime with a `LOG_WARN` instead of asserted in a comment.
 
-- `StFwdHitLoader` reads `StFttPoint::cov()` when it is there. The size guard is
-  **required**, not defensive: `mCov` is an empty `vector<vector<float>>` under
-  today's default and unguarded indexing segfaults. `hitCov3` is reset inside the
-  loop, since it is reused and a point without a usable matrix would otherwise
-  inherit the previous point's. Both producing paths already deliver cm^2, so no
-  rescaling.
-- `CovMatPlane()` set `cm(0,1)` and never `cm(1,0)`; `TMatrixDSym` does not mirror
-  an assignment, so the inverse came from a matrix of determinant 36 where the
-  symmetric one has 32 -- the correlation was discarded, not merely asymmetric.
-  In fairness this one is **latent**: `kUseSpacePoints` is a `constexpr true`
-  (TrackFitter.h:47), so the planar branch is unreachable. Fixed because it is
-  wrong, not because it unblocks anything. Same bug Xihe found in
-  `CovMatPlaneLocal()`.
+**3. Quadrant-aware fallback: done, with `quad` required rather than defaulted.**
+A/C are the odd ROBs (`rob = quad + 4*plane + 1`) and carry Horizontal on FRONT, not
+Vertical; mapping Vertical to `+foilZOffset` in all four put A/C's front foil at
+`-foilZOffset` -- the full separation, in the wrong direction. `StFttDb` is the only
+caller, so the signature change is contained.
 
-**2. Circular foil validation -- fixed, and it was worse than circular.**
-`StFttRawHit.h:117-122` already states the contract: "real data from the FEB
-parity (the cabling), simulation from the g2t gas-layer it crossed". `addStrip()`
-was stamping the parity in simulation too, so the code contradicted its own
-header and `fttFoilClosure.C` compared the parity rule against itself.
-
-The g2t-derived `layerFoil` is now carried from `Make()` through `ChannelAccum`
-into `addStrip()` and stamped there, so STAMPED and PARITY are independent and
-column 2 can genuinely fail. The expectation that they agree is now **checked at
-runtime** with a `LOG_WARN` naming plane/quad/feb, rather than asserted in a
-comment -- if it ever breaks, the MuDst afterburner silently places the point
-1.1682 cm away, which is precisely the failure this PR exists to close.
-
-**3. Quadrant-aware fallback -- done, and `quad` is required, not defaulted**, so
-no caller can reintroduce the bug by omission. The even quadrants (0 = A, 2 = C)
-are the odd ROBs, since `reverseHardwareMap()` builds `rob = quad + 4*plane + 1`,
-and FRONT carries Vertical in B/D but Horizontal in A/C. Mapping Vertical to
-`+foilZOffset` in all four put the front foil at `-foilZOffset` in A and C -- the
-full foil separation, in the wrong direction. `StFttDb` is the only user of the
-method, so the signature change is contained.
-
-Built in dependency order after the signature change -- `StEvent` first, since
-`StFttRawHit.h` lives there, then `StFttDbMaker`, `StFttClusterPointMaker`,
-`StFttSimMaker`, `StFwdTrackMaker`. All exit 0.
-
-`StFttClusterPointMaker` and `StFttSimMaker` are **not** in
-`mgr/warnoff_dirs.txt` (`StFttClusterMaker` and `StFttPointMaker` are, which is
-easy to misread), so those two were built with `EXTRA_CXXFLAGS="-Werror -O2"` to
-reproduce the CI gate exactly rather than assume a plain local build covers it.
-Zero warnings in both.
+Built from `StEvent` up, all exit 0; the two packages not in `mgr/warnoff_dirs.txt`
+(`StFttClusterPointMaker`, `StFttSimMaker`) with `-Werror -O2`, zero warnings.
