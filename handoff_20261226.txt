@@ -15,9 +15,15 @@ fcstrk13  /star/u/akio/fcstrk13/star-sw
             conflict; now 11 ahead / 0 BEHIND.  CONFLICT RESOLVED,
             UNPUSHED, NOT BUILT.
           fwd-fttdb-point-foil-z  (PR #96)
-            HEAD 02abac4b19 "drop the CovMatPlane mirror from this PR
-            -- it is Xihe's 2(c)".  27 ahead / 10 behind main.
-            UNPUSHED.  The #96 amendment is the open work item.
+            PUSHED 2026-12-26, then updated by merge on Gitea; now
+            fc5197419d, 11 ahead / 0 behind main.  Replies posted.
+            CORRECTION: an earlier line here read "27 ahead / 10 behind".
+            That was inverted -- it was 10 ahead and 27 BEHIND, which is
+            why the merge mattered: those 27 included the StarVMC/geant3
+            and StarVMC/minicern removals and the ROOT6 StEnumerations
+            and StThreeVector changes.  `git rev-list --left-right
+            --count A...B` puts A-only FIRST; prefer two explicit
+            `--count X..Y` calls, which cannot be misread.
 
 WHAT WAS DONE THIS SESSION (the only thing)
 -------------------------------------------
