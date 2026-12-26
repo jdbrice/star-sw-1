@@ -1,0 +1,136 @@
+BLIND REGRESSION: the 3489 -> 1551 drop, what it is NOT, and what it is
+=======================================================================
+2026-12-26.  Same input file (st_fwd_23081001_raw_0000002.MuDst.root),
+same 417 events, same metric macro, throughout.
+
+THE NUMBERS
+-----------
+                         OLD 11-12     NOW 12-26     change
+  candidates N (|d|<0.6)     14504          9881     -31.9 %
+  background (scaled)        11015          8348     -24.2 %
+  signal (excess)             3489          1533     -56.1 %
+  signal fraction             24.1 %        15.5 %
+  COMBINED significance       27.4          14.5
+  tracks (NTrack, 417 ev)    25619         25287      -1.3 %
+  good tracks (NGoodTrack)   21829         23004      +5.4 %
+
+Signal fell 2.3x faster than background.  A fix that removed ghosts would do
+the opposite.  Something is removing genuine track-to-hit coincidences.
+
+FOUR CAUSES RULED OUT, each by measurement
+------------------------------------------
+1. GEOMETRY SOURCE.  Hypothesised: the 11-12 baseline ran while fcstrk11 still
+   carried local StarDb/Geometry/stgc and fst tables (deleted 12-14 in
+   ddd14fc7bc, 26 files), and a local StarDb file OVERRIDES the database.
+   A/B on the same binary, same day, only StarDb differing:
+       ARM DB      (database geometry)      excess 1534   14.5 sigma
+       ARM STARDB  (11-12 tables restored)  excess 1645   15.5 sigma
+   +111 of a 1938 gap = 6 %.  REFUTED.  Arm DB reproducing the 12-24 value of
+   1551 confirms the setup is sound, so the refutation is trustworthy.
+
+2. THE ARGUMENT LIST.  The 12-15 bench merge retired applyFstWedgeAlignment at
+   position 7 and every later argument shifted one slot (fixed 12-24; any
+   baseline taken in that window is void).  Not this: the 11-12 log prints
+   applyFstWedgeAlignment: 0, magField: 1, fttTimeCutMode: 0, fttNoAdd: 1 --
+   identical effective settings to today's run.
+
+3. THE FTT TIME WINDOW.  The test runs fttTimeCutMode=0, per-VMM windows, and
+   the fttDataWindow/ anchors were pushed 10-16, inside the window.  Both logs
+   report the SAME source, byte for byte:
+       loadDataWindows - DB entry validity rc=1 begin 2022-03-22 04:08:19 ...
+       per-VMM time anchors ENABLED: entry stamped for run 23081001
+   RULED OUT.
+
+4. THE METRIC MOVED.  The All histograms are gated by an off-axis cut and the
+   V/H orientation convention was wrong once.  But the fill block is identical
+   at 02a1b1297b and at HEAD -- same kOffAxisNSigma = 3.0, same hsx>hsy
+   convention, same histograms.  The definition did not move.  The drop is real.
+   (Checked because "StFttClusterPointMaker made N" vanished from the log; that
+   is only a removed print, the maker is the same in both runs.)
+
+WHAT THE EVIDENCE POINTS AT
+---------------------------
+Tracks are NOT the cause: the track supply is flat (-1.3 %) and good tracks
+actually ROSE 5.4 %.  Nor is resolution: the excess fell at EVERY radius,
+including the tight core (|d|<0.2: 1208 -> 630), so the peak lost amplitude
+without broadening.
+
+The matcher's own associations move the opposite way from the signal:
+       matched hits, total           4822+... = 33553  ->  47133   +40.5 %
+       matched hits, |d| < 0.6 cm             11691    ->   9220   -21.1 %
+       matched / all inside 0.6 cm             0.80    ->    0.92
+More FTT hits are being claimed, and the claimed ones sit FARTHER from the
+track projection.  Same tracks, same hits, same geometry -- the projection and
+the hit are landing in different places than they used to.
+
+That is a code change, so the bisect is justified.  Target: total N, 14504 ->
+9881, which carries 4x the counts of the excess and so separates the two states
+decisively even at reduced statistics.
+
+BISECT HARNESS (data/blind_bisect_20261226)
+-------------------------------------------
+Range 02a1b1297b..4adf3daecd = 592 commits, 234 touching the tracking sources.
+Isolated git worktree so fcstrk11 is never checked out from under itself; the
+fcstrk11 sparse-checkout is replicated into it, so asps/rexe is still absent and
+the local-root4star trap cannot fire.  The build directory is a copy laid out
+exactly as fcstrk11's, with the three bridging symlinks (StRoot, StarVMC, pams)
+beside it, so the ~2200 relative obj symlinks resolve into the WORKTREE source.
+
+Two things the harness does that script/runblind cannot:
+  * bin/mkargs.py builds the argument list BY PARAMETER NAME from whatever
+    signature the checked-out commit has, and hard-errors on an unknown
+    parameter.  The signature changes inside the range (applyFstWedgeAlignment
+    removed, seedSource added, and the debug copy does not exist before
+    afae9f6cb3), so a fixed positional list would shift arguments and measure
+    nothing -- the same failure that voided the 12-15..12-24 baselines.
+    Verified to reproduce runblind's list at HEAD and the 11-12 log's settings
+    at the baseline commit.
+  * StarDb, fGeom.root, fttDataWindow/ and the metric macro fwdBlindRegress.C
+    are PINNED to fcstrk11 and never taken from the checked-out commit, so the
+    bisect varies code and nothing else.  This deliberately gives up the 6 %
+    geometry term measured above; the target is the code term.
+
+
+BISECT RESULT (2026-12-26 18:45)
+=================================
+First-parent line, 233 commits, metric = total N at 100 events, threshold 2815.
+
+    idx 141  ac539d3d0d  12-15  N 3459  excess +893  14.4 sigma  8/8  GOOD
+    idx 142  2ef16cb86f  12-15  N 2178  excess +315   6.4 sigma  6/8  BAD
+
+THE BENCH MERGE IS THE COMMIT.  "FWDTRK: merge the integration bench into
+akio202607" -- 359 commits, 80 conflicts.  One first-parent step takes N from
+3459 to 2178 and the excess from +893 to +315, landing on HEAD's value (2254 /
++342): everything after the merge is flat.  Six measured steps, no skips.
+
+Measured across the merge, same 100 events:
+    All track-to-hit pairs   151015 -> 121933   -19.3 %
+    Matched                    8138 ->   5956   -26.8 %
+
+A SECOND, OPPOSITE EFFECT AFTER THE MERGE.  Matched is NOT monotonic.  Per 100
+events: 8138 before the merge, 5956 at the merge, 11303 at HEAD.  So the merge
+cut the matcher's associations by a quarter and something later roughly doubled
+them -- while N stayed pinned at the regressed value throughout.  The +40 % in
+matched seen in the 11-12 -> HEAD comparison is that later effect, not the
+regression.  These are two separate changes and should not be chased as one.
+
+What the merge touches in the tracking sources (vs its first parent):
+    StFwdHitLoader.cxx   357    TrackFitter.h        196
+    StFwdTrackMaker.cxx  307    FwdGeomUtils.h      -357 (gutted)
+    GenfitTrackResult.h  118    FitterUtils.h        158
+    FwdHit.h              31    FwdTracker.h           +6
+FwdTracker.h barely moves, so the hit search and the blind fill are NOT where
+this lives.  Hit placement (StFwdHitLoader, FwdHit) and plane building
+(TrackFitter, FwdGeomUtils) are.
+
+TWO HARNESS FAULTS FOUND AND FIXED, both recorded because either would void a
+future measurement:
+  * A window of fcstrk11 commits (at least idx 165-181, ~12-20) cannot run the
+    DEBUG macro at all: it calls fttCP->setApplyXYMirror() unconditionally after
+    that method moved to StFttDb, CINT aborts on the first unknown method, and
+    the chain processes ZERO events with no error a build check would catch.
+    HEAD fixed it by replacing the call with a warning.  runarm now retries with
+    another macro and records which one produced the measurement.
+  * Deleting the LD_LIBRARY_PATH prepend makes every run load $STAR's DEV
+    libraries silently.  runarm's libs-from-tree guard caught it and refused to
+    report numbers rather than reporting wrong ones -- keep that guard.
