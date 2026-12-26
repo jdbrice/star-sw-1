@@ -11,19 +11,27 @@ construction. So **every FTT point is dropped in the loader**, and the FTT has n
 been entering the forward fit at all. In MC, restoring `point->cov()` takes
 attachment from 0% to 5.9-57.1% with no chi2 penalty.
 
-Real data does not agree. Run 23081009, 20 events, same file both arms, only the
-covariance read differing:
+Real data does not agree. Run 23081009, 4000 events over 80 condor jobs, same
+MuDsts both arms, only the covariance read differing:
 
-| track type | `<nSeed>` iso -> cov | median chi2 iso -> cov |
-|---|---|---|
-| Global  | 3.06 -> 3.81 | 0.03 -> 0.09 |
-| BLC     | 4.28 -> 9.13 | 0.70 -> 82.57 |
-| Primary | 4.27 -> 8.21 | 1.38 -> 48.94 |
-| BLCVtx  | 5.28 -> 10.79 | 1.39 -> 90.22 |
-| FCSTRK  | 6.28 -> 9.68 | 12.13 -> 52.82 |
+| track type | `<nSeed>` iso -> cov | median chi2 iso -> cov | `<pt>` iso -> cov |
+|---|---|---|---|
+| Global  | 3.02 -> 3.78 | 0.09 -> 0.09 | 0.120 -> 0.051 |
+| BLC     | 4.24 -> 9.01 | 0.92 -> 87.66 | 1.109 -> 0.614 |
+| Primary | 4.22 -> 8.38 | 1.37 -> 77.76 | 0.620 -> 0.338 |
+| BLCVtx  | 5.28 -> 10.99 | 2.25 -> 122.72 | 0.780 -> 0.702 |
+| FCSTRK  | 6.26 -> 10.18 | 10.86 -> 60.27 | 0.666 -> 0.593 |
 
 The points attach exactly as intended, and chi2 rises 60-120x on the **median**, so
-it is not a tail artefact. FCSTRK track count also falls 172 -> 96.
+it is not a tail artefact. FCSTRK also loses 43.8% of its tracks, 43113 -> 24212.
+
+The third column is the part that decides it. Mean pt falls on every type, 46% on
+Primary. A hit pulled into the fit ~20 mm off the track with a sub-mm covariance
+does not merely inflate chi2, it bends the track, and the bend is the momentum. A
+chi2 cut can be loosened later; a biased pt cannot be un-biased. `|nFit|` equals
+`<nSeed>` to two decimals in every row of both arms, so GenFit prunes nothing and
+nothing downstream protects the fit. (Charge is unaffected -- q+ stays 49.6-51.1%
+in both arms -- so this is momentum degradation, not a sign pathology.)
 
 The cause is independent of this PR: the FTT within-chamber residual width on real
 data is 18.7-26.4 mm against the ~0.9 mm the cluster resolution implies. Giving

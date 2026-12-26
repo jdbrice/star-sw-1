@@ -171,3 +171,56 @@ TOOLING FIXED ALONG THE WAY (both were silent):
    positive tracks only and miscounts every negative track as a failed fit; use
    abs(). This inflated the first table's failure column to ~44-59% when the real
    failure rate is 0-19%.
+
+================================================================================
+CONFIRMED AT 4000 EVENTS -- the full condor campaign (regenerated 2026-12-26)
+================================================================================
+The 20-event pilot above was the reason to run this; the campaign is the result,
+and it had never been written down until today. 40 jobs per arm, run 23081009,
+100 events each, every job exit 0 and 100/100 events, all 80 reporting
+"libraries loaded from tree = 1". Same MuDsts both arms; FWD_FTT_ISOTROPIC_COV=1
+selects the isotropic arm and NOTHING else differs.
+
+Regenerate with:
+  root4star -l -b -q 'script/runFwdPicoAB.C("<dir>/iso_picos.txt","ISO")'
+  root4star -l -b -q 'script/runFwdPicoAB.C("<dir>/cov_picos.txt","COV")'
+  <dir> = /gpfs01/star/pwg_tasks/FwdCalib/akio/data/fttcov_realdata_20261224
+
+ type     nTrk iso -> cov    <nSeed>      median chi2      mean chi2    failed %
+ Global   51153 -> 51155   3.02 -> 3.78   0.09 ->   0.09   0.10 ->  54.59  2.4->2.5
+ BLC      51153 -> 51155   4.24 -> 9.01   0.92 ->  87.66   3.65 -> 346.49 18.2->19.2
+ Primary  51153 -> 51155   4.22 -> 8.38   1.37 ->  77.76  12.79 -> 345.34 17.3->17.8
+ BLCVtx   51153 -> 51155   5.28 ->10.99   2.25 -> 122.72   7.57 -> 428.63  5.1->6.2
+ FCSTRK   43113 -> 24212   6.26 ->10.18  10.86 ->  60.27  24.17 -> 284.21  0.0->0.0
+ FwdVtx       7 ->     5   4.00 -> 5.60   0.09 ->   0.10   0.07 ->  99.67  0.0->0.0
+
+The pilot holds at 200x the statistics. Three things the pilot could not show:
+
+1. FCSTRK loses 43.8% of its tracks, 43113 -> 24212. The pilot saw 172 -> 96 and
+   that looked like small-sample noise; it is not. FCSTRK is the type that takes
+   the FCS cluster as a point, so it is the most constrained, and it is the one
+   that breaks.
+
+2. MOMENTUM COLLAPSES, and this is the finding the earlier report missed.
+   <pt> falls on every type: Global 0.1195 -> 0.0514, Primary 0.6196 -> 0.3376,
+   BLC 1.1087 -> 0.6137, BLCVtx 0.7800 -> 0.7015, FCSTRK 0.6663 -> 0.5933.
+   Primary loses 46% of its mean pt. A hit pulled into the fit 20 mm off the
+   track with a sub-mm covariance does not just raise chi2 -- it bends the
+   track, and the bend is the momentum. For a forward spin programme measuring
+   charge-separated yields this is worse than the chi2, because a chi2 cut can
+   be loosened and a biased pt cannot be un-biased.
+
+3. Charge is NOT pathological: q+ stays 49.6-51.1% on every type in both arms
+   (Global 57.4 -> 57.3%). So the covariance read does not flip charges; it only
+   degrades momentum. FwdVtx stays statistically empty (7 -> 5 tracks) and
+   remains unusable as a diagnostic either way.
+
+|nFit| == <nSeed> to two decimals in EVERY row of both arms. GenFit prunes
+nothing. There is no outlier rejection protecting the fit, which is why the bad
+hits land in the momentum rather than being dropped -- and why the residual
+width has to be fixed at the source, not absorbed downstream.
+
+CONCLUSION, unchanged but now at 4000 events: the loader covariance read is a
+real bug and the fix is correct, but switching the bfc default to FttCluPoint
+would make production worse. The default stays at FttPoint until the FTT
+within-chamber residual width (18.7-26.4 mm vs ~0.9 mm claimed) is understood.
