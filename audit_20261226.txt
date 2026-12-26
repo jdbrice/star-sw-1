@@ -1,0 +1,60 @@
+AUDIT 2026-12-26 -- did anything get erased this month?
+=======================================================
+Prompted by the mNdf fix having been reverted by accident once. The question
+was whether other local-only fixes went the same way.
+
+FINDING 1: fcstrk11 HAS NO ERASURE SURFACE SINCE 12-14.
+A fix can only be silently erased by a merge or a revert. fcstrk11 has had
+exactly ONE merge since 12-14 -- 2ef16cb86f, the integration bench -- and that
+is precisely the merge c0456568cc already erasure-audited ("no lost fix
+found"). Every commit after it is a linear addition. There is no second event
+to audit, so the worry, for this tree, is already answered.
+
+The mNdf fix itself is back and live: e5aacf713e carries privdonut123's fix
+and StFwdTrackMaker.cxx:928 reads setNDF( gtr.mNdf ), with the explanation
+still beside it in GenfitTrackResult.h.
+
+FINDING 2: fourteen known local-only fixes spot-checked, ALL PRESENT.
+  mNdf (privdonut123)          StFwdTrackMaker.cxx:928
+  FTT strip offset 17.55 mm    StFttDb.cxx, Row1.txt, fttGeometry_db.C
+  FTT foil z                   StFttDb.h foilZOffset / foilZOffsetFor()
+  FST SetApplySurvey           StFstHitMaker.{h,cxx}
+  picoDst vertex packing       StPicoFwdTrack.{h,cxx}
+  FTT DAQ bit12 / CRC skip     RTS/src/DAQ_STGC/stgc_data_c.cxx
+  fitPoints sign encoding      StPicoDstMaker.cxx:2570
+  field sign hardcode          GONE from StRoot (which IS the fix)
+  PD covariance guard          TrackFitter.h isPV() branches
+  getFitStatus throw guard     GenfitTrackResult.h, the try{} is there
+  configurable space points    mUseSpacePoints, a member not a constexpr
+  FTT off-axis gating          StFttClusterPointMaker::offAxis() (fff7cb1f21)
+  QA denominator               c89e19fdf3, mNSensorMismatch
+  FST/FTT index fixes          04c0b3df15
+
+FINDING 3: today's three PR-branch merges are clean.
+#77 and #96 were scope-verified (net-zero on the files they must not touch).
+#49 is the only one where main's side won a conflict, so it was erasure-audited
+line by line: of the 191 lines #49 added to TrackFitter.h, 175 survive and the
+16 that do not are ALL from the two blocks replaced on purpose -- the stale
+rationale, the null-matrix branch, the reworded summary, and the
+"if ( atRunInit )" gate dropped deliberately. Nothing fell out quietly.
+
+METHOD NOTE, and it cost four false alarms.
+The first pass of this audit reported four fixes ABSENT. All four were wrong --
+the code was there and the GREP SIGNATURE was not:
+  foil z        searched "0.5841"; it is named foilZOffset
+  pico packing  searched StPicoEvent for "pack5and3"; it is mVtxIndex
+  fitpoint sign searched the wrong package (StPicoEvent, not StPicoDstMaker)
+  bit12         searched StFttRawHitMaker; it lives in RTS/src/DAQ_STGC
+An absent result from a presence check is a claim about the TOOL until the
+signature has been confirmed against a known-present instance. Had these been
+reported as findings, the next hours would have gone into re-fixing four things
+that were never broken. Derive the signature from the fix's own commit, not
+from memory of what the constant looked like.
+
+NOT COVERED: whether each fix is CORRECT, only whether it is still there. And
+the audit is of fcstrk11; the nine exposed packages' -Werror status is tracked
+separately in the CI note.
+
+Housekeeping: StRoot/StFwdTrackMaker/macro/mudst/#fwd_afterburner_db.C# is an
+editor backup sitting in the work tree. Untracked, so it has never been
+committed, but .gitignore does not cover the pattern.
