@@ -80,5 +80,12 @@ and FRONT carries Vertical in B/D but Horizontal in A/C. Mapping Vertical to
 full foil separation, in the wrong direction. `StFttDb` is the only user of the
 method, so the signature change is contained.
 
-`cons +StFttDbMaker`, `+StFttClusterPointMaker`, `+StFttSimMaker` all exit 0 with
-no errors, rebuilt in dependency order after the signature change.
+Built in dependency order after the signature change -- `StEvent` first, since
+`StFttRawHit.h` lives there, then `StFttDbMaker`, `StFttClusterPointMaker`,
+`StFttSimMaker`, `StFwdTrackMaker`. All exit 0.
+
+`StFttClusterPointMaker` and `StFttSimMaker` are **not** in
+`mgr/warnoff_dirs.txt` (`StFttClusterMaker` and `StFttPointMaker` are, which is
+easy to misread), so those two were built with `EXTRA_CXXFLAGS="-Werror -O2"` to
+reproduce the CI gate exactly rather than assume a plain local build covers it.
+Zero warnings in both.
