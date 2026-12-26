@@ -1,0 +1,70 @@
+HANDOFF 2026-12-26 -- written before a Claude Code restart-to-update
+====================================================================
+
+STATE OF THE TREES
+------------------
+fcstrk11  /star/u/akio/fcstrk11/star-sw-fwd      akio202607
+          HEAD f05f6001bc "new blind baseline, and the dx lead is
+          confirmed at 6.9 sigma".  56 commits AHEAD of
+          danniel/akio202607, all UNPUSHED.  Push is akio's call.
+
+fcstrk13  /star/u/akio/fcstrk13/star-sw
+          fwd-fst-g2t-volumeid  (PR #77, 2 approvals)
+            HEAD 4603509e76 "Merge branch 'main' into
+            fwd-fst-g2t-volumeid".  Was 10 ahead / 4 behind with a
+            conflict; now 11 ahead / 0 BEHIND.  CONFLICT RESOLVED,
+            UNPUSHED, NOT BUILT.
+          fwd-fttdb-point-foil-z  (PR #96)
+            HEAD 02abac4b19 "drop the CovMatPlane mirror from this PR
+            -- it is Xihe's 2(c)".  27 ahead / 10 behind main.
+            UNPUSHED.  The #96 amendment is the open work item.
+
+WHAT WAS DONE THIS SESSION (the only thing)
+-------------------------------------------
+Resolved the #77 merge conflict.  One file, StFstDbMaker/StFstDb.h,
+one hunk, two INDEPENDENT edits on adjacent lines:
+
+  ours (#77)   made the four g2t volume_id decoders static and added
+               moduleFromSector(), with the doc comment explaining why
+               static (no DB table read, so the FST fast simulator can
+               share them without an StFstDb instance)
+  main (#41)   renamed getHMatrixSensorOnGlobal() ->
+               getSurveyDeltaSensorOnGlobal(), with the comment saying
+               the matrix is a survey DELTA, not a placement
+
+Took BOTH.  Dropped the old getHMatrixSensorOnGlobal() declaration that
+#77 still carried.  Kept "All four" over main's stale "All three".
+
+Verified, not assumed:
+  - StFstDb.cxx auto-merged and defines only getSurveyDeltaSensorOnGlobal
+  - none of the five decoder definitions in the .cxx is const-qualified,
+    so they match the static declarations
+  - zero conflict markers left; no unmerged paths
+  - StIstDb / StSstDbMaker / StiIst / StiSsd keep their OWN
+    getHMatrixSensorOnGlobal() -- different classes, deliberately
+    untouched
+
+NOT verified: the build.  cons +StFstDbMaker has NOT been run on the
+merged tree.  Do that before the push -- #41 touched StFstDb.cxx heavily
+and a green pre-merge build proves nothing about the merged state.
+
+NEXT STEPS, IN ORDER
+--------------------
+1. cd /star/u/akio/fcstrk13/star-sw && cons +StFstDbMaker
+   then the dependents: StFstHitMaker, StFstSimMaker, StFwdTrackMaker.
+   Note StFstDbMaker and StFstSimMaker are NOT warnoff'd, and CI is
+   -Werror -O2.
+2. Push fwd-fst-g2t-volumeid to star (akio pushes, not Claude).
+3. Finish the #96 amendment.  Draft replies already on disk, untracked,
+   in /star/u/akio/fcstrk13/star-sw/: PR96_reply_barak_sim.txt,
+   PR100_amendment.txt, PR_bfc_missing_options.txt; the main reply text
+   is fcstrk11:PR96_reply_smirnovd.txt.
+4. Still open from before Xmas: bisect the 2.25x drop in blind total
+   excess (3489 -> 1551 on the identical 417 events) before the new
+   14.7-sigma baseline is trusted as a regression target.  See
+   blind_baseline_20261224.txt.
+5. c17_plan_20261224.txt holds the revised C17 dependency order:
+   #49 -> Xihe's planar-covariance PR -> per-chamber FTT planes -> C17,
+   with #96 landing independently.
+
+Jenkins queue was empty at the start of this session.
