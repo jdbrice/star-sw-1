@@ -435,3 +435,49 @@ TWO THINGS TO FIX PROPERLY WHEN THIS IS WRITTEN UP AS A REAL CHANGE
 HARNESS NOTE: bin/fixarm does `cd $B/tree` before running the patch, so the
 patch path must be ABSOLUTE.  A relative one gives PATCH-FAIL, not a wrong
 measurement.
+
+================================================================================
+APPLIED AND RE-MEASURED AT HEAD  (2026-12-27)
+================================================================================
+
+The defect is unchanged at HEAD, 142 first-parent commits past the merge: the
+four vectors are still read at TrackFitter.h:653,654,664,665 and declared at
+:1454,1455, and nothing writes them.  HEAD's tracking code is byte-identical to
+the measured baseline 4adf3daecd (git diff --stat over StRoot StarVMC pams is
+empty), so cal.HEAD is a valid baseline for it.
+
+BOTH arms ran HEAD's OWN debug macro with identical effective flags
+(enableAlignment 0, applyFstGapFix 0, applyFstMirror 0, applyFttXYMirror 0,
+magField 1, fieldFstConstBz 1, fieldZMax 450, fstNoAdd 0, fttDiagType -1,
+fttNoAdd 1, fttDiagMix 0, fttTimeCutMode 0) -- so unlike the merge-commit arms
+this comparison is like-for-like with no macro fallback.  HEAD's debug macro
+works; it is the MERGE's that CINT-aborts.
+
+  at HEAD, 100 events, debug macro:
+                      N    excess   sigma  cells  RMS      skips  degpT  DCA
+    HEAD baseline   2254     +342     6.8    6/8  0.234     8652   1872  946
+    HEAD + fix      3616    +1089    17.2    8/8  0.084     5036     24  140
+
+One 19-line change takes the blind excess up 3.2x and the significance 2.5x,
+restores all 8 cells, and cuts the centre RMS by two thirds.
+
+AND THIS NOW SETTLES THE QUESTION I WITHDREW EARLIER.  Against the pre-merge
+baseline measured with the SAME debug macro, same harness, same 100 events:
+    pre-merge ac539d3d0d   +893  14.4 sigma  8/8  RMS 0.131
+    HEAD + fix            +1089  17.2 sigma  8/8  RMS 0.084
++196 on a ~75-count error, about 2.6 sigma.  So the merge's detector-side work
+IS a real net gain once the fit is no longer broken -- the claim is supported
+now on a like-for-like comparison, where before it rested on a cross-macro one.
+
+The fix is APPLIED to the fcstrk11 work tree (StRoot/StFwdTrackMaker/include/
+Tracker/TrackFitter.h, +19 lines) and the affected packages rebuilt:
+StFwdTrackMaker, StFwdUtils, StFwdAlignmentMaker, StFttClusterPointMaker,
+StFstDbMaker (all of them include TrackFitter.h or FwdTracker.h).
+
+STILL OPEN
+  * The four `: 0` defaults should become a hard failure.  An empty bounds
+    vector is a programming error, and absorbing it is what let a total loss of
+    the FST phi measurement run silently from 12-15 to 12-27.
+  * The bench merge's own fwd_afterburner_db_debug.C still CINT-aborts to zero
+    events.  Separate bug, not fixed here.
+  * Which branch/PR carries this fix is not decided.

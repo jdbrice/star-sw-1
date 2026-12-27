@@ -1085,6 +1085,25 @@ class TrackFitter {
     void createAllFstPlanes( bool atRunInit = true )
     {
         int nFstMissing = 0;
+
+        // The per-sensor AGML shape bounds the planar measurement is built
+        // from. createTrackPointFromPlanarMeasurement() reads mFstSensorPhi1/
+        // Phi2/Rmin/Rmax; without this loop nothing ever writes them, every
+        // read takes its `: 0` default, the strip pitch (phi2-phi1)/nStrip
+        // comes out 0, and every FST hit is handed to GenFit at the same local
+        // azimuth -- all 1536 phi strips of a wedge on one ray. Filled before
+        // the loop below so the early `continue` cannot skip it and the
+        // vectors stay index-aligned with mFstSensorPlanes.
+        mFstSensorPhi1.clear(); mFstSensorPhi2.clear();
+        mFstSensorRmin.clear(); mFstSensorRmax.clear();
+        for ( int iShape = 0; iShape < kFstNumSensors; iShape++ ) {
+            double sp1 = 0, sp2 = 0, srn = 0, srx = 0;
+            StFstDb::sensorShape( iShape % kFstNumSensorsPerWedge, sp1, sp2, srn, srx );
+            mFstSensorPhi1.push_back( sp1 );
+            mFstSensorPhi2.push_back( sp2 );
+            mFstSensorRmin.push_back( srn );
+            mFstSensorRmax.push_back( srx );
+        }
         for (int globalSensorIndex = 0; globalSensorIndex < kFstNumSensors; globalSensorIndex++)
         {
             const int wedge  = StFstDb::sensorIndexWedge( globalSensorIndex );
