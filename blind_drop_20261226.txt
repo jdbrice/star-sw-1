@@ -134,3 +134,304 @@ future measurement:
   * Deleting the LD_LIBRARY_PATH prepend makes every run load $STAR's DEV
     libraries silently.  runarm's libs-from-tree guard caught it and refused to
     report numbers rather than reporting wrong ones -- keep that guard.
+
+================================================================================
+NARROWING INSIDE THE BENCH MERGE  (2026-12-27)
+================================================================================
+
+MECHANISM, from the two bisect logs alone -- no new run needed.
+Track supply is FLAT across the merge (NGoodTrack 5096 -> 5244 per 100 events),
+but the track FIT degrades sharply:
+
+                              ac539d3d0d   2ef16cb86f   rev.allfwd
+                               (pre-merge)   (merge)    (control)
+  addFttHits skips                  5312        8632        5276
+  of those, degenerate pT<1e-6        32        1880          28
+  CANNOT GET DCA                     134         926         130
+  genfit::Exception                  139         980         136
+
+addFttHits() is called once per (track, disk) and its 0.05 GeV guard RETURNS
+BEFORE the hit search (FwdTracker.h:2138).  So every extra skip is a lost search
+opportunity, not a lost hit.  With 4 disks and NGoodTrack as the denominator the
+surviving attempts fall ~18%, against a measured N drop of -37%; the remainder
+shows up as degraded projections among the survivors -- the fitted centre RMS
+triples, 0.131 -> 0.378 cm.  The loss is uniform across all 8 cells and across
+V/H, so this is NOT a per-disk or per-quadrant geometry permutation.
+
+CONTROL ARM -- reverting the whole forward reco subtree to first-parent
+(StFwdTrackMaker, StFwdUtils, StFtt*, StFst*, StEvent/StFtt*.h; 76 files)
+restores the metric completely:
+
+  pre-merge ac539d3d0d   N 3459  +893  14.4 sigma  8/8  centre RMS 0.131 cm
+  rev.allfwd             N 3475  +909  14.6 sigma  8/8  centre RMS 0.135 cm
+  merge     2ef16cb86f   N 2178  +315   6.4 sigma  5/8  centre RMS 0.378 cm
+
+and restores every failure signature above.  So the cause is ENTIRELY inside
+those 76 files: nothing in StEvent core, StMuDSTMaker, StarVMC, the geometry XML
+or mgr/ contributes.
+
+RULED OUT while narrowing:
+  * StFttDb::surveyRow() replacing FwdGeomUtils::fttChamberIndex() is a pure
+    refactor -- kQuadToPent = {0,3,2,1} IS (4-quad)%4, numerically identical.
+  * makeFstCovMat() is unchanged in substance; only the default rSize moved
+    3.0 -> kFstStripPitchR (2.875 cm), a 4% tightening of sigma_r.
+  * The "N of 108 sit at the origin" LOG_ERROR does NOT fire at the merge, so
+    all 108 FST sensor indices decode.  nFstMissing counts only index-decode
+    failures, so it does NOT exclude origins that decode but are wrong.
+
+HARNESS NOTE -- a single-file revert does not compile.  The pre-merge
+StFwdHitLoader.cxx needs FwdGeomUtils.h (which the merge gutted, -301 lines) and
+class FstWedgeAligner (declared in StFwdHitLoader.h:67 pre-merge, retired by the
+merge).  createAllFstPlanes() also changed signature, so TrackFitter.h and its
+caller StFwdTrackMaker.cxx cannot move independently.  Narrowing therefore goes
+by self-consistent GROUPS, bin/revarm, which reverts a subtree properly:
+first-parent content restored AND merge-added files inside the subset removed.
+
+PRIME SUSPECT (not yet measured): TrackFitter::createAllFstPlanes changed its
+geometry source from the loaded TGeo geometry (FwdGeomUtils::getFstSensorOrigin)
+to StFstDb::sensorPlacementByIndex/matrixOrigin.  The comment the merge DELETED
+warned about exactly this -- that the StFstDb-sourced version on the #39/#41 line
+puts planes at the origin, while the TGeo-sourced one works in this tree.  See
+memory [planar-default-blockers] and [fst-matrix-is-a-survey-delta]: if
+matrixOrigin returns a survey DELTA rather than a placement, all 108 planes sit
+essentially at the origin while nFstMissing stays 0 and nothing is logged.
+
+--------------------------------------------------------------------------------
+NARROWED TO THE TRACKER PACKAGE  (2026-12-27)
+--------------------------------------------------------------------------------
+
+  arm                        N     excess   sigma  cells  centreRMS
+  pre-merge ac539d3d0d    3459       +893    14.4    8/8    0.131 cm
+  rev.allfwd (76 files)   3475       +909    14.6    8/8    0.135 cm
+  rev.trkonly (16 files)  3459      +1098    17.8    8/8    0.083 cm
+  merge     2ef16cb86f    2178       +315     6.4    5/8    0.378 cm
+
+Reverting StRoot/StFwdTrackMaker ALONE accounts for the whole regression, and
+the failure signatures come back with it (degenerate pT 1880 -> 32, DCA failures
+926 -> 133).  Note rev.trkonly is the BEST measurement of the campaign, above
+either side of the merge: the merge's FTT/FST detector-side work is a real
+improvement, and pairing it with the pre-merge tracker gains +205 excess and
+3.4 sigma over the pre-merge baseline.  Worth keeping once the tracker half is
+fixed -- do not revert the detector half.
+
+Of the 16 files, two are inert and can be excluded by inspection:
+  * STARField.h  +10/0  -- a comment block only; the mutable cache members
+    mCachedFactor/mBz0 already existed before the merge.
+  * FwdTracker.h  +6/0  -- the fttStationZ() passthrough to TrackFitter, and the
+    merge's StFwdTrackMaker.cxx:434 CALLS it, so this file cannot be reverted
+    on its own (build fails: 'class ForwardTracker' has no member fttStationZ).
+
+Remaining behaviour candidates, by diff size:
+  StFwdTrackMaker.cxx 220/87   StFwdHitLoader.cxx 194/163  TrackFitter.h 124/72
+  FitterUtils.h 106/52         GenfitTrackResult.h 67/51   FwdGeomUtils.h 56/301
+  StFwdTrackMaker.h 25/21      FwdHit.h 17/14              StFwdHitLoader.h 0/67
+
+PRIME SUSPECT, now under test -- FitterUtils.h, GenericFitSeeder::makeSeed.
+The seed momentum handed to the Kalman fit when the curvature is unknown moved
+from 10 GeV to 100 GeV, and a 100 GeV cap was added:
+
+  -   momSeed.SetXYZ(0,0,10);
+  -   double pt = curvatureKnown ? fabs((K*5)/qc) : 10.0;
+  +   static constexpr double kMaxSeedPt = 100.0;
+  +   momSeed.SetXYZ(0, 0, kMaxSeedPt);
+  +   const double pt = ( ptRaw > kMaxSeedPt ) ? kMaxSeedPt : ptRaw;
+
+For FST-only forward tracks the curvature very often IS unknown -- see memory
+[fwd-momentum-pathology-fst-only]: FST dr/dz is quantised to 0 / 0.106 / 0.213
+and nothing between, so track type 0 cannot measure pT by design.  Seeding a
+short-lever-arm forward fit an order of magnitude high is a standard way to make
+the Kalman filter diverge, which is what the 59x jump in degenerate final states
+and the 7x jump in genfit exceptions look like.  The no-curvature SENTINEL also
+moved, from -1 to kNoCurvature = -(kFieldK*kNominalB)/kMaxSeedPt, and the old
+code tested `qc != -1.0`, so which seeds count as curvature-known changed too.
+The three constants are confined to FitterUtils.h in BOTH versions (verified by
+git grep), so this file reverts on its own.
+
+REFUTED -- FitterUtils.h is NOT the cause.  Reverted alone:
+  rev.fitutils   N 2245  +373  7.4 sigma  6/8  centre RMS 0.318 cm
+  (merge         N 2178  +315  6.4 sigma  5/8  centre RMS 0.378 cm)
+and the failure signatures do not move: degenerate pT 1888 vs 1880, DCA 930 vs
+926.  So the 10 -> 100 GeV seed momentum is not what breaks the fit.  The
+reasoning above was plausible and wrong; it is kept here so the same ground is
+not covered twice.
+
+Also established by inspection: TrackFitter.h's diff contains NO fit-logic change
+at all -- no refit, material, multiple-scattering or sigma change.  Its only
+behavioural content is createAllFstPlanes' geometry source.  And StFwdTrackMaker.cxx
+moved the FST projection z off the geometry:
+  -   mFstZFromGeom.assign( fstZ.begin(), fstZ.end() );
+  -   detectorZPlanes.push_back({ kFstId, mFstZFromGeom[i] });
+  +   detectorZPlanes.push_back( std::make_pair( kFstId, (float)mFstZ[iFstZ] ) );
+FwdGeomUtils.h also gained an FTT z shift, ftt_z_delta = -0.5825245 cm, applied
+inside fttZ(), which merge StFwdTrackMaker.cxx calls.
+
+--------------------------------------------------------------------------------
+MACRO BOOKKEEPING -- READ THIS BEFORE COMPARING ANY TWO ARMS
+--------------------------------------------------------------------------------
+Reverting StRoot/StFwdTrackMaker also reverts StRoot/StFwdTrackMaker/macro, so
+the arms did NOT all run the same macro.  runarm tries the debug copy first and
+falls back to the plain one when it processes zero events; the LAST attempt in
+scratch/<arm>.run.log is the one that produced the number.
+
+  debug macro : bis.ac539d3d0d (+893)   rev.allfwd (+909)
+  plain macro : bis.2ef16cb86f (+315)   rev.trkonly (+1098)
+                rev.fitutils   (+373)   rev.loader  (+364)
+
+THE MERGE'S OWN fwd_afterburner_db_debug.C ABORTS UNDER CINT and processes zero
+events -- every merge-commit arm fell back to the plain macro.  runarm's exact
+event-count check caught this each time instead of reporting a bogus number.
+Same class of fault as the 12-20 setApplyXYMirror window.  This is a real defect
+in the merge, not a harness problem.
+
+CONSEQUENCE FOR THE NARROWING -- it is unaffected, and here is why.  The chain
+  merge 2ef16cb86f  N 2178  +315   6.4 sigma  (plain)
+  rev.trkonly       N 3459 +1098  17.8 sigma  (plain)
+  rev.fitutils      N 2245  +373   7.4 sigma  (plain)
+  rev.loader        N 2237  +364   7.3 sigma  (plain)
+is four arms on the SAME commit and the SAME macro, differing only in which
+files are reverted.  Merge vs rev.trkonly is therefore a code-only difference
+with no macro confound, and it is what establishes the regression as real and
+inside StRoot/StFwdTrackMaker.
+
+CORRECTIONS to the section above, which were written before this was checked:
+ 1. "rev.trkonly is the BEST measurement of the campaign" compared +1098 (plain)
+    against the pre-merge +893 (debug).  NOT like-for-like -- claim WITHDRAWN.
+    Whether the merge's detector half is a net gain is still open; these numbers
+    do not show it.  Do not cite +205/3.4 sigma.
+ 2. The original bisect's merge boundary (pre-merge debug +893 vs merge plain
+    +315) was likewise cross-macro.  rev.trkonly is what rescues that result.
+
+RULED OUT by the two BAD arms:
+  * FitterUtils.h      -- the 10 -> 100 GeV seed momentum (rev.fitutils)
+  * StFwdHitLoader.cxx/.h, FwdHit.h, FwdGeomUtils.h -- hit loading, the FST
+    gap-sign/wedge indexing, and the ftt_z_delta = -0.5825245 cm FTT z shift
+    (rev.loader).  So hit PLACEMENT is not the site after all.
+
+STILL IN: TrackFitter.h, StFwdTrackMaker.cxx, StFwdTrackMaker.h,
+GenfitTrackResult.h.  TrackFitter.h's only behavioural content is
+createAllFstPlanes' geometry source (TGeo -> StFstDb), and StFwdTrackMaker.cxx
+moved the FST projection z from the geometry to StFstDb::diskNominalZ.  These
+two cannot be reverted apart: createAllFstPlanes changed signature, so the
+header and its only caller must move together.
+
+================================================================================
+CAUSE FOUND -- TrackFitter.h, the FST sensor shape bounds are read but never set
+================================================================================
+
+RULED OUT by single-file / single-group reverts, all on the merge commit with
+the SAME (plain) macro, so all directly comparable:
+  rev.fitutils  N 2245  +373  7.4 sigma  BAD   FitterUtils.h
+  rev.loader    N 2237  +364  7.3 sigma  BAD   StFwdHitLoader.cxx/.h, FwdHit.h,
+                                               FwdGeomUtils.h
+  rev.gtr       N 2207  +348  7.0 sigma  BAD   GenfitTrackResult.h
+  rev.trkonly   N 3459 +1098 17.8 sigma  GOOD  all 16 files
+plus STARField.h (+10, comment only) and FwdTracker.h (+6, the fttStationZ
+passthrough) excluded by inspection.  That leaves TrackFitter.h and
+StFwdTrackMaker.cxx/.h.
+
+THE DEFECT.  TrackFitter.h declares four per-sensor AGML shape bounds
+
+    vector<double> mFstSensorPhi1, mFstSensorPhi2;                  // line 1396
+    vector<double> mFstSensorRmin, mFstSensorRmax;                  // line 1397
+
+and reads all four in createTrackPointFromPlanarMeasurement()
+
+    const double phi1  = ( gidx < (int)mFstSensorPhi1.size() ) ? mFstSensorPhi1[gidx] : 0;
+    const double phi2  = ( gidx < (int)mFstSensorPhi2.size() ) ? mFstSensorPhi2[gidx] : 0;
+    const double srmin = ( gidx < (int)mFstSensorRmin.size() ) ? mFstSensorRmin[gidx] : 0;
+    const double srmax = ( gidx < (int)mFstSensorRmax.size() ) ? mFstSensorRmax[gidx] : 0;
+
+AT THE MERGE NOTHING EVER WRITES THEM.  Verified: the only references in the
+whole file are those four reads and the two declarations -- no push_back, no
+resize, no assign, no clear.  Pre-merge, createAllFstPlanes() filled them from
+each sensor's AGML shape (push_backs at pre-merge lines 1005-1008, via
+FwdGeomUtils::getFstSensorOrigin's sphi1/sphi2/srmin/srmax out-parameters).
+When the merge switched createAllFstPlanes from the TGeo source to
+StFstDb::sensorPlacementByIndex it dropped the push_backs and did not replace
+them, while leaving the consumer in place.
+
+WHY IT IS SILENT, AND WHY IT IS TOTAL.  The `: 0` defaults read as defensive
+coding and instead mask a complete loss of the FST phi measurement:
+    pitch       = (phi2 - phi1) / nStrip            = 0
+    phiLocalDeg = phi2 - (strip  + 0.5) * pitch     = 0   (inner, sensor 0)
+    phiLocalDeg = phi1 + (sLocal + 0.5) * pitch     = 0   (outer, sensors 1,2)
+    hitOnPlane  = ( r*cos(phiLocal), r*sin(phiLocal) )
+so EVERY FST hit is handed to GenFit at the same local azimuth -- all 1536 phi
+strips of a wedge collapse onto one ray in the sensor frame.  r survives: with
+srmax == srmin the snap is skipped and r stays at _localPosition[0], which
+StFstDb::stripR() set correctly.  So the radial measurement is right and the
+azimuthal measurement is gone.
+
+THE PATH IS LIVE, NOT PLANAR-ONLY.  mUseSpacePoints defaults to FALSE on BOTH
+sides of the merge (TrackFitter.h:57 and :95), so every FST hit goes through
+createTrackPointFromPlanarMeasurement in both arms.  The strip-native branch is
+gated on `fh->isFst() && fh->_localPosition[0] >= 0.f`, and on real data
+setFstStripNative() sets _localPosition[0] = StFstDb::stripR(rStrip) >= 0, so
+the broken branch is taken for every FST hit.  (The MC sentinel -1 would fall
+back to the hit's global position, which is why this does not show up on MC.)
+
+That is exactly the observed signature: wrecked FST measurements blow up the
+Kalman fit, the blown-up states trip the 0.05 GeV guard in addFttHits, and the
+blind candidates and excess fall with them.
+
+THE FIX is to fill the four vectors in createAllFstPlanes from the sensor shape
+(or to read the bounds from StFstDb at the point of use) -- NOT to revert the
+merge, whose detector-side work is wanted.  NOT YET VALIDATED by measurement.
+
+================================================================================
+FIX VALIDATED -- 18 lines on top of the UNMODIFIED merge
+================================================================================
+
+bin/fixarm + bin/patch_sensorshape.py: check the merge out clean, wire
+StFstDb::sensorShape() into createAllFstPlanes, rebuild, re-measure.  Nothing
+else changed -- no file reverted.
+
+  merge 2ef16cb86f     N 2178   +315   6.4 sigma  5/8  RMS 0.378 cm
+  fix.sensorshape      N 3540  +1044  16.7 sigma  8/8  RMS 0.116 cm
+  (rev.planes2         N 3460  +1053  17.0 sigma  8/8  RMS 0.087 cm)
+  (rev.trkonly         N 3459  +1098  17.8 sigma  8/8  RMS 0.083 cm)
+
+all four on the merge commit with the same plain macro.  The 18-line fix
+recovers what the 16-file revert recovered; +1044 vs +1098 is well inside the
+~75-count statistical error on these numbers.  Failure signatures:
+
+                       merge   fix    (pre-merge reference)
+  addFttHits skips      8632   5072    5312
+  degenerate pT<1e-6    1880     30      32
+  CANNOT GET DCA         926    111     134
+
+So the whole regression is this one omission.  N=3540 and 111 DCA failures are
+slightly BETTER than the pre-merge tracker (3459 / 134), consistent with the
+merge's detector-side work being a real gain once the fit is no longer broken --
+though at ~75 counts that difference is not significant on its own.
+
+THE PATCH (StRoot/StFwdTrackMaker/include/Tracker/TrackFitter.h, at the top of
+createAllFstPlanes, before the existing loop so the `continue` cannot skip it):
+
+        mFstSensorPhi1.clear(); mFstSensorPhi2.clear();
+        mFstSensorRmin.clear(); mFstSensorRmax.clear();
+        for ( int iShape = 0; iShape < kFstNumSensors; iShape++ ) {
+            double sp1 = 0, sp2 = 0, srn = 0, srx = 0;
+            StFstDb::sensorShape( iShape % kFstNumSensorsPerWedge, sp1, sp2, srn, srx );
+            mFstSensorPhi1.push_back( sp1 );
+            mFstSensorPhi2.push_back( sp2 );
+            mFstSensorRmin.push_back( srn );
+            mFstSensorRmax.push_back( srx );
+        }
+
+NOT YET APPLIED to fcstrk11 -- it lives only in the throwaway bisect worktree
+/gpfs01/star/pwg_tasks/FwdCalib/akio/data/blind_bisect_20261226/tree.  Applying
+it to HEAD needs a decision on which branch/PR carries it, and HEAD should be
+re-measured after, since HEAD is 142 first-parent commits past the merge.
+
+TWO THINGS TO FIX PROPERLY WHEN THIS IS WRITTEN UP AS A REAL CHANGE
+ 1. The `: 0` defaults at the four read sites are what made a total loss of the
+    FST phi measurement silent.  They should become a hard error or an assert:
+    an empty bounds vector is a programming error, not a condition to absorb.
+ 2. The merge's own fwd_afterburner_db_debug.C still CINT-aborts to zero events.
+    Independent of this bug and still outstanding at HEAD as far as this
+    campaign knows.
+
+HARNESS NOTE: bin/fixarm does `cd $B/tree` before running the patch, so the
+patch path must be ABSOLUTE.  A relative one gives PATCH-FAIL, not a wrong
+measurement.
